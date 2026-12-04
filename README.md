@@ -95,7 +95,7 @@
 │   │   ├── patterns.js            # 試合の展開（負け筋）の定義一覧（ミッション判定・試合検索が共用）
 │   │   ├── coach.js               # 勝率アップミッションの診断
 │   │   ├── today.js               # 今日(無ければ最後に遊んだ日)と前回プレイした日の比較
-│   │   ├── report-export.js       # AIエージェントに渡すレポート（期間・機体で絞った集計の Markdown。プレイヤー名は出さない）
+│   │   ├── report-export.js       # AIエージェントに渡すレポート（期間・機体で絞った集計の Markdown。固定相方以外の名前は出さない）
 │   │   └── classrecord.js         # 通算戦績の整形（カバー率・通算K/D）
 │   ├── components/
 │   │   ├── ui.js                  # 汎用UIコンポーネント（Tips/Table等）

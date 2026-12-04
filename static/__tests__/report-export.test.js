@@ -22,25 +22,26 @@ describe('buildReportMarkdown', function () {
     assert.match(md, /^# catalyzer 戦績レポート\n/);
     assert.match(md, /- 出力日時: 2026-06-16 12:34/);
     assert.match(md, /全期間・全形式・全機体の 60試合\(2026-06-01 〜 2026-06-15\)/);
-    ['このレポートについて', '全体', '対戦形式', '直近の変化', '勝率アップの候補', '自機別', '勝ち試合と負け試合の差', '敵機との相性', '相手の階級', '僚機', 'コスト編成(3試合以上・多い順)', '機体編成(3試合以上・多い順)', '固定相方(名前は伏せている)', '被撃墜', 'ダメージ貢献', '覚醒と OL', '試合時間', '時間帯・曜日・日別']
+    ['このレポートについて', '全体', '対戦形式', '直近の変化', '勝率アップの候補', '自機別', '勝ち試合と負け試合の差', '敵機との相性', '相手の階級', '僚機', 'コスト編成(3試合以上・多い順)', '機体編成(3試合以上・多い順)', '固定相方', '被撃墜', 'ダメージ貢献', '覚醒と OL', '試合時間', '時間帯・曜日・日別']
       .forEach(function (h) { assert.ok(md.includes('\n## ' + h + '\n'), h); });
     assert.match(md, /\| 勝率 \| 45% \|/);
   });
 
-  it('プレイヤー名・チーム名・店舗名を出さない', function () {
+  it('自分・相手・固定でない相方の名前と店舗名は出さない', function () {
     var md = buildReportMarkdown(BASE, tagPartners(), NOW);
+    var fixedNames = tagPartners().map(function (t) { return t.player_name; });
     var names = new Set();
     BASE.forEach(function (m) {
-      ['name', 'partner_name', 'opponent1_name', 'opponent2_name', 'team_name', 'opponent_team_name', 'arcade'].forEach(function (k) { if (m[k]) names.add(m[k]); });
+      ['name', 'opponent1_name', 'opponent2_name', 'opponent_team_name', 'arcade'].forEach(function (k) { if (m[k]) names.add(m[k]); });
+      if (m.partner_name && fixedNames.indexOf(m.partner_name) < 0) names.add(m.partner_name);
     });
-    tagPartners().forEach(function (t) { names.add(t.team_name); names.add(t.player_name); });
     assert.ok(names.size > 5);
     names.forEach(function (n) { assert.ok(!md.includes(n), n); });
   });
 
-  it('固定相方は記号で置き換える', function () {
+  it('固定相方は画面と同じ「名前 【チーム名】」で出す', function () {
     var md = buildReportMarkdown(BASE, tagPartners(), NOW);
-    assert.match(md, /\| 固定相方A \| 20 \| 40% \|/);
+    assert.ok(md.includes('| テスト僚機1 【テストチーム】 | 20 | 40% |'));
   });
 
   it('試合経過の無い古い試合だけでも作れる', function () {
@@ -52,9 +53,9 @@ describe('buildReportMarkdown', function () {
   });
 
   it('表のセルの \\ と | と改行をエスケープする', function () {
-    var ms = BASE.map(function (m) { return Object.assign({}, m, { ms: 'A\\|B\nC' }); });
+    var ms = BASE.map(function (m) { return Object.assign({}, m, { ms: 'A\\|B\nC\rD' }); });
     var md = buildReportMarkdown(ms, [], NOW);
-    assert.ok(md.includes('| A\\\\\\|B C | 60 |'));
+    assert.ok(md.includes('| A\\\\\\|B C D | 60 |'));
   });
 
   it('3000試合・敵機200種でも 32KB 未満で、敵機は30行まで', function () {
