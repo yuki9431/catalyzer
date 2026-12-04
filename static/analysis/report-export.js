@@ -25,7 +25,7 @@ var GLOSSARY = [
   '- 勝率の差は「%」で書く。試合数の少ない行は偶然の偏りが大きい',
 ];
 
-function cell(v) { return String(v == null ? '-' : v).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' '); }
+function cell(v) { return String(v == null ? '-' : v).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r\n|\r|\n/g, ' '); }
 function pct(v) { return v == null ? '-' : v + '%'; }
 function n0(v) { return v == null ? '-' : String(Math.round(v)); }
 function n2(v) { return v == null ? '-' : (Math.round(v * 100) / 100).toString(); }

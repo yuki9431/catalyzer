@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildReportMarkdown, EXPORT_PERIODS, exportMsOptions, keepMs, reportFileName } from '../analysis/report-export.js';
-import { computeFixedPartners } from '../analysis/stats.js';
 import { generateMatches, tagPartners } from '../../tools/ui-check/fixture.js';
 
 var NOW = new Date(2026, 5, 16, 12, 34);
@@ -28,11 +27,13 @@ describe('buildReportMarkdown', function () {
     assert.match(md, /\| 勝率 \| 45% \|/);
   });
 
-  it('自分・相手の名前と店舗名は出さない', function () {
+  it('自分・相手・固定でない相方の名前と店舗名は出さない', function () {
     var md = buildReportMarkdown(BASE, tagPartners(), NOW);
+    var fixedNames = tagPartners().map(function (t) { return t.player_name; });
     var names = new Set();
     BASE.forEach(function (m) {
       ['name', 'opponent1_name', 'opponent2_name', 'opponent_team_name', 'arcade'].forEach(function (k) { if (m[k]) names.add(m[k]); });
+      if (m.partner_name && fixedNames.indexOf(m.partner_name) < 0) names.add(m.partner_name);
     });
     assert.ok(names.size > 5);
     names.forEach(function (n) { assert.ok(!md.includes(n), n); });
@@ -40,8 +41,7 @@ describe('buildReportMarkdown', function () {
 
   it('固定相方は画面と同じ「名前 【チーム名】」で出す', function () {
     var md = buildReportMarkdown(BASE, tagPartners(), NOW);
-    var top = computeFixedPartners(BASE, tagPartners()).partners.sort(function (a, b) { return b.matches - a.matches; })[0];
-    assert.ok(md.includes('| ' + top.partner_name + ' 【' + top.team_name + '】 | 20 | 40% |'), top.partner_name);
+    assert.ok(md.includes('| テスト僚機1 【テストチーム】 | 20 | 40% |'));
   });
 
   it('試合経過の無い古い試合だけでも作れる', function () {
@@ -53,9 +53,9 @@ describe('buildReportMarkdown', function () {
   });
 
   it('表のセルの \\ と | と改行をエスケープする', function () {
-    var ms = BASE.map(function (m) { return Object.assign({}, m, { ms: 'A\\|B\nC' }); });
+    var ms = BASE.map(function (m) { return Object.assign({}, m, { ms: 'A\\|B\nC\rD' }); });
     var md = buildReportMarkdown(ms, [], NOW);
-    assert.ok(md.includes('| A\\\\\\|B C | 60 |'));
+    assert.ok(md.includes('| A\\\\\\|B C D | 60 |'));
   });
 
   it('3000試合・敵機200種でも 32KB 未満で、敵機は30行まで', function () {
