@@ -1,10 +1,10 @@
 # build.yml から専用のビルド SA で実行する。ユーザー指定の SA は LEGACY ログを使えないため CLOUD_LOGGING_ONLY にする(#460)
 steps:
-  - name: gcr.io/cloud-builders/docker@sha256:9204cf318cf3f461092572b5d92b0f9876cfcf681046352f8c086652836e3482
+  - name: gcr.io/cloud-builders/docker@sha256:3aec31447a9396fe31802f3fcc2f12ce5898070fc501bb6a2b91932d6686b8b0
     env: ["DOCKER_BUILDKIT=1"]
     args: ["build", "-t", "${_IMAGE}", "."]
   # AI 診断の Job 用イメージ。同じ Dockerfile の ai-diagnosis ターゲットを <キー>-ai タグで出す
-  - name: gcr.io/cloud-builders/docker@sha256:9204cf318cf3f461092572b5d92b0f9876cfcf681046352f8c086652836e3482
+  - name: gcr.io/cloud-builders/docker@sha256:3aec31447a9396fe31802f3fcc2f12ce5898070fc501bb6a2b91932d6686b8b0
     env: ["DOCKER_BUILDKIT=1"]
     args: ["build", "--target", "ai-diagnosis", "-t", "${_IMAGE}-ai", "."]
 images:
