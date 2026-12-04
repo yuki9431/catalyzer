@@ -128,8 +128,8 @@ function msPairs(ms) {
 
 function fixed(ms, tagPartners) {
   var list = computeFixedPartners(ms, tagPartners || []).partners || [];
-  var rows = list.slice().sort(function (a, b) { return b.matches - a.matches; }).slice(0, MAX_FIXED).map(function (p, i) {
-    return ['固定相方' + String.fromCharCode(65 + i), p.matches, pct(p.win_rate), n2(p.my_stats.dmg_efficiency), n2(p.partner_stats.dmg_efficiency), n2(p.my_stats.avg_deaths), n2(p.partner_stats.avg_deaths)];
+  var rows = list.slice().sort(function (a, b) { return b.matches - a.matches; }).slice(0, MAX_FIXED).map(function (p) {
+    return [p.partner_name + ' 【' + p.team_name + '】', p.matches, pct(p.win_rate), n2(p.my_stats.dmg_efficiency), n2(p.partner_stats.dmg_efficiency), n2(p.my_stats.avg_deaths), n2(p.partner_stats.avg_deaths)];
   });
   return table(['相方', '試合', '勝率', '自分の与被ダメ比', '相方の与被ダメ比', '自分の被撃墜', '相方の被撃墜'], rows);
 }
@@ -225,7 +225,7 @@ export function reportFileName(now) {
   return 'catalyzer-report-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '.md';
 }
 
-// scope({period, ms})で絞った試合からレポートを作る。試合が無ければ null。tagPartners は固定相方の判定に使い、名前は出さない
+// scope({period, ms})で絞った試合からレポートを作る。試合が無ければ null。tagPartners は固定相方の判定とチーム名に使う
 export function buildReportMarkdown(matches, tagPartners, now, scope) {
   var sc = scopeOf(scope);
   var ms = scopeMatches(matches || [], sc);
@@ -249,7 +249,7 @@ export function buildReportMarkdown(matches, tagPartners, now, scope) {
     section('僚機', partners(ms)),
     section('コスト編成(3試合以上・多い順)', costPairs(ms)),
     section('機体編成(3試合以上・多い順)', msPairs(ms)),
-    section('固定相方(名前は伏せている)', fixed(ms, tagPartners)),
+    section('固定相方', fixed(ms, tagPartners)),
     section('被撃墜', deaths(ms)),
     section('ダメージ貢献', damageShare(ms)),
     section('覚醒と OL', bursts(ms)),
