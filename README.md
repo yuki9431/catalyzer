@@ -200,13 +200,14 @@
 | `internal/model/` | データ型の定義・UserKey生成 |
 | `internal/mslist/` | MSリストの読み書き・マージ |
 | `internal/gradelist/` | グレードリストの読み込み・未知URL検出・階級の通し番号 |
-| `internal/scraper/` | スクレイピング・ログイン処理 |
+| `internal/scraper/` | スクレイピング・ログイン処理（パスキーの登録・ログイン・削除を含む） |
+| `internal/passkey/` | パスキーの保存・再ログイン・解除（Manager） |
 | `internal/geoip/` | 国別アクセス判定（CC0のIP許可リストを二分探索） |
 | `internal/session/` | セッション暗号化（AES-256-GCM）・CookieJarシリアライズ |
 | `internal/firestore/` | Firestoreクライアント・データの読み書き・セッション保存 |
 | `internal/pipeline/` | 分析パイプライン（ジョブ管理・実行・JSON生成・セッション永続化） |
 | `internal/nationalstats/` | 機体ごとの全国統計（勝率・使用率）JSONの読み書き |
-| `internal/server/` | HTTPハンドラ・レート制限・国別アクセス制限・Basic認証・403ブロック・セッション管理 |
+| `internal/server/` | HTTPハンドラ・レート制限・国別アクセス制限・Basic認証・403ブロック・セッション管理・パスキー API |
 | `static/` | フロントエンドHTML/JS/CSS |
 | `static/styles/` | CSS（`tokens.css` に色・文字・余白の定義、他は画面・部品ごと） |
 | `static/analysis/` | 統計分析・集計関数（ESモジュール） |
