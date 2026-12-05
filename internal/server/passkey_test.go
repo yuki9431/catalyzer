@@ -103,6 +103,19 @@ func TestPasskeyStatusErrorIsNotUnregistered(t *testing.T) {
 	}
 }
 
+// セッションの読み込み失敗は未登録・未ログインと区別する
+func TestPasskeySessionLoadErrorIsNotUnregistered(t *testing.T) {
+	ops := &fakePasskeyOps{registered: true, result: passkey.RevokeRemoved}
+	a := testPasskeyAPI(ops, true)
+	a.loadSession = func(string) (string, []byte, error) { return "", nil, errors.New("firestore down") }
+	if rec := doReq(a.handle, http.MethodGet, "good"); rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "registered") {
+		t.Errorf("GET: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(a.handle, http.MethodDelete, "good"); rec.Code != http.StatusInternalServerError || ops.revokeCalls != 0 {
+		t.Errorf("DELETE: code=%d calls=%d", rec.Code, ops.revokeCalls)
+	}
+}
+
 func TestRevokeForSessionDistinguishesLoadError(t *testing.T) {
 	ops := &fakePasskeyOps{result: passkey.RevokeRemoved}
 	a := testPasskeyAPI(ops, true)

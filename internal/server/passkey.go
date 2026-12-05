@@ -36,18 +36,18 @@ func newPasskeyAPI(rl *rateLimiter) *passkeyAPI {
 	}
 }
 
-// userKey は Cookie のセッションから本人を引く。無ければ空
-func (a *passkeyAPI) userKey(r *http.Request) (userKey string, sealed []byte) {
+// userKey は Cookie のセッションから本人を引く。無ければ空、読み込みの失敗は err
+func (a *passkeyAPI) userKey(r *http.Request) (userKey string, sealed []byte, err error) {
 	token := getSessionToken(r)
 	if token == "" {
-		return "", nil
+		return "", nil, nil
 	}
 	uk, enc, err := a.loadSession(token)
 	if err != nil {
 		log.Printf("[WARN] Failed to load session for passkey: %v", err)
-		return "", nil
+		return "", nil, err
 	}
-	return uk, enc
+	return uk, enc, nil
 }
 
 func (a *passkeyAPI) handle(w http.ResponseWriter, r *http.Request) {
@@ -66,9 +66,13 @@ func (a *passkeyAPI) status(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, http.StatusOK, map[string]bool{"available": false, "registered": false})
 		return
 	}
+	uk, _, err := a.userKey(r)
+	if err != nil {
+		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "パスキーの状態を取得できませんでした"})
+		return
+	}
 	registered := false
-	if uk, _ := a.userKey(r); uk != "" {
-		var err error
+	if uk != "" {
 		if registered, err = a.ops.Registered(r.Context(), uk); err != nil {
 			// 未登録と確定させない(フロントは 200 以外で状態を出さない)
 			log.Printf("[WARN] passkey status: %v", err)
@@ -88,7 +92,11 @@ func (a *passkeyAPI) remove(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, http.StatusTooManyRequests, map[string]string{"error": "リクエスト回数の上限に達しました。しばらく時間をおいてから再度お試しください"})
 		return
 	}
-	uk, enc := a.userKey(r)
+	uk, enc, err := a.userKey(r)
+	if err != nil {
+		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "パスキーの解除に失敗しました", "result": string(passkey.RevokeFailed)})
+		return
+	}
 	if uk == "" {
 		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
 		return
