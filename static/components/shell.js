@@ -2,7 +2,7 @@ import { html, useState, useEffect, useLayoutEffect, useRef } from '../htm-preac
 import { Dropdown, Panel } from './ui.js';
 import { RowList, Notice, ToggleGroup } from './parts.js';
 import { describeStatus, errorMessage } from '../lib/autorefresh.js';
-import { passkeyRow, revokeNotice } from '../lib/passkey.js';
+import { passkeyRow, passkeyStatus, revokeNotice } from '../lib/passkey.js';
 import { PULL_IDLE, pullStep, pullReady, BAR_SHOWN, nextBar } from '../lib/topbar.js';
 import { TAB_SEEN_KEY, markSeen, tabBadges } from '../lib/tabseen.js';
 import { EXPORT_PERIODS, keepMs, reportFileName } from '../analysis/report-export.js';
@@ -212,19 +212,24 @@ function AutoRefreshSettings({ autoRefresh }) {
 }
 
 // --- 設定: パスキー ---
-// passkey = { load(), remove() }(app.js から props で注入)。使えない・読み込み中は何も描かない(基準画像を変えない)
+// passkey = { load(), remove(), epoch() }(app.js から props で注入。epoch はセッション確立ごとに増え、変わると load し直す)。使えない・読み込み中は何も描かない(基準画像を変えない)
 function PasskeySettings({ passkey }) {
   var stRef = useState(null), st = stRef[0], setSt = stRef[1];
   var noteRef = useState(null), note = noteRef[0], setNote = noteRef[1];
   var busyRef = useState(false), busy = busyRef[0], setBusy = busyRef[1];
   var alive = useRef(true);
+  useEffect(function () { return function () { alive.current = false; }; }, []);
+  // セッションの確立(初回分析の完了)で取り直す。速報中は Cookie が無く未登録に見えるため
+  var epoch = passkey && passkey.epoch ? passkey.epoch() : 0;
   useEffect(function () {
     if (!passkey) return undefined;
+    var live = true;
     passkey.load().then(function (res) {
-      if (alive.current && res.status === 200 && res.body && res.body.available) setSt(res.body);
+      var next = passkeyStatus(res);
+      if (live && alive.current && next) setSt(next);
     });
-    return function () { alive.current = false; };
-  }, []);
+    return function () { live = false; };
+  }, [epoch]);
   if (!passkey || !st) return null;
 
   function revoke() {

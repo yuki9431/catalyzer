@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/yuki9431/catalyzer/internal/passkey"
@@ -18,9 +19,12 @@ type fakePasskeyOps struct {
 	revokeCalls int
 	result      passkey.RevokeResult
 	err         error
+	regErr      error
 }
 
-func (f *fakePasskeyOps) Registered(context.Context, string) (bool, error) { return f.registered, nil }
+func (f *fakePasskeyOps) Registered(context.Context, string) (bool, error) {
+	return f.registered, f.regErr
+}
 
 func (f *fakePasskeyOps) Revoke(context.Context, string, http.CookieJar) (passkey.RevokeResult, error) {
 	f.revokeCalls++
@@ -88,6 +92,26 @@ func TestPasskeyStatus(t *testing.T) {
 	}
 	if m := get(testPasskeyAPI(&fakePasskeyOps{registered: true}, true), "good"); !m["available"] || !m["registered"] {
 		t.Errorf("登録済み: %v", m)
+	}
+}
+
+func TestPasskeyStatusErrorIsNotUnregistered(t *testing.T) {
+	a := testPasskeyAPI(&fakePasskeyOps{regErr: errors.New("store down")}, true)
+	rec := doReq(a.handle, http.MethodGet, "good")
+	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "registered") {
+		t.Errorf("code=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRevokeForSessionDistinguishesLoadError(t *testing.T) {
+	ops := &fakePasskeyOps{result: passkey.RevokeRemoved}
+	a := testPasskeyAPI(ops, true)
+	a.loadSession = func(string) (string, []byte, error) { return "", nil, errors.New("firestore down") }
+	if got := a.revokeForSession(context.Background(), "good"); got != passkey.RevokeFailed || ops.revokeCalls != 0 {
+		t.Errorf("読み込みエラー: got=%s calls=%d", got, ops.revokeCalls)
+	}
+	if got := testPasskeyAPI(ops, true).revokeForSession(context.Background(), "unknown"); got != passkey.RevokeNone || ops.revokeCalls != 0 {
+		t.Errorf("セッション無し: got=%s calls=%d", got, ops.revokeCalls)
 	}
 }
 

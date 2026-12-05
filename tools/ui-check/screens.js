@@ -311,8 +311,8 @@ var SCREEN_DEFS = [
   { id: 'mobile-more-passkey', viewport: M, full: true, start: 'report-passkey', ops: [goTab('その他'), { wait: ['[data-ui="passkey-settings"]'] }],
     required: [[CURRENT, 'その他'], ['[data-ui="passkey-settings"]', '登録済み'], ['[data-ui="passkey-settings"] button', 'パスキーを解除']], tap: TAP_FORM },
   { id: 'mobile-more-passkey-revoked', viewport: M, full: true, start: 'report-passkey',
-    ops: [goTab('その他'), { click: ['[data-ui="passkey-settings"] button', 'パスキーを解除'] }, { wait: ['[data-ui="passkey-settings"] [data-ui="notice"]', 'バンダイナムコID 側のパスキーは削除できませんでした'] }],
-    required: [[CURRENT, 'その他'], ['[data-ui="passkey-settings"] [data-ui="notice"]', 'パスキー設定から削除してください'], ['[data-ui="passkey-settings"]', 'ログイン時に「パスキーを登録」を選ぶと登録できます']], absent: [['[data-ui="passkey-settings"] button', 'パスキーを解除']], tap: TAP_FORM },
+    ops: [goTab('その他'), { click: ['[data-ui="passkey-settings"] button', 'パスキーを解除'] }, { wait: ['[data-ui="passkey-settings"] [data-ui="notice"]', 'バンダイナムコID 側のパスキーの削除は確認できませんでした'] }],
+    required: [[CURRENT, 'その他'], ['[data-ui="passkey-settings"] [data-ui="notice"]', 'パスキー設定を確認し'], ['[data-ui="passkey-settings"]', 'ログイン時に「パスキーを登録」を選ぶと登録できます']], absent: [['[data-ui="passkey-settings"] button', 'パスキーを解除']], tap: TAP_FORM },
   // メモ一覧(#389)。fixture のメモ6件(敵機4件=3機体・日付1件・敵機と日付なし1件(僚機あり))
   { id: 'mobile-notes', viewport: M, full: false, start: 'report-session-valid', ops: [goTab('メモ'), { wait: ['[data-ui="note-list"] [data-ui="note-item"]'] }],
     required: [[CURRENT, 'メモ'], ['[data-ui="notes-view"] h2', 'メモ'], ['[data-ui="note-write"][aria-label="書く"] svg'], ['[data-ui="note-tabs"] button', null, 5], ['[data-ui="note-tabs"] button[aria-pressed="true"]', 'すべて'], ['[data-ui="note-list"] [data-ui="note-item"]', null, 6], ['[data-ui="note-tabs"] button', '日付 2'], ['[data-ui="note-tabs"] button', '自機 1'], ['[data-ui="note-tabs"] button', '僚機 1'], ['[data-ui="note-list"] > [data-ui="note-swipe"]:nth-of-type(2) [data-ui="note-pinned"][aria-label="ピン留め"] svg'], ['[data-ui="note-item"]', '6/15 ヴァルキュリア・ガルーダ零'], ['[data-ui="note-item"]', '僚機: ガルーダ零']],

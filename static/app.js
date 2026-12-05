@@ -10,7 +10,7 @@ import { progressView } from './lib/progress.js';
 import { createRunLock } from './lib/runlock.js';
 import { navigationType, isStandalone, shouldReanalyzeOnReload } from './lib/launch.js';
 import { userKeyOf } from './lib/userkey.js';
-import { registerNotice, revokeNotice } from './lib/passkey.js';
+import { registerNotice, logoutRevokeNotice } from './lib/passkey.js';
 // 起動時は常にホーム。再分析での再マウントは保存した画面に戻す
 try { localStorage.setItem(VIEW_KEY, 'home'); } catch (e) {}
 
@@ -286,11 +286,13 @@ async function logout() {
     localStorage.removeItem('catalyzer_user_key');
     localStorage.removeItem('catalyzer_has_session');
     var revoked = null;
+    var delStatus = 0, delBody = null;
     try {
       var delRes = await fetch('/session', { method: 'DELETE' });
-      var delBody = await delRes.json();
-      revoked = revokeNotice(delBody && delBody.passkey);
+      delStatus = delRes.status;
+      delBody = await delRes.json();
     } catch (e) {}
+    revoked = logoutRevokeNotice(delStatus, delBody);
     try { await clearAllMatches(); } catch (e) {}
     clearUserState();
 
@@ -303,7 +305,7 @@ async function logout() {
     var t = document.getElementById('pageTitle');
     if (t) t.style.display = '';
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    // ログアウトでは解除できなかった・保存鍵を消せなかったときだけ知らせる
+    // ログアウトでは解除できなかった・結果が取れなかったときだけ知らせる
     if (revoked && revoked.tone === 'warn') showNotice('warn', revoked.message);
   } finally {
     loggingOut = false;
@@ -333,7 +335,9 @@ var AUTO_REFRESH_ACTIONS = {
 };
 
 // パスキーの登録状態と解除。解除の通知は呼び出し側(設定画面)が revokeNotice で作る
+var sessionEpoch = 0;
 var PASSKEY_ACTIONS = {
+  epoch: function () { return sessionEpoch; },
   load: function () { return apiCall('GET', '/passkey'); },
   remove: function () { return apiCall('DELETE', '/passkey'); },
 };
@@ -602,6 +606,8 @@ async function analyze() {
           await saveMatchesToDB(resultData.user_key, resultData.matches, resultData.schema_version);
         }
         clearRebuildError();
+        // Cookie はこの応答で発行される。epoch を描画より先に進め、設定画面が登録状態を取り直せるようにする
+        if (resultData.session_saved) sessionEpoch++;
         renderReport({ matches: resultData.matches, class_record: resultData.class_record, tag_partners: resultData.tag_partners }, resultData.user_key);
         st.rendered = true;
         if (resultData.session_saved) {

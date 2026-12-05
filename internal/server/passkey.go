@@ -70,7 +70,10 @@ func (a *passkeyAPI) status(w http.ResponseWriter, r *http.Request) {
 	if uk, _ := a.userKey(r); uk != "" {
 		var err error
 		if registered, err = a.ops.Registered(r.Context(), uk); err != nil {
+			// 未登録と確定させない(フロントは 200 以外で状態を出さない)
 			log.Printf("[WARN] passkey status: %v", err)
+			sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "パスキーの状態を取得できませんでした"})
+			return
 		}
 	}
 	sendJSON(w, http.StatusOK, map[string]bool{"available": true, "registered": registered})
@@ -119,7 +122,12 @@ func (a *passkeyAPI) revokeForSession(ctx context.Context, token string) passkey
 		return passkey.RevokeNone
 	}
 	uk, enc, err := a.loadSession(token)
-	if err != nil || uk == "" {
+	if err != nil {
+		// 鍵が残っている可能性があるので none にしない
+		log.Printf("[WARN] passkey revoke on logout: load session: %v", err)
+		return passkey.RevokeFailed
+	}
+	if uk == "" {
 		return passkey.RevokeNone
 	}
 	res, err := a.revoke(ctx, uk, enc)
