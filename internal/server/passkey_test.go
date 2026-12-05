@@ -3,25 +3,28 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/yuki9431/catalyzer/internal/passkey"
+	"github.com/yuki9431/catalyzer/internal/pipeline"
 )
 
 type fakePasskeyOps struct {
 	registered  bool
 	revokeCalls int
 	result      passkey.RevokeResult
+	err         error
 }
 
 func (f *fakePasskeyOps) Registered(context.Context, string) (bool, error) { return f.registered, nil }
 
 func (f *fakePasskeyOps) Revoke(context.Context, string, http.CookieJar) (passkey.RevokeResult, error) {
 	f.revokeCalls++
-	return f.result, nil
+	return f.result, f.err
 }
 
 func testPasskeyAPI(ops *fakePasskeyOps, enabled bool) *passkeyAPI {
@@ -128,5 +131,72 @@ func TestSessionDeleteRevokesPasskey(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &m)
 	if _, ok := m["passkey"]; ok {
 		t.Errorf("none では passkey を返さない: %v", m)
+	}
+}
+
+func TestRevokeFailureIsReported(t *testing.T) {
+	ops := &fakePasskeyOps{result: passkey.RevokeFailed, err: errors.New("store down")}
+	a := testPasskeyAPI(ops, true)
+
+	req := httptest.NewRequest(http.MethodDelete, "/session", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "good"})
+	rec := httptest.NewRecorder()
+	handleSessionDelete(rec, req, a)
+	var m map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &m)
+	if m["passkey"] != "failed" {
+		t.Errorf("DELETE /session: %v", m)
+	}
+
+	rec = doReq(a.handle, http.MethodDelete, "good")
+	var pm map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &pm)
+	if rec.Code != http.StatusInternalServerError || pm["result"] != "failed" {
+		t.Errorf("DELETE /passkey: code=%d body=%v", rec.Code, pm)
+	}
+}
+
+// 切断されたリクエストでも保存鍵の削除までは続ける
+func TestRevokeIgnoresClientCancel(t *testing.T) {
+	var got error
+	ops := &ctxOps{onRevoke: func(c context.Context) { got = c.Err() }}
+	a := testPasskeyAPI(&fakePasskeyOps{}, true)
+	a.ops = ops
+	cctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := a.revoke(cctx, "uk", nil); err != nil || got != nil {
+		t.Errorf("err=%v ctxErr=%v", err, got)
+	}
+}
+
+type ctxOps struct{ onRevoke func(context.Context) }
+
+func (*ctxOps) Registered(context.Context, string) (bool, error) { return false, nil }
+
+func (o *ctxOps) Revoke(c context.Context, _ string, _ http.CookieJar) (passkey.RevokeResult, error) {
+	o.onRevoke(c)
+	return passkey.RevokeNone, nil
+}
+
+// レート制限はセッション確認より先に掛かる
+func TestPasskeyDeleteRateLimitedBeforeSession(t *testing.T) {
+	a := testPasskeyAPI(&fakePasskeyOps{}, true)
+	a.rl = newRateLimiter(0, 0)
+	if rec := doReq(a.handle, http.MethodDelete, ""); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("code = %d", rec.Code)
+	}
+}
+
+// /analyze の要求が RegisterPasskey に配線される
+func TestApplyAnalyzeFlags(t *testing.T) {
+	j := &pipeline.Job{}
+	applyAnalyzeFlags(j, analyzeRequest{Remember: true, Passkey: true}, true)
+	if !j.RegisterPasskey || !j.Remember || j.SessionToken == "" {
+		t.Errorf("%+v", j)
+	}
+	j = &pipeline.Job{}
+	applyAnalyzeFlags(j, analyzeRequest{Remember: false, Passkey: true}, true)
+	if j.RegisterPasskey || j.Remember {
+		t.Errorf("remember なしで登録される: %+v", j)
 	}
 }

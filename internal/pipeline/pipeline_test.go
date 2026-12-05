@@ -241,6 +241,9 @@ func TestRunRegistersPasskeyOnlyWithConsent(t *testing.T) {
 	if fp.regCalls != 1 || j.Snapshot().PasskeyResult != "registered" {
 		t.Errorf("同意ありで登録されない: calls=%d result=%q", fp.regCalls, j.Snapshot().PasskeyResult)
 	}
+	if fp.revokeCalls != 0 {
+		t.Errorf("エラー終了で解除した: %d", fp.revokeCalls)
+	}
 
 	jar, _ := cookiejar.New(nil)
 	j = NewJob()

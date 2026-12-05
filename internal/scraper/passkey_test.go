@@ -126,19 +126,29 @@ func testClient(rt http.RoundTripper) *Client {
 	return c
 }
 
-// create_init が max_count を返したら ErrPasskeyLimit で、create を POST しない
+// create_init の max_count が JS の真偽で真なら ErrPasskeyLimit で、create を POST しない
 func TestRegisterPasskeyLimit(t *testing.T) {
-	var paths []string
-	c := testClient(rtFunc(func(r *http.Request) (*http.Response, error) {
-		paths = append(paths, r.URL.Path)
-		return jsonResp(r, `{"result":"OK","max_count":true,"data":{}}`), nil
-	}))
-	if _, err := c.RegisterPasskey(); !errors.Is(err, ErrPasskeyLimit) {
-		t.Fatalf("err = %v", err)
+	for _, mc := range []string{"true", "1", `"5"`} {
+		var paths []string
+		c := testClient(rtFunc(func(r *http.Request) (*http.Response, error) {
+			paths = append(paths, r.URL.Path)
+			return jsonResp(r, `{"result":"OK","max_count":`+mc+`,"data":{}}`), nil
+		}))
+		if _, err := c.RegisterPasskey(); !errors.Is(err, ErrPasskeyLimit) {
+			t.Fatalf("max_count=%s err = %v", mc, err)
+		}
+		for _, p := range paths {
+			if strings.HasSuffix(p, "/passkey/create") {
+				t.Error("上限なのに create を呼んだ")
+			}
+		}
 	}
-	for _, p := range paths {
-		if strings.HasSuffix(p, "/passkey/create") {
-			t.Error("上限なのに create を呼んだ")
+	for _, mc := range []string{"false", "0", `""`, "null"} {
+		c := testClient(rtFunc(func(r *http.Request) (*http.Response, error) {
+			return jsonResp(r, `{"result":"OK","max_count":`+mc+`,"data":{}}`), nil
+		}))
+		if _, err := c.RegisterPasskey(); errors.Is(err, ErrPasskeyLimit) {
+			t.Errorf("max_count=%s を上限と判定した", mc)
 		}
 	}
 }

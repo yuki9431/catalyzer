@@ -236,7 +236,7 @@ function PasskeySettings({ passkey }) {
         setSt({ available: true, registered: false });
         setNote(revokeNotice(res.body.result));
       } else {
-        setNote({ tone: 'error', message: 'パスキーを解除できませんでした。時間をおいてやり直してください。' });
+        setNote(revokeNotice(res.body && res.body.result) || { tone: 'error', message: 'パスキーを解除できませんでした。時間をおいてやり直してください。' });
       }
     });
   }

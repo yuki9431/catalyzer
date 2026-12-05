@@ -42,6 +42,16 @@ func analyzeFlags(req analyzeRequest, encryption bool) (remember, registerPasske
 	return remember, remember && req.Passkey
 }
 
+// applyAnalyzeFlags は要求の remember・passkey をジョブに反映する
+func applyAnalyzeFlags(j *pipeline.Job, req analyzeRequest, encryption bool) {
+	remember, registerPasskey := analyzeFlags(req, encryption)
+	if remember {
+		j.Remember = true
+		j.SessionToken = uuid.New().String()
+	}
+	j.RegisterPasskey = registerPasskey
+}
+
 var requestLimiter = make(chan struct{}, 3)
 
 // StartServer はHTTPサーバーを起動する
@@ -148,12 +158,7 @@ func StartServer() {
 		j.AfterLogin = analyzeGate
 
 		// remember=true かつセッション暗号化が有効な場合、セッショントークンを生成
-		remember, registerPasskey := analyzeFlags(req, session.Enabled())
-		if remember {
-			j.Remember = true
-			j.SessionToken = uuid.New().String()
-		}
-		j.RegisterPasskey = registerPasskey
+		applyAnalyzeFlags(j, req, session.Enabled())
 
 		// バックグラウンドで実行
 		go func() {

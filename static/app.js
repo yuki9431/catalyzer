@@ -265,7 +265,14 @@ async function reanalyzeWithSession(auto) {
   }
 }
 
+var loggingOut = false;
+
 async function logout() {
+  // 解除待ちの間の二重押しを防ぎ、処理中を見せる
+  if (loggingOut) return;
+  loggingOut = true;
+  var statusEl = document.getElementById('status'), statusTextEl = document.getElementById('statusText');
+  if (statusEl && statusTextEl) { statusTextEl.textContent = 'ログアウトしています...'; statusEl.style.display = 'block'; }
   // 実行中の分析ジョブがあればスクレイピングを中断し、ポーリングを停止する
   var jid = activeJobId;
   activeJobId = null;
@@ -295,7 +302,8 @@ async function logout() {
   var t = document.getElementById('pageTitle');
   if (t) t.style.display = '';
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  // ログアウトでは Bandai 側を消せなかったときだけ知らせる
+  loggingOut = false;
+  // ログアウトでは解除できなかった・保存鍵を消せなかったときだけ知らせる
   if (revoked && revoked.tone === 'warn') showNotice('warn', revoked.message);
 }
 
@@ -653,6 +661,7 @@ function syncPasskeyConsent() {
   var rem = document.getElementById('remember'), group = document.getElementById('passkeyGroup');
   if (!rem || !group) return;
   rem.addEventListener('change', syncPasskeyConsent);
+  syncPasskeyConsent();
   apiCall('GET', '/passkey').then(function (res) {
     if (res.status === 200 && res.body && res.body.available) group.style.display = '';
   });

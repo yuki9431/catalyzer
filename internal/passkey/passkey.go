@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"time"
 
@@ -32,6 +33,7 @@ const (
 	RevokeNone      RevokeResult = "none"
 	RevokeRemoved   RevokeResult = "removed"
 	RevokeLocalOnly RevokeResult = "local_only"
+	RevokeFailed    RevokeResult = "failed" // 保存鍵の読み書きに失敗した(鍵が残っている可能性がある)
 )
 
 // ErrNoPasskey は保存したパスキーが無いことを表す。再入力が要るので ErrLoginFailed を含む。
@@ -112,10 +114,10 @@ func (m *Manager) load(ctx context.Context, userKey string) (cred *scraper.Passk
 	return &c, true, nil
 }
 
-// Registered は保存済みのパスキーがあるかを返す
+// Registered は復号できる保存済みのパスキーがあるかを返す
 func (m *Manager) Registered(ctx context.Context, userKey string) (bool, error) {
-	sealed, err := m.store.Load(ctx, userKey)
-	return sealed != nil, err
+	cred, _, err := m.load(ctx, userKey)
+	return cred != nil, err
 }
 
 // Register はログイン済みの jar でパスキーを登録して保存する
@@ -180,7 +182,11 @@ func (m *Manager) Relogin(ctx context.Context, userKey string) (http.CookieJar, 
 	}
 	jar, err := m.bandai.Login(cred)
 	if err != nil {
-		if errors.Is(err, scraper.ErrLoginFailed) {
+		if !isTransient(err) {
+			// options 空・rpId 不一致など再試行しても直らない失敗は、拒否と同じく鍵を捨てて再入力に倒す
+			if !errors.Is(err, scraper.ErrLoginFailed) {
+				err = fmt.Errorf("%w: %w", scraper.ErrLoginFailed, err)
+			}
 			if derr := m.store.Delete(ctx, userKey); derr != nil {
 				log.Printf("[WARN] passkey: 拒否された鍵の削除に失敗 user=%s: %v", userKey, derr)
 			}
@@ -190,6 +196,16 @@ func (m *Manager) Relogin(ctx context.Context, userKey string) (http.CookieJar, 
 	return jar, nil
 }
 
+// isTransient は通信系(再試行で直りうる)の失敗かを返す。ErrLoginFailed を含むものは拒否なので対象外
+func isTransient(err error) bool {
+	if errors.Is(err, scraper.ErrLoginFailed) {
+		return false
+	}
+	var ne net.Error
+	return errors.As(err, &ne) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		errors.Is(err, scraper.ErrHTTPRequestFailed) || errors.Is(err, scraper.ErrServerError) || errors.Is(err, scraper.ErrAccessDenied)
+}
+
 // RevokeTimeout は Bandai 側の削除を待つ上限
 const RevokeTimeout = 20 * time.Second
 
@@ -197,13 +213,13 @@ const RevokeTimeout = 20 * time.Second
 func (m *Manager) Revoke(ctx context.Context, userKey string, jar http.CookieJar) (RevokeResult, error) {
 	cred, stored, err := m.load(ctx, userKey)
 	if err != nil {
-		return RevokeNone, err
+		return RevokeFailed, err
 	}
 	if !stored {
 		return RevokeNone, nil
 	}
 	if err := m.store.Delete(ctx, userKey); err != nil {
-		return RevokeNone, err
+		return RevokeFailed, err
 	}
 	if cred == nil {
 		return RevokeLocalOnly, nil

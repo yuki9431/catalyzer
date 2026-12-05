@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -163,10 +164,46 @@ func TestReloginTransientKeepsStored(t *testing.T) {
 	s, b := &memStore{}, &fakeBandai{regCred: testCred()}
 	m := newMgr(s, b)
 	m.Register(ctx, "u", nil)
-	b.loginErr = errors.New("timeout")
+	b.loginErr = &url.Error{Op: "Get", URL: "https://x", Err: context.DeadlineExceeded}
 	_, err := m.Relogin(ctx, "u")
 	if err == nil || errors.Is(err, scraper.ErrLoginFailed) || s.deleted != 0 || s.data["u"] == nil {
 		t.Errorf("err=%v deleted=%d", err, s.deleted)
+	}
+}
+
+// 通信系以外の失敗(options 空など)は鍵を捨てて ErrLoginFailed にする
+func TestReloginNonTransientDeletesStored(t *testing.T) {
+	s, b := &memStore{}, &fakeBandai{regCred: testCred()}
+	m := newMgr(s, b)
+	m.Register(ctx, "u", nil)
+	b.loginErr = errors.New("request options: options が空")
+	_, err := m.Relogin(ctx, "u")
+	if !errors.Is(err, scraper.ErrLoginFailed) || s.data["u"] != nil {
+		t.Errorf("err=%v stored=%v", err, s.data["u"] != nil)
+	}
+}
+
+func TestRegisteredOnlyWhenDecryptable(t *testing.T) {
+	s, b := &memStore{data: map[string][]byte{"bad": []byte("not-sealed")}}, &fakeBandai{regCred: testCred()}
+	m := newMgr(s, b)
+	if ok, _ := m.Registered(ctx, "bad"); ok {
+		t.Error("復号できない鍵を登録済みとした")
+	}
+	m.Register(ctx, "u", nil)
+	if ok, _ := m.Registered(ctx, "u"); !ok {
+		t.Error("登録済みなのに false")
+	}
+}
+
+type failStore struct{ memStore }
+
+func (*failStore) Load(context.Context, string) ([]byte, error) { return nil, errors.New("down") }
+
+func TestRevokeStoreFailureReportsFailed(t *testing.T) {
+	m := New(&failStore{}, &fakeBandai{}, session.Encrypt, session.Decrypt)
+	r, err := m.Revoke(ctx, "u", nil)
+	if r != RevokeFailed || err == nil {
+		t.Errorf("r=%s err=%v", r, err)
 	}
 }
 

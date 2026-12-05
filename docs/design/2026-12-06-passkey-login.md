@@ -33,7 +33,7 @@ userKey は SHA256(email)[:8] なので、メールアドレスさえ分かれ�
 ### (c) 重複登録の抑止
 - 保存済みの鍵が復号できれば、登録せずに `already` を返す
 - 復号できない鍵(鍵ローテーション後)は消してから新しく登録する。旧い鍵は Bandai 側に孤児として残りうる(残課題)
-- `create_init` が `max_count` を返したら `scraper.ErrPasskeyLimit` を返し、結果は `limit` にする
+- `create_init` の `max_count` が真(公開 JS の passkey.html は `if (datas['max_count'])` で判定する真偽フラグ。0・空・false は偽)なら `scraper.ErrPasskeyLimit` を返し、結果は `limit` にする
 - 同じユーザーの同時登録は、既存の manual lease(`analyzeGate`。登録は AfterLogin の後に行う)で直列になる
 - 登録できたのに Firestore への保存に失敗した場合は、同じ jar で Bandai 側を即座に削除して `failed` にする
 
@@ -42,7 +42,8 @@ userKey は SHA256(email)[:8] なので、メールアドレスさえ分かれ�
 - 優先順は「有効な Cookie → パスキー → 再入力」になる。Cookie が有効なら Relogin は呼ばれない
 - `Relogin` のエラーは `fmt.Errorf("保存セッション失効後の再ログイン: %w", rerr)` で返す
   - `ErrLoginFailed` を含む場合(鍵が無い・拒否された): `IsSessionExpired` が真になる。既存の経路でセッションが消え、「セッションの有効期限が切れました」の文言でログイン画面に戻る
-  - それ以外(通信エラー): 失効とは扱わないので、セッションも鍵も残す。次回の再分析でまたパスキーを試す
+  - 通信系(net.Error・タイムアウト・`ErrHTTPRequestFailed`・`ErrServerError`・`ErrAccessDenied`): 失効とは扱わないので、セッションも鍵も残す。次回の再分析でまたパスキーを試す
+  - それ以外(options 空・rpId 不一致・鍵解読失敗など再試行で直らないもの): `ErrLoginFailed` でラップして鍵を削除し、上の拒否と同じ経路でログイン画面に戻す
 - 経路ごとの対応
   - pipeline.Run: `usingSession` のとき Relogin を渡す。/reanalyze もセッション復元後の再分析もここを通る
   - autorefresh.process: Relogin を渡す。戻った newJar は既存の `saveJar` で保存される
@@ -57,16 +58,17 @@ userKey は SHA256(email)[:8] なので、メールアドレスさえ分かれ�
 3. 保存 jar で `DeletePasskey` を呼ぶ
 4. 3 が失敗したら `LoginWithPasskey` で入り直してから `DeletePasskey` を呼ぶ
 5. どれも失敗したら `local_only` にする
+6. 保存鍵の読み書き(1・2)に失敗したら `failed` にする(鍵が残っている可能性がある)。ログアウトは続ける
 
-- Bandai 側の手順(3〜4)は goroutine で動かし、`ctx` の期限(`passkeyRevokeTimeout = 20s`)が来たら `local_only` を返す。ログアウトが30秒×n で止まるのを防ぐため
+- 解除は `context.WithoutCancel(r.Context())` に `passkeyRevokeTimeout`(20s)を掛けて行い、クライアントが切断しても保存鍵の削除まで進める。Bandai 側の手順(3〜4)は goroutine で動かし、期限が来たら `local_only` を返す。ログアウトが30秒×n で止まるのを防ぐため
 - パスキーログインで得たセッションで delete が通るかは未検証。通らない場合は `local_only` にフォールバックして本人に案内する(残課題)
 - 削除の成否は応答の redirect 先で判定する。`passkeyEnd` を含めば成功で、`result: OK` だけでは成功とみなさない(ナレッジ bnid-passkey-api)
 
 ### (f) 結果の通知と設定画面の API
 - 登録結果: `Job.PasskeyResult`(`registered|already|limit|failed`)を `/result` の `passkey` フィールドで返す。フロントは `limit|failed` のときだけ warn の通知を出す。`partial` の通知が出る場合はそちらを優先する
 - `GET /passkey`: Cookie が無くても 200 で `{available, registered}` を返す。available は `session.Enabled()`。available=false のとき、フロントは同意欄も設定欄も描かない
-- `DELETE /passkey`: Cookie で本人を特定し、`Revoke` を呼ぶ。200 で `{registered:false, result}` を返す
-- `DELETE /session`: 従来の応答に、`Revoke` の結果が none 以外なら `"passkey": "removed"|"local_only"` を足す。フロントは local_only のとき案内を出す
+- `DELETE /passkey`: Cookie で本人を特定し、`Revoke` を呼ぶ。200 で `{registered:false, result}` を返す。保存鍵の読み書きに失敗したら 500 で `{error, result:"failed"}`。フロントは result があればその通知(failed は warn)を出す
+- `DELETE /session`: 従来の応答に、`Revoke` の結果が none 以外なら `"passkey": "removed"|"local_only"|"failed"` を足す。フロントは local_only と failed のとき warn で案内する。解除待ちの間はログアウトの二重実行を無視し、「ログアウトしています...」を出す
 - 登録したあとジョブがキャンセルされた場合(初回分析中のログアウト。まだ Cookie が無いので DELETE /session では何も起きない): Run が同じ jar で Revoke する
 
 ### (g) 鍵・Cookie・認証情報をログやエラーに出さない
@@ -82,7 +84,7 @@ userKey は SHA256(email)[:8] なので、メールアドレスさえ分かれ�
 | ファイル | 変更 |
 |---|---|
 | `internal/scraper/passkey.go` | 検証用コードを削除する(`ListPasskeyIDs`・`describeResponse`・`lastShape`・`passkeyListURL`・`sort` の import・`fmt.Println`)。`ErrPasskeyLimit` を足す。`RegisterPasskey` の戻り値を `(cred, err)` にして attestation を返さない。`DeletePasskey` は redirect が `passkeyEnd` を含まなければ error を返す |
-| `internal/scraper/login.go` | `lastShape` を削除する。`NewClientWithJar` を足し、`NewClient` はこれを使って作る |
+| `internal/scraper/login.go` | `lastShape` を削除する。`NewClientWithJar` を足し、`NewClient` はこれを使って作る。`getAPI`/`postAPI` に追加フィールド用の `getAPIInto`/`postAPIInto` を足し、パスキー API はこれに寄せて解析・クッキー反映の重複を持たない |
 | `internal/scraper/scraper.go` | `ScrapingOption.Relogin` と、(d) の再試行を足す |
 | `internal/scraper/passkey_test.go`, `partial403_test.go` | テストを足す(4章)。fakeSite には「指定した Cookie が無ければ戦績トップを login へ 302 する」フィールドを足す |
 | `internal/session/jar.go` | `OpenJar(sealed) (http.CookieJar, error)`(Decrypt と DeserializeJar をまとめたもの)を足す |
@@ -123,7 +125,7 @@ func DeletePasskey(ctx context.Context, userKey string) error
 
 // passkey
 type Result string // Registered="registered" Already="already" Limit="limit" Failed="failed"
-type RevokeResult string // RevokeNone="none" RevokeRemoved="removed" RevokeLocalOnly="local_only"
+type RevokeResult string // RevokeNone="none" RevokeRemoved="removed" RevokeLocalOnly="local_only" RevokeFailed="failed"
 var ErrNoPasskey = fmt.Errorf("保存したパスキーが無い: %w", scraper.ErrLoginFailed)
 type Store interface {
 	Load(ctx context.Context, userKey string) ([]byte, error)
@@ -137,9 +139,9 @@ type Bandai interface {
 }
 func New(store Store, bandai Bandai, seal, open func([]byte) ([]byte, error)) *Manager
 func Default() *Manager // firestore + scraper(NewClient("","")/NewClientWithJar) + session.Encrypt/Decrypt
-func (m *Manager) Registered(ctx context.Context, userKey string) (bool, error)
+func (m *Manager) Registered(ctx context.Context, userKey string) (bool, error) // 復号できる鍵だけ true
 func (m *Manager) Register(ctx context.Context, userKey string, jar http.CookieJar) Result
-// Relogin: 鍵が無ければ ErrNoPasskey。Bandai が ErrLoginFailed で拒否したら保存鍵を消し、そのエラーを返す。通信エラーなら鍵を残す
+// Relogin: 鍵が無ければ ErrNoPasskey。Bandai が ErrLoginFailed で拒否したら保存鍵を消し、そのエラーを返す。通信系のエラー(net.Error・タイムアウト・5xx 等)なら鍵を残し、それ以外は ErrLoginFailed でラップして鍵を消す
 func (m *Manager) Relogin(ctx context.Context, userKey string) (http.CookieJar, error)
 func (m *Manager) Revoke(ctx context.Context, userKey string, jar http.CookieJar) (RevokeResult, error) // error は保存鍵の読み書きの失敗だけ
 
@@ -152,14 +154,14 @@ var scrapeWithOption = scraper.ScrapingWithOption
 // server
 type analyzeRequest struct { /* 追加 */ Passkey bool `json:"passkey"` }
 func analyzeFlags(req analyzeRequest, encryption bool) (remember, registerPasskey bool) // passkey は remember と encryption が両方真のときだけ真
-type passkeyAPI struct { ops interface{ Registered(...); Revoke(...) }; enabled func() bool; loadSession func(string) (string, []byte, error); openJar func([]byte) (http.CookieJar, error) }
+type passkeyAPI struct { rl *rateLimiter; ops interface{ Registered(...); Revoke(...) }; enabled func() bool; loadSession func(string) (string, []byte, error); openJar func([]byte) (http.CookieJar, error) }
 func (a *passkeyAPI) handle(w http.ResponseWriter, r *http.Request)                // GET/DELETE /passkey
 func (a *passkeyAPI) revokeForSession(ctx context.Context, token string) passkey.RevokeResult
 const passkeyRevokeTimeout = 20 * time.Second
 func handleSessionDelete(w http.ResponseWriter, r *http.Request, pk *passkeyAPI)
 ```
 - /result の `matchesResponse` に `Passkey string json:"passkey,omitempty"` を足す
-- DELETE /passkey の応答コード: available=false なら 404、セッションが無ければ 401(「ログイン状態が保持されていません」)、保存鍵の読み書きに失敗したら 500。`rl` が設定されていればレート制限を掛ける(/reanalyze と同じ)
+- DELETE /passkey の応答コード: available=false なら 404、セッションが無ければ 401(「ログイン状態が保持されていません」)、保存鍵の読み書きに失敗したら 500。`passkeyAPI.rl` が設定されていればレート制限をセッション確認より先に掛ける(/reanalyze と同じ)
 
 Run への挿入位置: AfterLogin の直後、`j.RegisterPasskey && !usingSession` のときに `Register` を同期で呼び、`PasskeyResult` を lock の内側でセットする。結果が `Registered` なら defer を登録し、終了時の Status が Cancelled のとき `Revoke(context.WithTimeout(Background, 20s), userKey, jar)` を呼ぶ。`usingSession` のときは `scrapingOpt.Relogin = func() { return passkeys.Relogin(ctx, j.UserKey) }` を渡す。
 
@@ -170,8 +172,9 @@ Run への挿入位置: AfterLogin の直後、`j.RegisterPasskey && !usingSessi
 - `registerNotice('failed')`(warn): `パスキーを登録できませんでした。次回もパスワードでログインしてください。`
 - それ以外の結果は null
 - `revokeNotice('local_only')`(warn): `catalyzer に保存したパスキーは削除しましたが、バンダイナムコID 側のパスキーは削除できませんでした。バンダイナムコID のパスキー設定から削除してください。`
+- `revokeNotice('failed')`(warn): `保存したパスキーを削除できませんでした。バンダイナムコID のパスキー設定から削除してください。`
 - `revokeNotice('removed')`(info): `パスキーを解除しました。`(設定画面だけで出す。ログアウトでは warn のときだけ出す)
-- 設定の行: main は `パスキー`。sub は registered なら `登録済み。ログイン状態の期限が切れたらパスキーでログインし直します`、未登録なら `ログイン時に「パスキーを登録」を選ぶと登録できます`。registered のときは `パスキーを解除` ボタン(`more-btn-sub`)を出す。ラッパーは `data-ui="passkey-settings"`
+- 設定の行: main は `パスキー`。sub は registered なら `登録済み。バンダイナムコID のログインが切れたとき、ログイン状態の保持(30日間)の範囲内でパスキーで入り直します`、未登録なら `ログイン時に「パスキーを登録」を選ぶと登録できます`。registered のときは `パスキーを解除` ボタン(`more-btn-sub`)を出す。ラッパーは `data-ui="passkey-settings"`
 
 ## 4. テスト計画
 Bandai 側は RoundTripper(scraper)とフェイクの `Bandai`・`Store`(passkey)で差し替え、実アカウントには触らない。`http.DefaultTransport` を差し替えるテストは並列にしない。passkey パッケージでは `TestMain` で `SESSION_ENCRYPTION_KEY` を先に設定しておく(`session` は sync.Once で鍵を読むため)。
@@ -183,13 +186,20 @@ Bandai 側は RoundTripper(scraper)とフェイクの `Bandai`・`Store`(passkey
 | passkey | TestRegisterLimitSavesNothing | ErrPasskeyLimit なら `limit` で、Save を呼ばない |
 | passkey | TestRegisterSaveFailureUndoesAtBandai | Save が失敗したら Bandai.Delete を呼び `failed` |
 | passkey | TestReloginRejectedDeletesStored | パスキーログイン失敗で保存鍵を削除し、エラーが ErrLoginFailed を含む |
-| passkey | TestReloginTransientKeepsStored | 通信エラーなら Delete を呼ばず、エラーが ErrLoginFailed を含まない |
+| passkey | TestReloginTransientKeepsStored | 通信系(url.Error 等)なら Delete を呼ばず、エラーが ErrLoginFailed を含まない |
+| passkey | TestReloginNonTransientDeletesStored | options 空などの失敗は鍵を消し、エラーが ErrLoginFailed を含む |
+| passkey | TestRegisteredOnlyWhenDecryptable | 復号できない鍵は登録済みにしない |
+| passkey | TestRevokeStoreFailureReportsFailed | 保存鍵の読み込み失敗は `failed` と error |
 | passkey | TestReloginWithoutKey | 鍵が無ければ ErrNoPasskey で、Login を呼ばない |
 | passkey | TestRevokeDeletesBandaiAndStored | 解除で Bandai.Delete(正しい credID)と Store.Delete の両方が呼ばれ `removed` |
 | passkey | TestRevokeFallsBackToPasskeyLogin | jar での削除に失敗したら、Login してから Delete して `removed` |
 | passkey | TestRevokeBandaiFailureStillDeletesStored | Bandai 側が全部失敗しても Store.Delete は呼ばれ `local_only` |
 | passkey | TestRevokeTimeout | Bandai.Delete が止まっても ctx の期限で `local_only` を返す |
 | scraper | TestReloginOnlyWhenSavedJarExpired | 再ログインの優先順。有効な jar なら Relogin を呼ばない。失効なら1回呼び、新しい jar でやり直して、戻り値もその jar |
+| server | TestRevokeFailureIsReported | 解除失敗が DELETE /session の `passkey:failed`、DELETE /passkey の 500+`result:failed` に載る |
+| server | TestRevokeIgnoresClientCancel | 切断済みの ctx でも解除は打ち切られない |
+| server | TestPasskeyDeleteRateLimitedBeforeSession | レート制限がセッション確認より先 |
+| server | TestApplyAnalyzeFlags | /analyze の要求が Job.RegisterPasskey に配線される |
 | scraper | TestReloginFailureClassification | Relogin が ErrLoginFailed なら IsSessionExpired が真、通信エラーなら偽 |
 | scraper | TestRegisterPasskeyLimit | create_init が max_count を返したら ErrPasskeyLimit で、create を POST しない |
 | scraper | TestDeletePasskeyRequiresEndRedirect | redirect が passkeyEnd なら nil、login なら error |
@@ -202,7 +212,7 @@ Bandai 側は RoundTripper(scraper)とフェイクの `Bandai`・`Store`(passkey
 | server | TestPasskeyDeleteRequiresSession | DELETE: Cookie なしは 401、ありは Revoke を呼んで 200 |
 | server | TestSessionDeleteRevokesPasskey | DELETE /session は DeleteSession の前に revoke を呼び、結果を `passkey` で返す |
 
-JS: `static/__tests__/passkey.test.js` で、registerNotice(limit/failed/registered/already/undefined)、revokeNotice(local_only/removed/none)、設定行の出し分けを検証する(4件以上)。
+JS: `static/__tests__/passkey.test.js` で、registerNotice(limit/failed/registered/already/undefined)、revokeNotice(local_only/failed/removed/none)、設定行の出し分けを検証する(4件以上)。
 
 ui-check はローカルで回さない。画面を3つ足し、`tools/ui-check/screens.test.js` が手元で通ることだけ確かめる。
 - モック: GET /passkey は Cookie `preview_passkey`(`available`/`registered`)で出し分け、無ければ `{available:false, registered:false}`。DELETE /passkey は `{registered:false, result:'local_only'}` を返す。server.js に `/__preview/passkey-login`(Set-Cookie で `preview_passkey=available` を立てて `/` へ 302)を足す。seed.js は `?passkey=registered` で Cookie を立てる
@@ -216,14 +226,14 @@ ui-check はローカルで回さない。画面を3つ足し、`tools/ui-check/
 |---|---|---|
 | ビルドできる | `go build ./cmd/server` | exit 0 |
 | Go のテストが全部通る | `go test -race -count=1 ./internal/...` | exit 0(FAIL 0件) |
-| 新しく足した Go テスト23本が通る | `go test -race -count=1 -v ./internal/passkey/ ./internal/scraper/ ./internal/pipeline/ ./internal/autorefresh/ ./internal/server/ 2>&1 \| grep -cE -- '--- PASS: (TestRegisterSealsAndReloginOpens\|TestRegisterSkipsWhenStored\|TestRegisterLimitSavesNothing\|TestRegisterSaveFailureUndoesAtBandai\|TestReloginRejectedDeletesStored\|TestReloginTransientKeepsStored\|TestReloginWithoutKey\|TestRevokeDeletesBandaiAndStored\|TestRevokeFallsBackToPasskeyLogin\|TestRevokeBandaiFailureStillDeletesStored\|TestRevokeTimeout\|TestReloginOnlyWhenSavedJarExpired\|TestReloginFailureClassification\|TestRegisterPasskeyLimit\|TestDeletePasskeyRequiresEndRedirect\|TestRunRegistersPasskeyOnlyWithConsent\|TestRunRevokesPasskeyWhenCancelledAfterRegister\|TestRunPassesReloginForSavedJar\|TestProcessPassesRelogin\|TestAnalyzePasskeyRequiresRemember\|TestPasskeyStatus\|TestPasskeyDeleteRequiresSession\|TestSessionDeleteRevokesPasskey) '` | `23` |
+| 新しく足した Go テスト30本が通る | `go test -race -count=1 -v ./internal/passkey/ ./internal/scraper/ ./internal/pipeline/ ./internal/autorefresh/ ./internal/server/ 2>&1 \| grep -cE -- '--- PASS: (TestRegisterSealsAndReloginOpens\|TestRegisterSkipsWhenStored\|TestRegisterLimitSavesNothing\|TestRegisterSaveFailureUndoesAtBandai\|TestReloginRejectedDeletesStored\|TestReloginTransientKeepsStored\|TestReloginWithoutKey\|TestRevokeDeletesBandaiAndStored\|TestRevokeFallsBackToPasskeyLogin\|TestRevokeBandaiFailureStillDeletesStored\|TestRevokeTimeout\|TestReloginOnlyWhenSavedJarExpired\|TestReloginFailureClassification\|TestRegisterPasskeyLimit\|TestDeletePasskeyRequiresEndRedirect\|TestRunRegistersPasskeyOnlyWithConsent\|TestRunRevokesPasskeyWhenCancelledAfterRegister\|TestRunPassesReloginForSavedJar\|TestProcessPassesRelogin\|TestAnalyzePasskeyRequiresRemember\|TestPasskeyStatus\|TestPasskeyDeleteRequiresSession\|TestSessionDeleteRevokesPasskey|TestReloginNonTransientDeletesStored|TestRegisteredOnlyWhenDecryptable|TestRevokeStoreFailureReportsFailed|TestRevokeFailureIsReported|TestRevokeIgnoresClientCancel|TestPasskeyDeleteRateLimitedBeforeSession|TestApplyAnalyzeFlags) '` | `30` |
 | lint の指摘が無い | `golangci-lint run` | 指摘 0件・exit 0 |
 | フォーマットの差分が無い | `gofmt -l .` | 出力なし |
 | JS のテストが全部通る | `node --test 'static/__tests__/*.test.js' 'tools/ui-check/*.test.js'` | `# fail 0`・exit 0 |
 | パスキーの JS テストが通る | `node --test static/__tests__/passkey.test.js` | `# fail 0` かつ `# pass` が4以上 |
 | 検証用コードが残っていない(scraper) | `grep -rnE 'ListPasskeyIDs\|describeResponse\|lastShape\|passkeyListURL\|fmt\.Println' internal/scraper/` | 出力なし(exit 1) |
 | 検証用 CLI を削除した | `test -e cmd/passkey-probe; echo $?` | `1` |
-| ui-check の画面を3つ足した | `node -e "import('./tools/ui-check/screens.js').then(m=>console.log(m.SCREENS.length))"` | 着手前の値 +3(着手前に同じコマンドで測って記録する。現状は 103 の想定) |
+| ui-check の画面を3つ足した | `node -e "import('./tools/ui-check/screens.js').then(m=>console.log(m.SCREENS.length))"` | 着手前の値 +3(着手前に同じコマンドで測って記録する。着手前は 103。完了時は 106) |
 | CLAUDE.md の画面数・枚数が実数と合っている | `grep -c "<N>画面×ダーク/ライトの<2N>枚" CLAUDE.md`(N は上の行の値) | `1` |
 | CLAUDE.md のコード構成を更新した | `grep -c 'internal/passkey/' CLAUDE.md` | 1以上 |
 | README の構成表を更新した | `grep -c 'internal/passkey/' README.md` | 1以上 |
@@ -250,6 +260,10 @@ ui-check はローカルで回さない。画面を3つ足し、`tools/ui-check/
 - 分析の途中(戦績トップより後)で失効した場合は再ログインしない
 - 放置ユーザーの鍵は TTL が無いので残り続ける
 - 登録したあと分析が失敗すると、登録結果は通知されない(設定画面では確認できる)
+
+- create 成功時の応答(redirect 先)は公開 JS(passkey.html)が redirect / redirect_no-cache があれば遷移するだけで、`passkeyEnd` 等の固定先は読み取れない。現状は `result: OK` を成功とする。stg 実機で要確認(create 応答の redirect の形)
+- `max_count` は公開 JS では真偽判定(`if (datas['max_count'])`)。値が上限値(数)なのか真偽なのかの実形は未確認だが、真偽判定で足りる。stg 実機で応答の実形を確認する
+- レビュー1周目の nit-3/7/8 は見送り。正常終了時に Revoke が呼ばれない否定テストは、正常終了パスが実サイトへの HTTP(タグ相方取得)を伴うため書いていない(エラー終了では呼ばれないことを TestRunRegistersPasskeyOnlyWithConsent で確認)
 
 ## 8. ナレッジ候補・起票候補
 ナレッジ候補(knowledge-add):

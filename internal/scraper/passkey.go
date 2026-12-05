@@ -69,14 +69,36 @@ type requestOptions struct {
 	RPID      string `json:"rpId"`
 }
 
+// passkeyResponse は loginResponse にパスキー API の追加フィールドを足したもの
 type passkeyResponse struct {
 	loginResponse
+	maxCount  any // JS 側は真偽で判定する(truthy なら上限)
+	passkeyID string
+	options   json.RawMessage
+}
+
+type passkeyExtra struct {
 	MaxCount any `json:"max_count"`
 	Data     struct {
 		PasskeyID string          `json:"passkey_id"`
 		Options   json.RawMessage `json:"options"`
-		Passkeys  json.RawMessage `json:"passkey"`
 	} `json:"data"`
+}
+
+// atLimit は max_count が JS の真偽判定で真かを返す(公開 JS の passkey.html は if (datas['max_count']) で判定)
+func (p passkeyResponse) atLimit() bool {
+	switch v := p.maxCount.(type) {
+	case nil:
+		return false
+	case bool:
+		return v
+	case float64:
+		return v != 0
+	case string:
+		return v != ""
+	default:
+		return true
+	}
 }
 
 // decodeOptions はサーバーが文字列(二重エンコードもある)またはオブジェクトで返す options を解く
@@ -259,42 +281,16 @@ func (p *PasskeyCredential) assert(opts requestOptions) (map[string]any, error) 
 func envInfo() string { return `{"mobile":false,"platform":"macOS"}` }
 
 func (c *Client) getPasskeyAPI(endpoint string, v url.Values) (passkeyResponse, error) {
-	v.Set("cookie", c.jarCookieJSON())
-	resp, err := c.httpGet(endpoint + "?" + v.Encode())
-	if err != nil {
-		return passkeyResponse{}, fmt.Errorf("認証APIの呼び出しに失敗: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	return c.parsePasskeyResponse(resp.Body)
+	var x passkeyExtra
+	l, err := c.getAPIInto(endpoint, v, &x)
+	return passkeyResponse{l, x.MaxCount, x.Data.PasskeyID, x.Data.Options}, err
 }
 
 func (c *Client) postPasskeyAPI(endpoint string, v url.Values) (passkeyResponse, error) {
 	v.Set("cookie", c.jarCookieJSON())
-	resp, err := c.HTTPClient.PostForm(endpoint, v)
-	if err != nil {
-		return passkeyResponse{}, fmt.Errorf("認証APIの呼び出しに失敗: %w", redactURLQuery(err))
-	}
-	defer func() { _ = resp.Body.Close() }()
-	return c.parsePasskeyResponse(resp.Body)
-}
-
-func (c *Client) parsePasskeyResponse(r interface{ Read([]byte) (int, error) }) (passkeyResponse, error) {
-	var buf bytes.Buffer
-	if _, err := buf.ReadFrom(r); err != nil {
-		return passkeyResponse{}, fmt.Errorf("認証APIの応答読み取りに失敗: %w", err)
-	}
-	var p passkeyResponse
-	if err := json.Unmarshal(buf.Bytes(), &p); err != nil {
-		return passkeyResponse{}, fmt.Errorf("認証APIの応答解析に失敗: %w", err)
-	}
-	c.applyLoginCookies(buf.Bytes())
-	if p.Status != "" && p.Status != "OK" {
-		if msg := p.InputError.ErrorMsg.Other; msg != "" {
-			return p, fmt.Errorf("%w: %s", ErrLoginFailed, sanitizeSiteMessage(msg))
-		}
-		return p, fmt.Errorf("%w: result=%s", ErrLoginFailed, p.Status)
-	}
-	return p, nil
+	var x passkeyExtra
+	l, err := c.postAPIInto(endpoint, v, &x)
+	return passkeyResponse{l, x.MaxCount, x.Data.PasskeyID, x.Data.Options}, err
 }
 
 func portalParams() url.Values {
@@ -314,14 +310,14 @@ func (c *Client) RegisterPasskey() (*PasskeyCredential, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create_init: %w", err)
 	}
-	if init.MaxCount != nil && init.MaxCount != false {
+	if init.atLimit() {
 		return nil, ErrPasskeyLimit
 	}
 	if r := init.redirect(); r != "" {
 		return nil, fmt.Errorf("create_init がリダイレクトを返した（未ログイン?）: %s", hostPath(r))
 	}
 	var opts creationOptions
-	if err = decodeOptions(init.Data.Options, &opts); err != nil {
+	if err = decodeOptions(init.options, &opts); err != nil {
 		return nil, fmt.Errorf("creation options: %w", err)
 	}
 	cred, payload, err := newPasskey(opts)
@@ -331,7 +327,7 @@ func (c *Client) RegisterPasskey() (*PasskeyCredential, error) {
 	body, _ := json.Marshal(payload)
 	v = portalParams()
 	v.Set("credential", string(body))
-	v.Set("passkey_id", init.Data.PasskeyID)
+	v.Set("passkey_id", init.passkeyID)
 	if _, err := c.postPasskeyAPI(passkeyCreateURL, v); err != nil {
 		return nil, fmt.Errorf("create: %w", err)
 	}
@@ -354,7 +350,7 @@ func (c *Client) LoginWithPasskey(cred *PasskeyCredential) error {
 		return fmt.Errorf("login/init: %w", err)
 	}
 	var opts requestOptions
-	if err = decodeOptions(init.Data.Options, &opts); err != nil {
+	if err = decodeOptions(init.options, &opts); err != nil {
 		return fmt.Errorf("request options: %w", err)
 	}
 	payload, err := cred.assert(opts)
@@ -364,7 +360,7 @@ func (c *Client) LoginWithPasskey(cred *PasskeyCredential) error {
 	body, _ := json.Marshal(payload)
 	pv := authParams(params)
 	pv.Set("credential", string(body))
-	pv.Set("passkey_id", init.Data.PasskeyID)
+	pv.Set("passkey_id", init.passkeyID)
 	pv.Set("env_info", envInfo())
 	res, err := c.postPasskeyAPI(loginPasskeyURL, pv)
 	if err != nil {

@@ -81,19 +81,19 @@ func (a *passkeyAPI) remove(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if a.rl != nil && !a.rl.getLimiter(rateLimitKey(r)).Allow() {
+		sendJSON(w, http.StatusTooManyRequests, map[string]string{"error": "リクエスト回数の上限に達しました。しばらく時間をおいてから再度お試しください"})
+		return
+	}
 	uk, enc := a.userKey(r)
 	if uk == "" {
 		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
 		return
 	}
-	if a.rl != nil && !a.rl.getLimiter(rateLimitKey(r)).Allow() {
-		sendJSON(w, http.StatusTooManyRequests, map[string]string{"error": "リクエスト回数の上限に達しました。しばらく時間をおいてから再度お試しください"})
-		return
-	}
 	res, err := a.revoke(r.Context(), uk, enc)
 	if err != nil {
 		log.Printf("[WARN] passkey revoke: %v", err)
-		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "パスキーの解除に失敗しました"})
+		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "パスキーの解除に失敗しました", "result": string(passkey.RevokeFailed)})
 		return
 	}
 	sendJSON(w, http.StatusOK, map[string]any{"registered": false, "result": res})
@@ -107,7 +107,8 @@ func (a *passkeyAPI) revoke(ctx context.Context, userKey string, sealedJar []byt
 			jar = nil
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, passkeyRevokeTimeout)
+	// 切断されても保存鍵の削除まで済ませる
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), passkeyRevokeTimeout)
 	defer cancel()
 	return a.ops.Revoke(ctx, userKey, jar)
 }
@@ -124,7 +125,7 @@ func (a *passkeyAPI) revokeForSession(ctx context.Context, token string) passkey
 	res, err := a.revoke(ctx, uk, enc)
 	if err != nil {
 		log.Printf("[WARN] passkey revoke on logout: %v", err)
-		return passkey.RevokeNone
+		return passkey.RevokeFailed
 	}
 	return res
 }

@@ -318,6 +318,11 @@ func authParams(q url.Values, extra ...string) url.Values {
 }
 
 func (c *Client) getAPI(endpoint string, v url.Values) (loginResponse, error) {
+	return c.getAPIInto(endpoint, v, nil)
+}
+
+// getAPIInto は getAPI に加え、本文を extra(非 nil)にも解く。パスキー API の追加フィールド用
+func (c *Client) getAPIInto(endpoint string, v url.Values, extra any) (loginResponse, error) {
 	v.Set("cookie", c.jarCookieJSON())
 	resp, err := c.httpGet(endpoint + "?" + v.Encode())
 	if err != nil {
@@ -325,21 +330,25 @@ func (c *Client) getAPI(endpoint string, v url.Values) (loginResponse, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	return c.parseAPIResponse(resp.Body)
+	return c.parseAPIResponse(resp.Body, extra)
 }
 
 func (c *Client) postAPI(endpoint string, v url.Values) (loginResponse, error) {
+	return c.postAPIInto(endpoint, v, nil)
+}
+
+func (c *Client) postAPIInto(endpoint string, v url.Values, extra any) (loginResponse, error) {
 	resp, err := c.HTTPClient.PostForm(endpoint, v)
 	if err != nil {
-		return loginResponse{}, fmt.Errorf("認証APIの呼び出しに失敗: %w", err)
+		return loginResponse{}, fmt.Errorf("認証APIの呼び出しに失敗: %w", redactURLQuery(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	return c.parseAPIResponse(resp.Body)
+	return c.parseAPIResponse(resp.Body, extra)
 }
 
-// parseAPIResponse は応答を読み、本文Cookieをjarへ反映してから結果を返す。
-func (c *Client) parseAPIResponse(r io.Reader) (loginResponse, error) {
+// parseAPIResponse は応答を読み、本文Cookieをjarへ反映してから結果を返す。extra が非 nil なら本文をそこにも解く。
+func (c *Client) parseAPIResponse(r io.Reader, extra any) (loginResponse, error) {
 	body, err := io.ReadAll(r)
 	if err != nil {
 		return loginResponse{}, fmt.Errorf("認証APIの応答読み取りに失敗: %w", err)
@@ -348,6 +357,11 @@ func (c *Client) parseAPIResponse(r io.Reader) (loginResponse, error) {
 	var l loginResponse
 	if err := json.Unmarshal(body, &l); err != nil {
 		return loginResponse{}, fmt.Errorf("認証APIの応答解析に失敗: %w", err)
+	}
+	if extra != nil {
+		if err := json.Unmarshal(body, extra); err != nil {
+			return loginResponse{}, fmt.Errorf("認証APIの応答解析に失敗: %w", err)
+		}
 	}
 	c.applyLoginCookies(body)
 
