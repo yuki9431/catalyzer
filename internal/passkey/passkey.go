@@ -218,19 +218,27 @@ func (m *Manager) Revoke(ctx context.Context, userKey string, jar http.CookieJar
 	if !stored {
 		return RevokeNone, nil
 	}
-	if err := m.store.Delete(ctx, userKey); err != nil {
-		return RevokeFailed, err
+	// 保存鍵を消せなくても Bandai 側の削除は試す(鍵を持っているのは今だけ)
+	delErr := m.store.Delete(ctx, userKey)
+	res := RevokeLocalOnly
+	if cred != nil {
+		res = m.revokeWithin(ctx, cred, jar)
 	}
-	if cred == nil {
-		return RevokeLocalOnly, nil
+	if delErr != nil {
+		return RevokeFailed, delErr
 	}
+	return res, nil
+}
+
+// revokeWithin は Bandai 側の削除を ctx の期限まで待つ。期限が来たら local_only
+func (m *Manager) revokeWithin(ctx context.Context, cred *scraper.PasskeyCredential, jar http.CookieJar) RevokeResult {
 	done := make(chan RevokeResult, 1)
 	go func() { done <- m.revokeAtBandai(cred, jar) }()
 	select {
 	case r := <-done:
-		return r, nil
+		return r
 	case <-ctx.Done():
-		return RevokeLocalOnly, nil
+		return RevokeLocalOnly
 	}
 }
 

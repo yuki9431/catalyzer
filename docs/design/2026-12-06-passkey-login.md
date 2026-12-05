@@ -43,6 +43,7 @@ userKey は SHA256(email)[:8] なので、メールアドレスさえ分かれ�
 - `Relogin` のエラーは `fmt.Errorf("保存セッション失効後の再ログイン: %w", rerr)` で返す
   - `ErrLoginFailed` を含む場合(鍵が無い・拒否された): `IsSessionExpired` が真になる。既存の経路でセッションが消え、「セッションの有効期限が切れました」の文言でログイン画面に戻る
   - 通信系(net.Error・タイムアウト・`ErrHTTPRequestFailed`・`ErrServerError`・`ErrAccessDenied`): 失効とは扱わないので、セッションも鍵も残す。次回の再分析でまたパスキーを試す
+  - 認証 API が JSON でない応答(HTML の 503 など)を返したときは status で分類する(5xx=`ErrServerError`、403/429=`ErrAccessDenied`、その他=`ErrHTTPRequestFailed`)。本文の読み取り失敗(`io.ErrUnexpectedEOF` 等)も `ErrHTTPRequestFailed`。2xx で JSON が読めない場合も、拒否と断定できないので保守側(鍵・セッションを残す一時扱い)に倒す。JSON として読めた応答の `result` 判定は従来どおり(`ErrLoginFailed`)
   - それ以外(options 空・rpId 不一致・鍵解読失敗など再試行で直らないもの): `ErrLoginFailed` でラップして鍵を削除し、上の拒否と同じ経路でログイン画面に戻す
 - 経路ごとの対応
   - pipeline.Run: `usingSession` のとき Relogin を渡す。/reanalyze もセッション復元後の再分析もここを通る
@@ -57,7 +58,7 @@ userKey は SHA256(email)[:8] なので、メールアドレスさえ分かれ�
 2. Firestore の鍵を消す(要求どおり、Bandai 側の結果を待たずに先に消す)
 3. 保存 jar で `DeletePasskey` を呼ぶ
 4. 3 が失敗したら `LoginWithPasskey` で入り直してから `DeletePasskey` を呼ぶ
-5. どれも失敗したら `local_only` にする
+5. どれも失敗したら `local_only` にする。Firestore の鍵削除(2)に失敗しても、手元に鍵があるうちに Bandai 側の削除(3〜4)は試す。結果は `failed`(鍵が残るため)
 6. 保存鍵の読み書き(1・2)に失敗したら `failed` にする(鍵が残っている可能性がある)。ログアウトは続ける
 
 - 解除は `context.WithoutCancel(r.Context())` に `passkeyRevokeTimeout`(20s)を掛けて行い、クライアントが切断しても保存鍵の削除まで進める。Bandai 側の手順(3〜4)は goroutine で動かし、期限が来たら `local_only` を返す。ログアウトが30秒×n で止まるのを防ぐため
@@ -188,6 +189,10 @@ Bandai 側は RoundTripper(scraper)とフェイクの `Bandai`・`Store`(passkey
 | passkey | TestReloginRejectedDeletesStored | パスキーログイン失敗で保存鍵を削除し、エラーが ErrLoginFailed を含む |
 | passkey | TestReloginTransientKeepsStored | 通信系(url.Error 等)なら Delete を呼ばず、エラーが ErrLoginFailed を含まない |
 | passkey | TestReloginNonTransientDeletesStored | options 空などの失敗は鍵を消し、エラーが ErrLoginFailed を含む |
+| passkey | TestReloginServerErrorKeepsStored | `ErrServerError`(HTML の 503 等)は一時扱いで、鍵を消さず ErrLoginFailed にもならない |
+| passkey | TestRevokeStoreDeleteFailureStillTriesBandai | 保存鍵の削除が失敗しても Bandai.Delete を試し `failed` |
+| scraper | TestPasskeyAPIClassifiesNonJSON | JSON でない応答を status で分類し、ErrLoginFailed・失効扱いにしない |
+| scraper | TestPasskeyAPIBodyReadFailureIsTransient | 本文の読み取り失敗は ErrHTTPRequestFailed |
 | passkey | TestRegisteredOnlyWhenDecryptable | 復号できない鍵は登録済みにしない |
 | passkey | TestRevokeStoreFailureReportsFailed | 保存鍵の読み込み失敗は `failed` と error |
 | passkey | TestReloginWithoutKey | 鍵が無ければ ErrNoPasskey で、Login を呼ばない |
@@ -226,7 +231,7 @@ ui-check はローカルで回さない。画面を3つ足し、`tools/ui-check/
 |---|---|---|
 | ビルドできる | `go build ./cmd/server` | exit 0 |
 | Go のテストが全部通る | `go test -race -count=1 ./internal/...` | exit 0(FAIL 0件) |
-| 新しく足した Go テスト30本が通る | `go test -race -count=1 -v ./internal/passkey/ ./internal/scraper/ ./internal/pipeline/ ./internal/autorefresh/ ./internal/server/ 2>&1 \| grep -cE -- '--- PASS: (TestRegisterSealsAndReloginOpens\|TestRegisterSkipsWhenStored\|TestRegisterLimitSavesNothing\|TestRegisterSaveFailureUndoesAtBandai\|TestReloginRejectedDeletesStored\|TestReloginTransientKeepsStored\|TestReloginWithoutKey\|TestRevokeDeletesBandaiAndStored\|TestRevokeFallsBackToPasskeyLogin\|TestRevokeBandaiFailureStillDeletesStored\|TestRevokeTimeout\|TestReloginOnlyWhenSavedJarExpired\|TestReloginFailureClassification\|TestRegisterPasskeyLimit\|TestDeletePasskeyRequiresEndRedirect\|TestRunRegistersPasskeyOnlyWithConsent\|TestRunRevokesPasskeyWhenCancelledAfterRegister\|TestRunPassesReloginForSavedJar\|TestProcessPassesRelogin\|TestAnalyzePasskeyRequiresRemember\|TestPasskeyStatus\|TestPasskeyDeleteRequiresSession\|TestSessionDeleteRevokesPasskey|TestReloginNonTransientDeletesStored|TestRegisteredOnlyWhenDecryptable|TestRevokeStoreFailureReportsFailed|TestRevokeFailureIsReported|TestRevokeIgnoresClientCancel|TestPasskeyDeleteRateLimitedBeforeSession|TestApplyAnalyzeFlags) '` | `30` |
+| 新しく足した Go テスト34本が通る | `go test -race -count=1 -v ./internal/passkey/ ./internal/scraper/ ./internal/pipeline/ ./internal/autorefresh/ ./internal/server/ 2>&1 \| grep -cE -- '--- PASS: (TestRegisterSealsAndReloginOpens\|TestRegisterSkipsWhenStored\|TestRegisterLimitSavesNothing\|TestRegisterSaveFailureUndoesAtBandai\|TestReloginRejectedDeletesStored\|TestReloginTransientKeepsStored\|TestReloginWithoutKey\|TestRevokeDeletesBandaiAndStored\|TestRevokeFallsBackToPasskeyLogin\|TestRevokeBandaiFailureStillDeletesStored\|TestRevokeTimeout\|TestReloginOnlyWhenSavedJarExpired\|TestReloginFailureClassification\|TestRegisterPasskeyLimit\|TestDeletePasskeyRequiresEndRedirect\|TestRunRegistersPasskeyOnlyWithConsent\|TestRunRevokesPasskeyWhenCancelledAfterRegister\|TestRunPassesReloginForSavedJar\|TestProcessPassesRelogin\|TestAnalyzePasskeyRequiresRemember\|TestPasskeyStatus\|TestPasskeyDeleteRequiresSession\|TestSessionDeleteRevokesPasskey|TestReloginNonTransientDeletesStored|TestRegisteredOnlyWhenDecryptable|TestRevokeStoreFailureReportsFailed|TestRevokeFailureIsReported|TestRevokeIgnoresClientCancel|TestPasskeyDeleteRateLimitedBeforeSession|TestApplyAnalyzeFlags|TestReloginServerErrorKeepsStored|TestRevokeStoreDeleteFailureStillTriesBandai|TestPasskeyAPIClassifiesNonJSON|TestPasskeyAPIBodyReadFailureIsTransient) '` | `34` |
 | lint の指摘が無い | `golangci-lint run` | 指摘 0件・exit 0 |
 | フォーマットの差分が無い | `gofmt -l .` | 出力なし |
 | JS のテストが全部通る | `node --test 'static/__tests__/*.test.js' 'tools/ui-check/*.test.js'` | `# fail 0`・exit 0 |
@@ -262,6 +267,8 @@ ui-check はローカルで回さない。画面を3つ足し、`tools/ui-check/
 - 登録したあと分析が失敗すると、登録結果は通知されない(設定画面では確認できる)
 
 - create 成功時の応答(redirect 先)は公開 JS(passkey.html)が redirect / redirect_no-cache があれば遷移するだけで、`passkeyEnd` 等の固定先は読み取れない。現状は `result: OK` を成功とする。stg 実機で要確認(create 応答の redirect の形)
+- `max_count` の位置(トップレベルか data 内か)も stg で確認する。現状はトップレベルを読む(公開 JS の `datas['max_count']` は応答のトップレベル。確証はこれ以上取れていない)
+- レビュー2周目の nit2-3 は見送り
 - `max_count` は公開 JS では真偽判定(`if (datas['max_count'])`)。値が上限値(数)なのか真偽なのかの実形は未確認だが、真偽判定で足りる。stg 実機で応答の実形を確認する
 - レビュー1周目の nit-3/7/8 は見送り。正常終了時に Revoke が呼ばれない否定テストは、正常終了パスが実サイトへの HTTP(タグ相方取得)を伴うため書いていない(エラー終了では呼ばれないことを TestRunRegistersPasskeyOnlyWithConsent で確認)
 

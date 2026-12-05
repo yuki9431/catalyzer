@@ -168,3 +168,42 @@ func TestDeletePasskeyRequiresEndRedirect(t *testing.T) {
 		t.Error("login への遷移を成功とみなした")
 	}
 }
+
+func statusResp(r *http.Request, code int, body string) *http.Response {
+	resp := jsonResp(r, body)
+	resp.StatusCode = code
+	return resp
+}
+
+// JSON でない応答は status で分類し、拒否(ErrLoginFailed)にはしない
+func TestPasskeyAPIClassifiesNonJSON(t *testing.T) {
+	cases := []struct {
+		code int
+		want error
+	}{{503, ErrServerError}, {403, ErrAccessDenied}, {429, ErrAccessDenied}, {404, ErrHTTPRequestFailed}, {200, ErrHTTPRequestFailed}}
+	for _, tc := range cases {
+		c := testClient(rtFunc(func(r *http.Request) (*http.Response, error) {
+			return statusResp(r, tc.code, "<html>busy</html>"), nil
+		}))
+		_, err := c.RegisterPasskey()
+		if !errors.Is(err, tc.want) || errors.Is(err, ErrLoginFailed) || IsSessionExpired(err) {
+			t.Errorf("status=%d err=%v", tc.code, err)
+		}
+	}
+}
+
+type errReader struct{}
+
+func (errReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+func TestPasskeyAPIBodyReadFailureIsTransient(t *testing.T) {
+	c := testClient(rtFunc(func(r *http.Request) (*http.Response, error) {
+		resp := jsonResp(r, "")
+		resp.Body = io.NopCloser(errReader{})
+		return resp, nil
+	}))
+	_, err := c.RegisterPasskey()
+	if !errors.Is(err, ErrHTTPRequestFailed) || errors.Is(err, ErrLoginFailed) {
+		t.Errorf("err = %v", err)
+	}
+}

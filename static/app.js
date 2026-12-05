@@ -273,38 +273,41 @@ async function logout() {
   loggingOut = true;
   var statusEl = document.getElementById('status'), statusTextEl = document.getElementById('statusText');
   if (statusEl && statusTextEl) { statusTextEl.textContent = 'ログアウトしています...'; statusEl.style.display = 'block'; }
-  // 実行中の分析ジョブがあればスクレイピングを中断し、ポーリングを停止する
-  var jid = activeJobId;
-  activeJobId = null;
-  analysis.release();
-  // キャンセルは撃ちっぱなし（await しない）。/cancel が詰まってもセッション削除・UIリセットを止めない
-  if (jid) {
-    try { fetch('/cancel/' + jid, { method: 'POST' }).catch(function () {}); } catch (e) {}
-  }
-  // await より先に消し、並行する取り込み・再構築の書き戻しを rebuildStale で止める
-  localStorage.removeItem('catalyzer_user_key');
-  localStorage.removeItem('catalyzer_has_session');
-  var revoked = null;
   try {
-    var delRes = await fetch('/session', { method: 'DELETE' });
-    var delBody = await delRes.json();
-    revoked = revokeNotice(delBody && delBody.passkey);
-  } catch (e) {}
-  try { await clearAllMatches(); } catch (e) {}
-  clearUserState();
+    // 実行中の分析ジョブがあればスクレイピングを中断し、ポーリングを停止する
+    var jid = activeJobId;
+    activeJobId = null;
+    analysis.release();
+    // キャンセルは撃ちっぱなし（await しない）。/cancel が詰まってもセッション削除・UIリセットを止めない
+    if (jid) {
+      try { fetch('/cancel/' + jid, { method: 'POST' }).catch(function () {}); } catch (e) {}
+    }
+    // await より先に消し、並行する取り込み・再構築の書き戻しを rebuildStale で止める
+    localStorage.removeItem('catalyzer_user_key');
+    localStorage.removeItem('catalyzer_has_session');
+    var revoked = null;
+    try {
+      var delRes = await fetch('/session', { method: 'DELETE' });
+      var delBody = await delRes.json();
+      revoked = revokeNotice(delBody && delBody.passkey);
+    } catch (e) {}
+    try { await clearAllMatches(); } catch (e) {}
+    clearUserState();
 
-  clearProgress();
-  document.getElementById('status').style.display = 'none';
-  var rep = document.getElementById('report');
-  if (rep) { render(null, rep); rep.style.display = 'none'; }
-  var lf = document.getElementById('loginForm');
-  if (lf) lf.style.display = 'block';
-  var t = document.getElementById('pageTitle');
-  if (t) t.style.display = '';
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-  loggingOut = false;
-  // ログアウトでは解除できなかった・保存鍵を消せなかったときだけ知らせる
-  if (revoked && revoked.tone === 'warn') showNotice('warn', revoked.message);
+    clearProgress();
+    document.getElementById('status').style.display = 'none';
+    var rep = document.getElementById('report');
+    if (rep) { render(null, rep); rep.style.display = 'none'; }
+    var lf = document.getElementById('loginForm');
+    if (lf) lf.style.display = 'block';
+    var t = document.getElementById('pageTitle');
+    if (t) t.style.display = '';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // ログアウトでは解除できなかった・保存鍵を消せなかったときだけ知らせる
+    if (revoked && revoked.tone === 'warn') showNotice('warn', revoked.message);
+  } finally {
+    loggingOut = false;
+  }
 }
 
 // 設定・メモ API の共通呼び出し。通信失敗は status 0。本文(合言葉・メモ)は body だけで送り、URL・ログ・storage に載せない

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -26,6 +27,7 @@ type memStore struct {
 	mu       sync.Mutex
 	data     map[string][]byte
 	saveErr  error
+	delErr   error
 	deleted  int
 	saveCall int
 }
@@ -54,6 +56,9 @@ func (s *memStore) Delete(_ context.Context, k string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.deleted++
+	if s.delErr != nil {
+		return s.delErr
+	}
 	delete(s.data, k)
 	return nil
 }
@@ -272,5 +277,29 @@ func TestRevokeTimeout(t *testing.T) {
 	r, _ := m.Revoke(tctx, "u", jar)
 	if r != RevokeLocalOnly || s.data["u"] != nil {
 		t.Errorf("r=%s", r)
+	}
+}
+
+// HTML の 503 など(ErrServerError)は一時扱いで鍵を残し、再入力の経路(ErrLoginFailed)に乗せない
+func TestReloginServerErrorKeepsStored(t *testing.T) {
+	s, b := &memStore{}, &fakeBandai{regCred: testCred()}
+	m := newMgr(s, b)
+	m.Register(ctx, "u", nil)
+	b.loginErr = fmt.Errorf("login/init: %w", scraper.ErrServerError)
+	_, err := m.Relogin(ctx, "u")
+	if err == nil || errors.Is(err, scraper.ErrLoginFailed) || s.deleted != 0 || s.data["u"] == nil {
+		t.Errorf("err=%v deleted=%d", err, s.deleted)
+	}
+}
+
+// 保存鍵を消せなくても Bandai 側の削除は試し、結果は failed
+func TestRevokeStoreDeleteFailureStillTriesBandai(t *testing.T) {
+	b := &fakeBandai{regCred: testCred()}
+	m, s := registered(t, b)
+	s.delErr = errors.New("down")
+	jar, _ := cookiejar.New(nil)
+	r, err := m.Revoke(ctx, "u", jar)
+	if r != RevokeFailed || err == nil || len(b.delIDs) != 1 {
+		t.Errorf("r=%s err=%v delIDs=%v", r, err, b.delIDs)
 	}
 }
