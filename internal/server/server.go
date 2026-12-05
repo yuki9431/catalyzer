@@ -20,6 +20,7 @@ import (
 	"github.com/yuki9431/catalyzer/internal/model"
 	"github.com/yuki9431/catalyzer/internal/mslist"
 	"github.com/yuki9431/catalyzer/internal/nationalstats"
+	"github.com/yuki9431/catalyzer/internal/passkey"
 	"github.com/yuki9431/catalyzer/internal/pipeline"
 	"github.com/yuki9431/catalyzer/internal/session"
 	"golang.org/x/time/rate"
@@ -32,6 +33,13 @@ type analyzeRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 	Remember bool   `json:"remember"`
+	Passkey  bool   `json:"passkey"`
+}
+
+// analyzeFlags はログイン状態の保持とパスキー登録の可否を返す。パスキーは Cookie の保持とセットのときだけ登録する
+func analyzeFlags(req analyzeRequest, encryption bool) (remember, registerPasskey bool) {
+	remember = req.Remember && encryption
+	return remember, remember && req.Passkey
 }
 
 var requestLimiter = make(chan struct{}, 3)
@@ -140,10 +148,12 @@ func StartServer() {
 		j.AfterLogin = analyzeGate
 
 		// remember=true かつセッション暗号化が有効な場合、セッショントークンを生成
-		if req.Remember && session.Enabled() {
+		remember, registerPasskey := analyzeFlags(req, session.Enabled())
+		if remember {
 			j.Remember = true
 			j.SessionToken = uuid.New().String()
 		}
+		j.RegisterPasskey = registerPasskey
 
 		// バックグラウンドで実行
 		go func() {
@@ -234,13 +244,17 @@ func StartServer() {
 		sendJSON(w, http.StatusOK, natStats)
 	})
 
+	// GET/DELETE /passkey → パスキーの登録状態・解除
+	pk := newPasskeyAPI(rl)
+	http.HandleFunc("/passkey", pk.handle)
+
 	// GET /session → セッションの有効性チェック（キャッシュレポート付き）
 	http.HandleFunc("/session", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
 			handleSessionCheck(w, r)
 		case http.MethodDelete:
-			handleSessionDelete(w, r)
+			handleSessionDelete(w, r, pk)
 		default:
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
@@ -363,6 +377,7 @@ func handleResult(w http.ResponseWriter, r *http.Request, id string) {
 		SessionSaved:  sessionSaved,
 		SchemaVersion: pipeline.MatchDataSchemaVersion,
 		ClassRecord:   snap.ClassRecord,
+		Passkey:       snap.PasskeyResult,
 	}
 	if partners, err := loadTagPartnersJSON(snap.UserKey); err == nil {
 		resp.TagPartners = partners
@@ -508,6 +523,7 @@ type matchesResponse struct {
 	SchemaVersion int             `json:"schema_version"`
 
 	ClassRecord *model.ClassRecord `json:"class_record,omitempty"`
+	Passkey     string             `json:"passkey,omitempty"` // 登録の結果(passkey.Result)
 	// 分析直後はセッションが無くても固定相方を出せるよう結果に含める
 	TagPartners []partnerJSON `json:"tag_partners,omitempty"`
 }
@@ -590,20 +606,26 @@ func handleSessionCheck(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleSessionDelete はセッションを削除する（ログアウト）
-func handleSessionDelete(w http.ResponseWriter, r *http.Request) {
+// handleSessionDelete はセッションを削除する（ログアウト）。パスキーがあれば先に解除する
+func handleSessionDelete(w http.ResponseWriter, r *http.Request, pk *passkeyAPI) {
 	token := getSessionToken(r)
 	if token == "" {
 		sendJSON(w, http.StatusOK, map[string]string{"ok": "true"})
 		return
 	}
 
+	res := pk.revokeForSession(r.Context(), token)
+
 	if err := firestore.DeleteSession(token); err != nil {
 		log.Printf("[WARN] Failed to delete session: %v", err)
 	}
 
 	clearSessionCookie(w)
-	sendJSON(w, http.StatusOK, map[string]string{"ok": "true"})
+	resp := map[string]string{"ok": "true"}
+	if res != passkey.RevokeNone {
+		resp["passkey"] = string(res)
+	}
+	sendJSON(w, http.StatusOK, resp)
 }
 
 // handleReanalyze は保存済みセッションを使って再分析を実行する

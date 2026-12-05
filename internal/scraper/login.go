@@ -171,11 +171,14 @@ func sanitizeSiteMessage(msg string) string {
 // NewClient は新しいクライアントを作成する
 func NewClient(username, password string) *Client {
 	cookieJar, _ := cookiejar.New(nil)
+	c := NewClientWithJar(cookieJar)
+	c.Username, c.Password = username, password
+	return c
+}
 
-	c := &Client{
-		Username: username,
-		Password: password,
-	}
+// NewClientWithJar は既存の jar を使うクライアントを作る
+func NewClientWithJar(cookieJar http.CookieJar) *Client {
+	c := &Client{}
 
 	c.HTTPClient = &http.Client{
 		Transport:     http.DefaultTransport,

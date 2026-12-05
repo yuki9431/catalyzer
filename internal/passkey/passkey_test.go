@@ -1,0 +1,239 @@
+package passkey
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"net/http/cookiejar"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/yuki9431/catalyzer/internal/scraper"
+	"github.com/yuki9431/catalyzer/internal/session"
+)
+
+func TestMain(m *testing.M) {
+	_ = os.Setenv("SESSION_ENCRYPTION_KEY", strings.Repeat("ab", 32))
+	os.Exit(m.Run())
+}
+
+type memStore struct {
+	mu       sync.Mutex
+	data     map[string][]byte
+	saveErr  error
+	deleted  int
+	saveCall int
+}
+
+func (s *memStore) Load(_ context.Context, k string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.data[k], nil
+}
+
+func (s *memStore) Save(_ context.Context, k string, b []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.saveCall++
+	if s.saveErr != nil {
+		return s.saveErr
+	}
+	if s.data == nil {
+		s.data = map[string][]byte{}
+	}
+	s.data[k] = b
+	return nil
+}
+
+func (s *memStore) Delete(_ context.Context, k string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deleted++
+	delete(s.data, k)
+	return nil
+}
+
+type fakeBandai struct {
+	regCred    *scraper.PasskeyCredential
+	regErr     error
+	loginErr   error
+	loginCred  *scraper.PasskeyCredential
+	loginCalls int
+	delErrs    []error // Delete 呼び出しごとの結果(尽きたら nil)
+	delIDs     []string
+	delBlock   chan struct{}
+	regCalls   int
+}
+
+func (f *fakeBandai) Register(http.CookieJar) (*scraper.PasskeyCredential, error) {
+	f.regCalls++
+	return f.regCred, f.regErr
+}
+
+func (f *fakeBandai) Login(c *scraper.PasskeyCredential) (http.CookieJar, error) {
+	f.loginCalls++
+	f.loginCred = c
+	if f.loginErr != nil {
+		return nil, f.loginErr
+	}
+	jar, _ := cookiejar.New(nil)
+	return jar, nil
+}
+
+func (f *fakeBandai) Delete(_ http.CookieJar, id string) error {
+	if f.delBlock != nil {
+		<-f.delBlock
+	}
+	f.delIDs = append(f.delIDs, id)
+	if n := len(f.delIDs) - 1; n < len(f.delErrs) {
+		return f.delErrs[n]
+	}
+	return nil
+}
+
+func testCred() *scraper.PasskeyCredential {
+	return &scraper.PasskeyCredential{ID: []byte("cred-id"), PrivateKey: []byte("SECRET-KEY-BYTES"), UserHandle: []byte("uh"), RPID: "rp"}
+}
+
+func newMgr(s *memStore, b *fakeBandai) *Manager {
+	return New(s, b, session.Encrypt, session.Decrypt)
+}
+
+var ctx = context.Background()
+
+func TestRegisterSealsAndReloginOpens(t *testing.T) {
+	s, b := &memStore{}, &fakeBandai{regCred: testCred()}
+	m := newMgr(s, b)
+	if r := m.Register(ctx, "u", nil); r != Registered {
+		t.Fatalf("result = %s", r)
+	}
+	if bytes.Contains(s.data["u"], []byte("SECRET-KEY-BYTES")) {
+		t.Error("保存値に秘密鍵が平文で含まれる")
+	}
+	if _, err := m.Relogin(ctx, "u"); err != nil {
+		t.Fatal(err)
+	}
+	if b.loginCred == nil || !bytes.Equal(b.loginCred.PrivateKey, []byte("SECRET-KEY-BYTES")) || !bytes.Equal(b.loginCred.ID, []byte("cred-id")) {
+		t.Errorf("Login に渡った cred が違う: %+v", b.loginCred)
+	}
+}
+
+func TestRegisterSkipsWhenStored(t *testing.T) {
+	s, b := &memStore{}, &fakeBandai{regCred: testCred()}
+	m := newMgr(s, b)
+	m.Register(ctx, "u", nil)
+	if r := m.Register(ctx, "u", nil); r != Already || b.regCalls != 1 {
+		t.Errorf("result=%s regCalls=%d", r, b.regCalls)
+	}
+}
+
+func TestRegisterLimitSavesNothing(t *testing.T) {
+	s, b := &memStore{}, &fakeBandai{regErr: scraper.ErrPasskeyLimit}
+	if r := newMgr(s, b).Register(ctx, "u", nil); r != Limit || s.saveCall != 0 {
+		t.Errorf("result=%s saveCall=%d", r, s.saveCall)
+	}
+}
+
+func TestRegisterSaveFailureUndoesAtBandai(t *testing.T) {
+	s, b := &memStore{saveErr: errors.New("boom")}, &fakeBandai{regCred: testCred()}
+	if r := newMgr(s, b).Register(ctx, "u", nil); r != Failed {
+		t.Fatalf("result = %s", r)
+	}
+	if len(b.delIDs) != 1 || b.delIDs[0] != testCred().CredentialID() {
+		t.Errorf("delIDs = %v", b.delIDs)
+	}
+}
+
+func TestReloginRejectedDeletesStored(t *testing.T) {
+	s, b := &memStore{}, &fakeBandai{regCred: testCred()}
+	m := newMgr(s, b)
+	m.Register(ctx, "u", nil)
+	b.loginErr = scraper.ErrLoginFailed
+	_, err := m.Relogin(ctx, "u")
+	if !errors.Is(err, scraper.ErrLoginFailed) || s.data["u"] != nil {
+		t.Errorf("err=%v stored=%v", err, s.data["u"] != nil)
+	}
+}
+
+func TestReloginTransientKeepsStored(t *testing.T) {
+	s, b := &memStore{}, &fakeBandai{regCred: testCred()}
+	m := newMgr(s, b)
+	m.Register(ctx, "u", nil)
+	b.loginErr = errors.New("timeout")
+	_, err := m.Relogin(ctx, "u")
+	if err == nil || errors.Is(err, scraper.ErrLoginFailed) || s.deleted != 0 || s.data["u"] == nil {
+		t.Errorf("err=%v deleted=%d", err, s.deleted)
+	}
+}
+
+func TestReloginWithoutKey(t *testing.T) {
+	s, b := &memStore{}, &fakeBandai{}
+	_, err := newMgr(s, b).Relogin(ctx, "u")
+	if !errors.Is(err, ErrNoPasskey) || !errors.Is(err, scraper.ErrLoginFailed) || b.loginCalls != 0 {
+		t.Errorf("err=%v loginCalls=%d", err, b.loginCalls)
+	}
+}
+
+func registered(t *testing.T, b *fakeBandai) (*Manager, *memStore) {
+	t.Helper()
+	s := &memStore{}
+	m := newMgr(s, b)
+	if r := m.Register(ctx, "u", nil); r != Registered {
+		t.Fatalf("register = %s", r)
+	}
+	return m, s
+}
+
+func TestRevokeDeletesBandaiAndStored(t *testing.T) {
+	b := &fakeBandai{regCred: testCred()}
+	m, s := registered(t, b)
+	jar, _ := cookiejar.New(nil)
+	r, err := m.Revoke(ctx, "u", jar)
+	if err != nil || r != RevokeRemoved || s.data["u"] != nil {
+		t.Fatalf("r=%s err=%v", r, err)
+	}
+	if len(b.delIDs) != 1 || b.delIDs[0] != testCred().CredentialID() {
+		t.Errorf("delIDs = %v", b.delIDs)
+	}
+}
+
+func TestRevokeFallsBackToPasskeyLogin(t *testing.T) {
+	b := &fakeBandai{regCred: testCred()}
+	m, _ := registered(t, b)
+	b.delErrs = []error{errors.New("reauth"), nil}
+	jar, _ := cookiejar.New(nil)
+	r, _ := m.Revoke(ctx, "u", jar)
+	if r != RevokeRemoved || b.loginCalls != 1 || len(b.delIDs) != 2 {
+		t.Errorf("r=%s loginCalls=%d delIDs=%v", r, b.loginCalls, b.delIDs)
+	}
+}
+
+func TestRevokeBandaiFailureStillDeletesStored(t *testing.T) {
+	b := &fakeBandai{regCred: testCred()}
+	m, s := registered(t, b)
+	b.delErrs = []error{errors.New("x"), errors.New("y")}
+	b.loginErr = errors.New("z")
+	jar, _ := cookiejar.New(nil)
+	r, err := m.Revoke(ctx, "u", jar)
+	if err != nil || r != RevokeLocalOnly || s.data["u"] != nil {
+		t.Errorf("r=%s err=%v stored=%v", r, err, s.data["u"] != nil)
+	}
+}
+
+func TestRevokeTimeout(t *testing.T) {
+	b := &fakeBandai{regCred: testCred()}
+	m, s := registered(t, b)
+	b.delBlock = make(chan struct{})
+	defer close(b.delBlock)
+	tctx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	jar, _ := cookiejar.New(nil)
+	r, _ := m.Revoke(tctx, "u", jar)
+	if r != RevokeLocalOnly || s.data["u"] != nil {
+		t.Errorf("r=%s", r)
+	}
+}
