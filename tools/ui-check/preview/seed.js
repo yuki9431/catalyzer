@@ -39,6 +39,9 @@ if (location.search.includes('session=valid')) {
 // ?pins=N はメモのピン留め件数を N 件にする(Cookie でモックの GET /notes が返す)
 var pinsP = new URLSearchParams(location.search).get('pins');
 if (pinsP !== null) document.cookie = 'preview_pins=' + Number(pinsP) + '; path=/';
+// ?passkey=registered はパスキー登録済みの状態にする(Cookie でモックの GET /passkey が返す)
+var passkeyP = new URLSearchParams(location.search).get('passkey');
+if (passkeyP === 'registered') document.cookie = 'preview_passkey=registered; path=/';
 // ?seen=N は各タブを試合数 N の時点で見たことにし、更新の点を再現する
 var seenN = Number(new URLSearchParams(location.search).get('seen'));
 if (seenN > 0) localStorage.setItem('catalyzer_tab_seen', JSON.stringify({ user_key: USER_KEY, seen: { home: seenN, report: seenN, search: seenN, classrecord: 1100 } }));

@@ -105,7 +105,7 @@
 │   │   ├── chart-canvas.js        # ChartCanvas・軸/凡例/色ヘルパ
 │   │   ├── popover.js             # 共通ポップオーバー（開閉・外側クリック・Esc）と全画面の層 Layer
 │   │   ├── notes.js               # メモ（取得・書くシート・試合詳細・相性タブの一覧・メモタブ・ホームのピン留め）
-│   │   ├── shell.js               # AppShell（絞り込み行を隠す上部バー・本文・下部タブバー・ホーム画面アプリの引っ張り再分析）と下部タブ5種（ホーム・レポート・試合検索・メモ・その他）、その他画面（再分析・自動更新の設定・総合戦歴への入口を含む）
+│   │   ├── shell.js               # AppShell（絞り込み行を隠す上部バー・本文・下部タブバー・ホーム画面アプリの引っ張り再分析）と下部タブ5種（ホーム・レポート・試合検索・メモ・その他）、その他画面（再分析・自動更新とパスキーの設定・総合戦歴への入口を含む）
 │   │   ├── parts.js               # 共通部品（Chip/ToggleGroup/Summary/RowList/Notice。Notice は操作ボタン付き）
 │   │   └── report/                # レポート画面（report.js・controls.js・各タブ Pane）
 │   ├── lib/
@@ -120,6 +120,7 @@
 │   │   ├── progress.js            # 分析の進み具合の段階判定（読み込み/取得/集計）
 │   │   ├── userkey.js             # ユーザーキーの導出（サーバーの model.UserKey と同じ）
 │   │   ├── notes.js               # メモの純粋ロジック（抽出・下書き・検証・ピン留め・機体の選択肢）
+│   │   ├── passkey.js             # パスキーの純粋ロジック（登録・解除結果の通知文言・設定行）
 │   │   └── theme.js               # canvas/Chart.js 用に CSS 定義を読む themeReader
 │   ├── __tests__/                 # JSユニットテスト（Node.js組み込みテストランナー。contrast.test はダーク・ライトのコントラスト、typography.test は14px 下限を検査）
 │   │   ├── stats.test.js          # stats.js テスト
@@ -145,6 +146,7 @@
 │   │   ├── progress.test.js       # progress.js テスト
 │   │   ├── userkey.test.js        # userkey.js テスト
 │   │   ├── notes.test.js          # lib/notes.js テスト
+│   │   ├── passkey.test.js        # lib/passkey.js テスト
 │   │   ├── report-export.test.js  # レポート出力（report-export.js）の見出し・名前の不在・サイズのテスト
 │   │   ├── summary.test.js        # レポート要約（summary.js）の指標・目安テスト
 │   │   ├── surface.test.js        # .panel/.kpi/.card に影・角丸が無いこと・scroll リスナが shell.js だけにあることの静的検査
@@ -200,18 +202,19 @@
 | `internal/model/` | データ型の定義・UserKey生成 |
 | `internal/mslist/` | MSリストの読み書き・マージ |
 | `internal/gradelist/` | グレードリストの読み込み・未知URL検出・階級の通し番号 |
-| `internal/scraper/` | スクレイピング・ログイン処理 |
+| `internal/scraper/` | スクレイピング・ログイン処理（パスキーの登録・ログイン・削除を含む） |
+| `internal/passkey/` | パスキーの保存・再ログイン・解除（Manager） |
 | `internal/geoip/` | 国別アクセス判定（CC0のIP許可リストを二分探索） |
 | `internal/session/` | セッション暗号化（AES-256-GCM）・CookieJarシリアライズ |
 | `internal/firestore/` | Firestoreクライアント・データの読み書き・セッション保存 |
 | `internal/pipeline/` | 分析パイプライン（ジョブ管理・実行・JSON生成・セッション永続化） |
 | `internal/nationalstats/` | 機体ごとの全国統計（勝率・使用率）JSONの読み書き |
-| `internal/server/` | HTTPハンドラ・レート制限・国別アクセス制限・Basic認証・403ブロック・セッション管理 |
+| `internal/server/` | HTTPハンドラ・レート制限・国別アクセス制限・Basic認証・403ブロック・セッション管理・パスキー API |
 | `static/` | フロントエンドHTML/JS/CSS |
 | `static/styles/` | CSS（`tokens.css` に色・文字・余白の定義、他は画面・部品ごと） |
 | `static/analysis/` | 統計分析・集計関数（ESモジュール） |
 | `static/components/` | UIコンポーネント（`report/` にレポート画面、`shell.js`・`popover.js`・`chart-canvas.js`・`parts.js` に共通部品、`notes.js` にメモ） |
-| `static/lib/` | IndexedDBキャッシュ・書式ヘルパー・試合判定ヘルパー・メモの純粋ロジック |
+| `static/lib/` | IndexedDBキャッシュ・書式ヘルパー・試合判定ヘルパー・メモ・パスキーの純粋ロジック |
 | `data/` | 静的データファイル（MSリスト等） |
 | `infra/` | OpenTofu IaC（GCPリソース管理） |
 

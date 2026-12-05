@@ -171,11 +171,14 @@ func sanitizeSiteMessage(msg string) string {
 // NewClient は新しいクライアントを作成する
 func NewClient(username, password string) *Client {
 	cookieJar, _ := cookiejar.New(nil)
+	c := NewClientWithJar(cookieJar)
+	c.Username, c.Password = username, password
+	return c
+}
 
-	c := &Client{
-		Username: username,
-		Password: password,
-	}
+// NewClientWithJar は既存の jar を使うクライアントを作る
+func NewClientWithJar(cookieJar http.CookieJar) *Client {
+	c := &Client{}
 
 	c.HTTPClient = &http.Client{
 		Transport:     http.DefaultTransport,
@@ -315,6 +318,11 @@ func authParams(q url.Values, extra ...string) url.Values {
 }
 
 func (c *Client) getAPI(endpoint string, v url.Values) (loginResponse, error) {
+	return c.getAPIInto(endpoint, v, nil)
+}
+
+// getAPIInto は getAPI に加え、本文を extra(非 nil)にも解く。パスキー API の追加フィールド用
+func (c *Client) getAPIInto(endpoint string, v url.Values, extra any) (loginResponse, error) {
 	v.Set("cookie", c.jarCookieJSON())
 	resp, err := c.httpGet(endpoint + "?" + v.Encode())
 	if err != nil {
@@ -322,29 +330,38 @@ func (c *Client) getAPI(endpoint string, v url.Values) (loginResponse, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	return c.parseAPIResponse(resp.Body)
+	return c.parseAPIResponse(resp.Body, resp.StatusCode, extra)
 }
 
 func (c *Client) postAPI(endpoint string, v url.Values) (loginResponse, error) {
+	return c.postAPIInto(endpoint, v, nil)
+}
+
+func (c *Client) postAPIInto(endpoint string, v url.Values, extra any) (loginResponse, error) {
 	resp, err := c.HTTPClient.PostForm(endpoint, v)
 	if err != nil {
-		return loginResponse{}, fmt.Errorf("認証APIの呼び出しに失敗: %w", err)
+		return loginResponse{}, fmt.Errorf("認証APIの呼び出しに失敗: %w", redactURLQuery(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	return c.parseAPIResponse(resp.Body)
+	return c.parseAPIResponse(resp.Body, resp.StatusCode, extra)
 }
 
-// parseAPIResponse は応答を読み、本文Cookieをjarへ反映してから結果を返す。
-func (c *Client) parseAPIResponse(r io.Reader) (loginResponse, error) {
+// parseAPIResponse は応答を読み、本文Cookieをjarへ反映してから結果を返す。extra が非 nil なら本文をそこにも解く。
+func (c *Client) parseAPIResponse(r io.Reader, statusCode int, extra any) (loginResponse, error) {
 	body, err := io.ReadAll(r)
 	if err != nil {
-		return loginResponse{}, fmt.Errorf("認証APIの応答読み取りに失敗: %w", err)
+		return loginResponse{}, fmt.Errorf("認証APIの応答読み取りに失敗: %w: %w", ErrHTTPRequestFailed, err)
 	}
 
 	var l loginResponse
 	if err := json.Unmarshal(body, &l); err != nil {
-		return loginResponse{}, fmt.Errorf("認証APIの応答解析に失敗: %w", err)
+		return loginResponse{}, apiParseError(statusCode, err)
+	}
+	if extra != nil {
+		if err := json.Unmarshal(body, extra); err != nil {
+			return loginResponse{}, apiParseError(statusCode, err)
+		}
 	}
 	c.applyLoginCookies(body)
 
@@ -356,6 +373,18 @@ func (c *Client) parseAPIResponse(r io.Reader) (loginResponse, error) {
 		return l, ErrLoginFailed
 	}
 	return l, nil
+}
+
+// apiParseError は JSON として読めない応答を分類する。拒否(ErrLoginFailed)とは扱わず、再試行で直りうる失敗にする
+func apiParseError(statusCode int, err error) error {
+	sentinel := ErrHTTPRequestFailed
+	switch {
+	case statusCode >= 500:
+		sentinel = ErrServerError
+	case statusCode == http.StatusForbidden || statusCode == http.StatusTooManyRequests:
+		sentinel = ErrAccessDenied
+	}
+	return fmt.Errorf("認証APIの応答解析に失敗(status=%d): %w: %w", statusCode, sentinel, err)
 }
 
 // jarCookieJSON はブラウザの JSON.stringify($.cookie()) 相当を作る。

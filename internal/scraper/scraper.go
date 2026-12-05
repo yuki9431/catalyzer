@@ -204,6 +204,7 @@ type ScrapingOption struct {
 	OnLoginSuccess func()                         // ログイン成功直後に1度だけ呼ばれる
 	SavedJar       http.CookieJar                 // 保存済みCookieJar。非nilの場合はログインをスキップ
 	Context        context.Context                // 呼び出し元のContext。キャンセルでスクレイピングを中断する。nilならBackground
+	Relogin        func() (http.CookieJar, error) // SavedJar の失効時に1回だけ呼ぶ。ErrLoginFailed を含むエラーは再入力が要ることを示す
 }
 
 // Scraping はスクレイピング処理を実行し、DatedScoresとログイン済みCookieJarを返す
@@ -259,6 +260,14 @@ func ScrapingWithOption(username, password string, since time.Time, opt Scraping
 
 	// Phase 1: rankpageから日別ページURLを収集
 	dailyLinks, err := collectDailyLinks(jar, since)
+	if err != nil && opt.SavedJar != nil && opt.Relogin != nil && IsSessionExpired(err) {
+		newJar, rerr := opt.Relogin()
+		if rerr != nil {
+			return nil, nil, fmt.Errorf("保存セッション失効後の再ログイン: %w", rerr)
+		}
+		jar = newJar
+		dailyLinks, err = collectDailyLinks(jar, since)
+	}
 	if err != nil {
 		return nil, nil, err
 	}

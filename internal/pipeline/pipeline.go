@@ -16,6 +16,7 @@ import (
 	"github.com/yuki9431/catalyzer/internal/gradelist"
 	"github.com/yuki9431/catalyzer/internal/model"
 	"github.com/yuki9431/catalyzer/internal/mslist"
+	"github.com/yuki9431/catalyzer/internal/passkey"
 	"github.com/yuki9431/catalyzer/internal/scraper"
 	"github.com/yuki9431/catalyzer/internal/session"
 )
@@ -53,6 +54,8 @@ type Job struct {
 	Remember           bool            `json:"-"`
 	SessionToken       string          `json:"-"`
 	SavedJar           http.CookieJar  `json:"-"`
+	RegisterPasskey    bool            `json:"-"` // パスキー登録に同意した(パスワードログイン時だけ登録する)
+	PasskeyResult      string          `json:"-"` // passkey.Result。登録を試みなければ空
 	// AfterLogin はログイン成功後にユーザー単位の可否を判定する。拒否なら clientErr を返す(ログイン前に登録の有無を漏らさない)
 	AfterLogin  func(userKey string) (release func(), clientErr string) `json:"-"`
 	completedAt time.Time
@@ -120,11 +123,24 @@ func (j *Job) Snapshot() model.JobSnapshot {
 		LoggedIn:           j.LoggedIn,
 		UserKey:            j.UserKey,
 		ClassRecord:        j.ClassRecord,
+		PasskeyResult:      j.PasskeyResult,
 	}
 }
 
 // newCookieJar はパスワードでログインする(テストで差し替える)
 var newCookieJar = scraper.NewCookieJar
+
+// passkeyOps はパスキーの登録・再ログイン・解除(テストで差し替える)
+type passkeyOps interface {
+	Register(ctx context.Context, userKey string, jar http.CookieJar) passkey.Result
+	Relogin(ctx context.Context, userKey string) (http.CookieJar, error)
+	Revoke(ctx context.Context, userKey string, jar http.CookieJar) (passkey.RevokeResult, error)
+}
+
+var passkeys passkeyOps = passkey.Default()
+
+// scrapeWithOption はスクレイピング本体(テストで差し替える)
+var scrapeWithOption = scraper.ScrapingWithOption
 
 // On403Func は403検出時に呼び出されるコールバック型
 type On403Func func(userHash string)
@@ -169,6 +185,10 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 		if release != nil {
 			defer release()
 		}
+	}
+
+	if j.RegisterPasskey && !usingSession {
+		defer registerPasskey(j, jar)()
 	}
 
 	// MSリストから機体名・コストマッピングを読み込み
@@ -264,8 +284,11 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 		SavedJar: jar,
 		Context:  j.ctx,
 	}
+	if usingSession {
+		scrapingOpt.Relogin = func() (http.CookieJar, error) { return passkeys.Relogin(jobContext(j), j.UserKey) }
+	}
 
-	datedScores, jar, err := scraper.ScrapingWithOption(username, password, since, scrapingOpt)
+	datedScores, jar, err := scrapeWithOption(username, password, since, scrapingOpt)
 	// 403の場合でも途中データがあれば保存・分析を続行する
 	is403WithPartialData := errors.Is(err, scraper.ErrAccessDenied) && len(datedScores) > 0
 	if (err != nil && !is403WithPartialData) || (j.ctx != nil && j.ctx.Err() != nil) {
@@ -376,6 +399,39 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 		log.Printf("[INFO] Job %s completed with partial data (403 during scraping)", j.ID)
 	} else {
 		log.Printf("[INFO] Job %s completed", j.ID)
+	}
+}
+
+func jobContext(j *Job) context.Context {
+	if j.ctx != nil {
+		return j.ctx
+	}
+	return context.Background()
+}
+
+// registerPasskey は同意に基づきパスキーを登録し、結果をジョブに残す。
+// 返す関数はジョブ終了時に呼ぶ。登録後にキャンセルされたら(Cookie が無く DELETE /session が効かない)解除する
+func registerPasskey(j *Job, jar http.CookieJar) func() {
+	res := passkeys.Register(context.WithoutCancel(jobContext(j)), j.UserKey, jar)
+	jobsMu.Lock()
+	j.PasskeyResult = string(res)
+	jobsMu.Unlock()
+	if res != passkey.Registered {
+		return func() {}
+	}
+	return func() {
+		jobsMu.RLock()
+		cancelled := j.Status == model.StatusCancelled || (j.ctx != nil && j.ctx.Err() != nil)
+		jobsMu.RUnlock()
+		// Run 冒頭の defer cancel より先に走るので、ctx が切れていれば利用者のキャンセル
+		if !cancelled {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), passkey.RevokeTimeout)
+		defer cancel()
+		if _, err := passkeys.Revoke(ctx, j.UserKey, jar); err != nil {
+			log.Printf("[WARN] Job %s: passkey revoke failed: %v", j.ID, err)
+		}
 	}
 }
 

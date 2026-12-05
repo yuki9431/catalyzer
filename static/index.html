@@ -59,7 +59,23 @@
           <ul>
             <li>ログイン情報（セッション）を暗号化してサーバーに保存します。パスワードは保存しません。</li>
             <li>次回からパスワードを入力せずに最新の戦績を取得できます。</li>
-            <li>期限が切れたら再ログインが必要です。「その他」のログアウトでいつでも削除できます。</li>
+            <li>30日間開かないと期限が切れ、再ログインが必要です。「その他」のログアウトでいつでも削除できます。</li>
+          </ul>
+        </details>
+      </div>
+      <div class="form-group remember-group" id="passkeyGroup" data-ui="passkey-group" style="display:none">
+        <label class="remember-label" data-ui="passkey-label">
+          <input type="checkbox" id="passkey" name="passkey" disabled>
+          <span class="remember-check"></span>
+          <span>パスキーを登録して次回から入力を省く</span>
+        </label>
+        <details class="remember-info" data-ui="passkey-info">
+          <summary>パスキーを登録すると何が起きますか</summary>
+          <ul>
+            <li>catalyzer がバンダイナムコID にパスキーを1件登録します。</li>
+            <li>バンダイナムコID のパスキー設定からいつでも取り消せます。</li>
+            <li>「その他」のパスキーを解除・ログアウトでも削除します。</li>
+            <li>ログイン状態を保持するときだけ登録できます。</li>
           </ul>
         </details>
       </div>

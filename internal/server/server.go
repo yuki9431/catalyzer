@@ -4,6 +4,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"mime"
@@ -20,6 +21,7 @@ import (
 	"github.com/yuki9431/catalyzer/internal/model"
 	"github.com/yuki9431/catalyzer/internal/mslist"
 	"github.com/yuki9431/catalyzer/internal/nationalstats"
+	"github.com/yuki9431/catalyzer/internal/passkey"
 	"github.com/yuki9431/catalyzer/internal/pipeline"
 	"github.com/yuki9431/catalyzer/internal/session"
 	"golang.org/x/time/rate"
@@ -32,6 +34,23 @@ type analyzeRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 	Remember bool   `json:"remember"`
+	Passkey  bool   `json:"passkey"`
+}
+
+// analyzeFlags はログイン状態の保持とパスキー登録の可否を返す。パスキーは Cookie の保持とセットのときだけ登録する
+func analyzeFlags(req analyzeRequest, encryption bool) (remember, registerPasskey bool) {
+	remember = req.Remember && encryption
+	return remember, remember && req.Passkey
+}
+
+// applyAnalyzeFlags は要求の remember・passkey をジョブに反映する
+func applyAnalyzeFlags(j *pipeline.Job, req analyzeRequest, encryption bool) {
+	remember, registerPasskey := analyzeFlags(req, encryption)
+	if remember {
+		j.Remember = true
+		j.SessionToken = uuid.New().String()
+	}
+	j.RegisterPasskey = registerPasskey
 }
 
 var requestLimiter = make(chan struct{}, 3)
@@ -140,10 +159,7 @@ func StartServer() {
 		j.AfterLogin = analyzeGate
 
 		// remember=true かつセッション暗号化が有効な場合、セッショントークンを生成
-		if req.Remember && session.Enabled() {
-			j.Remember = true
-			j.SessionToken = uuid.New().String()
-		}
+		applyAnalyzeFlags(j, req, session.Enabled())
 
 		// バックグラウンドで実行
 		go func() {
@@ -234,13 +250,17 @@ func StartServer() {
 		sendJSON(w, http.StatusOK, natStats)
 	})
 
+	// GET/DELETE /passkey → パスキーの登録状態・解除
+	pk := newPasskeyAPI(rl)
+	http.HandleFunc("/passkey", pk.handle)
+
 	// GET /session → セッションの有効性チェック（キャッシュレポート付き）
 	http.HandleFunc("/session", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			handleSessionCheck(w, r)
+			handleSessionCheck(w, r, fsSessions)
 		case http.MethodDelete:
-			handleSessionDelete(w, r)
+			handleSessionDelete(w, r, pk)
 		default:
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
@@ -363,6 +383,7 @@ func handleResult(w http.ResponseWriter, r *http.Request, id string) {
 		SessionSaved:  sessionSaved,
 		SchemaVersion: pipeline.MatchDataSchemaVersion,
 		ClassRecord:   snap.ClassRecord,
+		Passkey:       snap.PasskeyResult,
 	}
 	if partners, err := loadTagPartnersJSON(snap.UserKey); err == nil {
 		resp.TagPartners = partners
@@ -508,6 +529,7 @@ type matchesResponse struct {
 	SchemaVersion int             `json:"schema_version"`
 
 	ClassRecord *model.ClassRecord `json:"class_record,omitempty"`
+	Passkey     string             `json:"passkey,omitempty"` // 登録の結果(passkey.Result)
 	// 分析直後はセッションが無くても固定相方を出せるよう結果に含める
 	TagPartners []partnerJSON `json:"tag_partners,omitempty"`
 }
@@ -557,15 +579,30 @@ func getSessionToken(r *http.Request) string {
 	return c.Value
 }
 
-// handleSessionCheck はセッションの有効性を確認し、キャッシュ済みレポートを返す
-func handleSessionCheck(w http.ResponseWriter, r *http.Request) {
+// sessionDeps は GET /session が使うセッションの読み書きと復号（テストで差し替える）
+type sessionDeps struct {
+	load    func(token string) (userKey string, encryptedJar []byte, err error)
+	delete  func(token string) error
+	extend  func(token string) error
+	decrypt func(ciphertext []byte) ([]byte, error)
+}
+
+var fsSessions = sessionDeps{
+	load:    firestore.LoadSession,
+	delete:  firestore.DeleteSession,
+	extend:  firestore.ExtendSession,
+	decrypt: session.Decrypt,
+}
+
+// handleSessionCheck はセッションの有効性を確認する。有効なら期限を延ばし、使い続ける限り失効しないようにする
+func handleSessionCheck(w http.ResponseWriter, r *http.Request, store sessionDeps) {
 	token := getSessionToken(r)
 	if token == "" {
 		sendJSON(w, http.StatusOK, map[string]interface{}{"valid": false})
 		return
 	}
 
-	userKey, encJar, err := firestore.LoadSession(token)
+	userKey, encJar, err := store.load(token)
 	if err != nil {
 		log.Printf("[WARN] Failed to load session: %v", err)
 		sendJSON(w, http.StatusOK, map[string]interface{}{"valid": false})
@@ -577,11 +614,22 @@ func handleSessionCheck(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// jarが復号可能か検証（鍵ローテーション後に無効なセッションを検出）
-	if _, decErr := session.Decrypt(encJar); decErr != nil {
+	if _, decErr := store.decrypt(encJar); decErr != nil {
 		log.Printf("[WARN] Session jar undecryptable, invalidating: %v", decErr)
-		_ = firestore.DeleteSession(token)
+		_ = store.delete(token)
 		sendJSON(w, http.StatusOK, map[string]interface{}{"valid": false})
 		return
+	}
+
+	// 延長に失敗しても今のセッションは有効なので valid を返す（次回のアクセスで再試行される）
+	if err := store.extend(token); errors.Is(err, firestore.ErrSessionNotFound) {
+		log.Printf("[INFO] Session removed before extend")
+		sendJSON(w, http.StatusOK, map[string]interface{}{"valid": false})
+		return
+	} else if err != nil {
+		log.Printf("[WARN] Failed to extend session: %v", err)
+	} else {
+		setSessionCookie(w, token)
 	}
 
 	sendJSON(w, http.StatusOK, map[string]interface{}{
@@ -590,20 +638,26 @@ func handleSessionCheck(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleSessionDelete はセッションを削除する（ログアウト）
-func handleSessionDelete(w http.ResponseWriter, r *http.Request) {
+// handleSessionDelete はセッションを削除する（ログアウト）。パスキーがあれば先に解除する
+func handleSessionDelete(w http.ResponseWriter, r *http.Request, pk *passkeyAPI) {
 	token := getSessionToken(r)
 	if token == "" {
 		sendJSON(w, http.StatusOK, map[string]string{"ok": "true"})
 		return
 	}
 
+	res := pk.revokeForSession(r.Context(), token)
+
 	if err := firestore.DeleteSession(token); err != nil {
 		log.Printf("[WARN] Failed to delete session: %v", err)
 	}
 
 	clearSessionCookie(w)
-	sendJSON(w, http.StatusOK, map[string]string{"ok": "true"})
+	resp := map[string]string{"ok": "true"}
+	if res != passkey.RevokeNone {
+		resp["passkey"] = string(res)
+	}
+	sendJSON(w, http.StatusOK, resp)
 }
 
 // handleReanalyze は保存済みセッションを使って再分析を実行する

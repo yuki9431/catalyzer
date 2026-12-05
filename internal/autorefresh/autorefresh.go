@@ -15,6 +15,7 @@ import (
 	fs "github.com/yuki9431/catalyzer/internal/firestore"
 	"github.com/yuki9431/catalyzer/internal/model"
 	"github.com/yuki9431/catalyzer/internal/mslist"
+	"github.com/yuki9431/catalyzer/internal/passkey"
 	"github.com/yuki9431/catalyzer/internal/scraper"
 	"github.com/yuki9431/catalyzer/internal/session"
 )
@@ -131,6 +132,7 @@ type deps struct {
 	scrape  ScrapeFunc
 	openJar func(encryptedJar []byte) (http.CookieJar, error)
 	sealJar func(jar http.CookieJar) ([]byte, error)
+	relogin func(ctx context.Context, userKey string) (http.CookieJar, error)
 	now     func() time.Time
 }
 
@@ -161,18 +163,6 @@ func (fsStore) LatestDatetime(userKey string) (time.Time, error) {
 
 func (fsStore) SaveScores(userKey string, scores model.DatedScores) { fs.SaveScores(userKey, scores) }
 
-func openJar(enc []byte) (http.CookieJar, error) {
-	data, err := session.Decrypt(enc)
-	if err != nil {
-		return nil, fmt.Errorf("復号: %w", err)
-	}
-	jar, err := session.DeserializeJar(data)
-	if err != nil {
-		return nil, fmt.Errorf("復元: %w", err)
-	}
-	return jar, nil
-}
-
 func sealJar(jar http.CookieJar) ([]byte, error) {
 	data, err := session.SerializeJar(jar)
 	if err != nil {
@@ -198,8 +188,9 @@ func RunJob(ctx context.Context, owner string, msMap map[string]string) error {
 		scrape: func(since time.Time, opt scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
 			return scraper.ScrapingWithOption("", "", since, opt)
 		},
-		openJar: openJar,
+		openJar: session.OpenJar,
 		sealJar: sealJar,
+		relogin: passkey.Default().Relogin,
 		now:     time.Now,
 	}
 	return runJob(ctx, d, "job:"+owner, msMap)
@@ -279,7 +270,11 @@ func process(ctx context.Context, d deps, st model.AutoRefreshState, msMap map[s
 	// 同じ分に試合は1つしかない。最新の分を取り直すと詳細URLが変わっていて別試合として重複保存される
 	sctx, cancel := context.WithTimeout(ctx, perUserTimeout)
 	defer cancel()
-	scores, newJar, scrapeErr := d.scrape(latest, scraper.ScrapingOption{SavedJar: jar, Context: sctx})
+	scores, newJar, scrapeErr := d.scrape(latest, scraper.ScrapingOption{
+		SavedJar: jar,
+		Context:  sctx,
+		Relogin:  func() (http.CookieJar, error) { return d.relogin(sctx, userKey) },
+	})
 	is403 := errors.Is(scrapeErr, scraper.ErrAccessDenied)
 
 	// 403 の途中データは古い側の連続分だけが返るので、そのまま保存してよい

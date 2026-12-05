@@ -198,11 +198,13 @@ type fakeScraper struct {
 	calls  []scrapeCall
 	scores model.DatedScores
 	err    error
+	opts   []scraper.ScrapingOption
 }
 
 func (s *fakeScraper) scrape(since time.Time, opt scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.opts = append(s.opts, opt)
 	s.calls = append(s.calls, scrapeCall{since})
 	jar, _ := cookiejar.New(nil)
 	return s.scores, jar, s.err
@@ -214,6 +216,7 @@ func testDeps(st *fakeStore, sc *fakeScraper) deps {
 		scrape:  sc.scrape,
 		openJar: func([]byte) (http.CookieJar, error) { return cookiejar.New(nil) },
 		sealJar: func(http.CookieJar) ([]byte, error) { return []byte("sealed"), nil },
+		relogin: func(context.Context, string) (http.CookieJar, error) { return cookiejar.New(nil) },
 		now:     func() time.Time { return t0 },
 	}
 }
@@ -367,5 +370,35 @@ func TestRefreshUser_SinceIsLatest(t *testing.T) {
 	}
 	if upd := st.finished["a"]; upd.LastResult != "ok" {
 		t.Errorf("成功の記録が違う: %+v", upd)
+	}
+}
+
+func TestProcessPassesRelogin(t *testing.T) {
+	st := newFakeStore()
+	st.states = []model.AutoRefreshState{activeState("a")}
+	withSession(st, "a", t0.Add(-time.Hour))
+	sc := &fakeScraper{scores: newScores()}
+	d := testDeps(st, sc)
+	var got string
+	var ctxErr, reloginErr error
+	d.relogin = func(ctx context.Context, userKey string) (http.CookieJar, error) {
+		got, ctxErr = userKey, ctx.Err()
+		return cookiejar.New(nil)
+	}
+	inner := d.scrape
+	d.scrape = func(since time.Time, opt scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
+		if opt.Relogin == nil {
+			t.Error("Relogin が渡っていない")
+		} else {
+			// スクレイプ実行中(ctx が生きている間)に呼ぶ
+			_, reloginErr = opt.Relogin()
+		}
+		return inner(since, opt)
+	}
+	if err := runJob(context.Background(), d, "job:x", nil); err != nil {
+		t.Fatal(err)
+	}
+	if reloginErr != nil || got != "a" || ctxErr != nil {
+		t.Errorf("err=%v userKey=%q ctxErr=%v", reloginErr, got, ctxErr)
 	}
 }

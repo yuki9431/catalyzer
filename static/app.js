@@ -10,6 +10,7 @@ import { progressView } from './lib/progress.js';
 import { createRunLock } from './lib/runlock.js';
 import { navigationType, isStandalone, shouldReanalyzeOnReload } from './lib/launch.js';
 import { userKeyOf } from './lib/userkey.js';
+import { registerNotice, logoutRevokeNotice } from './lib/passkey.js';
 // 起動時は常にホーム。再分析での再マウントは保存した画面に戻す
 try { localStorage.setItem(VIEW_KEY, 'home'); } catch (e) {}
 
@@ -264,33 +265,51 @@ async function reanalyzeWithSession(auto) {
   }
 }
 
-async function logout() {
-  // 実行中の分析ジョブがあればスクレイピングを中断し、ポーリングを停止する
-  var jid = activeJobId;
-  activeJobId = null;
-  analysis.release();
-  // キャンセルは撃ちっぱなし（await しない）。/cancel が詰まってもセッション削除・UIリセットを止めない
-  if (jid) {
-    try { fetch('/cancel/' + jid, { method: 'POST' }).catch(function () {}); } catch (e) {}
-  }
-  // await より先に消し、並行する取り込み・再構築の書き戻しを rebuildStale で止める
-  localStorage.removeItem('catalyzer_user_key');
-  localStorage.removeItem('catalyzer_has_session');
-  try {
-    await fetch('/session', { method: 'DELETE' });
-  } catch (e) {}
-  try { await clearAllMatches(); } catch (e) {}
-  clearUserState();
+var loggingOut = false;
 
-  clearProgress();
-  document.getElementById('status').style.display = 'none';
-  var rep = document.getElementById('report');
-  if (rep) { render(null, rep); rep.style.display = 'none'; }
-  var lf = document.getElementById('loginForm');
-  if (lf) lf.style.display = 'block';
-  var t = document.getElementById('pageTitle');
-  if (t) t.style.display = '';
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+async function logout() {
+  // 解除待ちの間の二重押しを防ぎ、処理中を見せる
+  if (loggingOut) return;
+  loggingOut = true;
+  var statusEl = document.getElementById('status'), statusTextEl = document.getElementById('statusText');
+  if (statusEl && statusTextEl) { statusTextEl.textContent = 'ログアウトしています...'; statusEl.style.display = 'block'; }
+  try {
+    // 実行中の分析ジョブがあればスクレイピングを中断し、ポーリングを停止する
+    var jid = activeJobId;
+    activeJobId = null;
+    analysis.release();
+    // キャンセルは撃ちっぱなし（await しない）。/cancel が詰まってもセッション削除・UIリセットを止めない
+    if (jid) {
+      try { fetch('/cancel/' + jid, { method: 'POST' }).catch(function () {}); } catch (e) {}
+    }
+    // await より先に消し、並行する取り込み・再構築の書き戻しを rebuildStale で止める
+    localStorage.removeItem('catalyzer_user_key');
+    localStorage.removeItem('catalyzer_has_session');
+    var revoked = null;
+    var delStatus = 0, delBody = null;
+    try {
+      var delRes = await fetch('/session', { method: 'DELETE' });
+      delStatus = delRes.status;
+      delBody = await delRes.json();
+    } catch (e) {}
+    revoked = logoutRevokeNotice(delStatus, delBody);
+    try { await clearAllMatches(); } catch (e) {}
+    clearUserState();
+
+    clearProgress();
+    document.getElementById('status').style.display = 'none';
+    var rep = document.getElementById('report');
+    if (rep) { render(null, rep); rep.style.display = 'none'; }
+    var lf = document.getElementById('loginForm');
+    if (lf) lf.style.display = 'block';
+    var t = document.getElementById('pageTitle');
+    if (t) t.style.display = '';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // ログアウトでは解除できなかった・結果が取れなかったときだけ知らせる
+    if (revoked && revoked.tone === 'warn') showNotice('warn', revoked.message);
+  } finally {
+    loggingOut = false;
+  }
 }
 
 // 設定・メモ API の共通呼び出し。通信失敗は status 0。本文(合言葉・メモ)は body だけで送り、URL・ログ・storage に載せない
@@ -315,6 +334,14 @@ var AUTO_REFRESH_ACTIONS = {
   set: function (enabled, passphrase) { return apiCall('POST', '/auto-refresh', enabled ? { enabled: true, passphrase: passphrase } : { enabled: false }); },
 };
 
+// パスキーの登録状態と解除。解除の通知は呼び出し側(設定画面)が revokeNotice で作る
+var sessionEpoch = 0;
+var PASSKEY_ACTIONS = {
+  epoch: function () { return sessionEpoch; },
+  load: function () { return apiCall('GET', '/passkey'); },
+  remove: function () { return apiCall('DELETE', '/passkey'); },
+};
+
 // メモ API はセッション Cookie で本人を特定するので、ログイン状態を保持していないと使えない
 var NOTES_ACTIONS = {
   available: function () { try { return !!localStorage.getItem('catalyzer_has_session'); } catch (e) { return false; } },
@@ -325,7 +352,7 @@ var NOTES_ACTIONS = {
 };
 
 // report/ は app.js を import できない(循環)ため、操作は props で渡す
-var REPORT_ACTIONS = { onReanalyze: reAnalyze, canReanalyze: function () { return !analysisBusy(); }, pullEnabled: STANDALONE, onLogout: logout, onRebuildCache: rebuildCache, autoRefresh: AUTO_REFRESH_ACTIONS, notes: NOTES_ACTIONS };
+var REPORT_ACTIONS = { onReanalyze: reAnalyze, canReanalyze: function () { return !analysisBusy(); }, pullEnabled: STANDALONE, onLogout: logout, onRebuildCache: rebuildCache, autoRefresh: AUTO_REFRESH_ACTIONS, passkey: PASSKEY_ACTIONS, notes: NOTES_ACTIONS };
 
 function showSkeleton() {
   var reportEl = document.getElementById('report');
@@ -529,7 +556,7 @@ async function analyze() {
     var res = await fetch('/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: username, password: password, remember: remember }),
+      body: JSON.stringify({ username: username, password: password, remember: remember, passkey: passkeyChecked() }),
     });
 
     var data = await res.json();
@@ -579,13 +606,18 @@ async function analyze() {
           await saveMatchesToDB(resultData.user_key, resultData.matches, resultData.schema_version);
         }
         clearRebuildError();
+        // Cookie はこの応答で発行される。epoch を描画より先に進め、設定画面が登録状態を取り直せるようにする
+        if (resultData.session_saved) sessionEpoch++;
         renderReport({ matches: resultData.matches, class_record: resultData.class_record, tag_partners: resultData.tag_partners }, resultData.user_key);
         st.rendered = true;
         if (resultData.session_saved) {
           try { localStorage.setItem('catalyzer_has_session', '1'); } catch (e) {}
         }
+        var pkNotice = registerNotice(resultData.passkey);
         if (resultData.partial) {
           showNotice('warn', 'ガンダムモバイルからアクセスが制限されたため、一部のデータのみで分析しています。時間をおいて再度実行すると続きから取得します。', { label: '再分析', onClick: reAnalyze });
+        } else if (pkNotice) {
+          showNotice(pkNotice.tone, pkNotice.message);
         }
         break;
       }
@@ -620,6 +652,29 @@ if (loginForm) {
   // 資格情報はブラウザに保存しない(入力の補完はパスワードマネージャーに任せる)。以前のバージョンが残した平文を消す(#490)
   try { sessionStorage.removeItem('catalyzer_cred'); } catch (e) {}
 }
+
+// パスキー登録の同意欄。サーバーが使えるときだけ出し、ログイン状態の保持を外すと無効にする
+function passkeyChecked() {
+  var el = document.getElementById('passkey');
+  return !!(el && !el.disabled && el.checked);
+}
+
+function syncPasskeyConsent() {
+  var rem = document.getElementById('remember'), pk = document.getElementById('passkey');
+  if (!rem || !pk) return;
+  pk.disabled = !rem.checked;
+  if (!rem.checked) pk.checked = false;
+}
+
+(function initPasskeyConsent() {
+  var rem = document.getElementById('remember'), group = document.getElementById('passkeyGroup');
+  if (!rem || !group) return;
+  rem.addEventListener('change', syncPasskeyConsent);
+  syncPasskeyConsent();
+  apiCall('GET', '/passkey').then(function (res) {
+    if (res.status === 200 && res.body && res.body.available) group.style.display = '';
+  });
+})();
 
 // ページロード時: IndexedDBにmatchesがあれば即時表示
 (async function initSession() {
