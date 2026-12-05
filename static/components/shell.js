@@ -2,6 +2,7 @@ import { html, useState, useEffect, useLayoutEffect, useRef } from '../htm-preac
 import { Dropdown, Panel } from './ui.js';
 import { RowList, Notice, ToggleGroup } from './parts.js';
 import { describeStatus, errorMessage } from '../lib/autorefresh.js';
+import { passkeyRow, revokeNotice } from '../lib/passkey.js';
 import { PULL_IDLE, pullStep, pullReady, BAR_SHOWN, nextBar } from '../lib/topbar.js';
 import { TAB_SEEN_KEY, markSeen, tabBadges } from '../lib/tabseen.js';
 import { EXPORT_PERIODS, keepMs, reportFileName } from '../analysis/report-export.js';
@@ -210,6 +211,44 @@ function AutoRefreshSettings({ autoRefresh }) {
   </div>`;
 }
 
+// --- 設定: パスキー ---
+// passkey = { load(), remove() }(app.js から props で注入)。使えない・読み込み中は何も描かない(基準画像を変えない)
+function PasskeySettings({ passkey }) {
+  var stRef = useState(null), st = stRef[0], setSt = stRef[1];
+  var noteRef = useState(null), note = noteRef[0], setNote = noteRef[1];
+  var busyRef = useState(false), busy = busyRef[0], setBusy = busyRef[1];
+  var alive = useRef(true);
+  useEffect(function () {
+    if (!passkey) return undefined;
+    passkey.load().then(function (res) {
+      if (alive.current && res.status === 200 && res.body && res.body.available) setSt(res.body);
+    });
+    return function () { alive.current = false; };
+  }, []);
+  if (!passkey || !st) return null;
+
+  function revoke() {
+    setBusy(true);
+    passkey.remove().then(function (res) {
+      if (!alive.current) return;
+      setBusy(false);
+      if (res.status === 200 && res.body) {
+        setSt({ available: true, registered: false });
+        setNote(revokeNotice(res.body.result));
+      } else {
+        setNote({ tone: 'error', message: 'パスキーを解除できませんでした。時間をおいてやり直してください。' });
+      }
+    });
+  }
+
+  var row = passkeyRow(st.registered);
+  return html`<div class="auto-refresh" data-ui="passkey-settings">
+    <${RowList} rows=${[row]} />
+    ${row.canRevoke && html`<button type="button" class="more-btn-sub" disabled=${busy} onClick=${revoke}>パスキーを解除</button>`}
+    ${note && html`<${Notice} tone=${note.tone}>${note.message}</${Notice}>`}
+  </div>`;
+}
+
 // --- AI に渡すレポート ---
 
 function saveText(filename, text) {
@@ -260,7 +299,7 @@ function ReportExport({ report }) {
 
 // --- その他画面 ---
 
-export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, onClassRecord, classRecordDot }) {
+export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, passkey, onClassRecord, classRecordDot }) {
   var ref = useState(false);
   var confirming = ref[0], setConfirming = ref[1];
   var hasShare = !!(shareData && shareData.length);
@@ -293,6 +332,7 @@ export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanal
     <${Panel} title="設定">
       <${ThemeSettings} />
       <${AutoRefreshSettings} autoRefresh=${autoRefresh} />
+      <${PasskeySettings} passkey=${passkey} />
     </${Panel}>
     <${Panel} title="データ">
       <${RowList} rows=${dataRows} onSelect=${function (k) { if (k === 'reanalyze') onReanalyze(); else if (k === 'refetch') setConfirming(!confirming); }} />

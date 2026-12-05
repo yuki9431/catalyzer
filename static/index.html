@@ -63,6 +63,22 @@
           </ul>
         </details>
       </div>
+      <div class="form-group remember-group" id="passkeyGroup" data-ui="passkey-group" style="display:none">
+        <label class="remember-label" data-ui="passkey-label">
+          <input type="checkbox" id="passkey" name="passkey" disabled>
+          <span class="remember-check"></span>
+          <span>パスキーを登録して次回から入力を省く</span>
+        </label>
+        <details class="remember-info" data-ui="passkey-info">
+          <summary>パスキーを登録すると何が起きますか</summary>
+          <ul>
+            <li>catalyzer がバンダイナムコID にパスキーを1件登録します。</li>
+            <li>バンダイナムコID のパスキー設定からいつでも取り消せます。</li>
+            <li>「その他」のパスキーを解除・ログアウトでも削除します。</li>
+            <li>ログイン状態を保持するときだけ登録できます。</li>
+          </ul>
+        </details>
+      </div>
       <button type="submit" id="analyzeBtn">分析を始める</button>
       <p class="note">公式サイトから直近30日分の戦績を取得して分析します。初回は全データを取得するため5〜10分ほどかかりますが、2回目以降は前回からの差分のみ取得するため短時間で完了します。</p>
     </form>

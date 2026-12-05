@@ -10,6 +10,7 @@ import { progressView } from './lib/progress.js';
 import { createRunLock } from './lib/runlock.js';
 import { navigationType, isStandalone, shouldReanalyzeOnReload } from './lib/launch.js';
 import { userKeyOf } from './lib/userkey.js';
+import { registerNotice, revokeNotice } from './lib/passkey.js';
 // 起動時は常にホーム。再分析での再マウントは保存した画面に戻す
 try { localStorage.setItem(VIEW_KEY, 'home'); } catch (e) {}
 
@@ -276,8 +277,11 @@ async function logout() {
   // await より先に消し、並行する取り込み・再構築の書き戻しを rebuildStale で止める
   localStorage.removeItem('catalyzer_user_key');
   localStorage.removeItem('catalyzer_has_session');
+  var revoked = null;
   try {
-    await fetch('/session', { method: 'DELETE' });
+    var delRes = await fetch('/session', { method: 'DELETE' });
+    var delBody = await delRes.json();
+    revoked = revokeNotice(delBody && delBody.passkey);
   } catch (e) {}
   try { await clearAllMatches(); } catch (e) {}
   clearUserState();
@@ -291,6 +295,8 @@ async function logout() {
   var t = document.getElementById('pageTitle');
   if (t) t.style.display = '';
   window.scrollTo({ top: 0, behavior: 'smooth' });
+  // ログアウトでは Bandai 側を消せなかったときだけ知らせる
+  if (revoked && revoked.tone === 'warn') showNotice('warn', revoked.message);
 }
 
 // 設定・メモ API の共通呼び出し。通信失敗は status 0。本文(合言葉・メモ)は body だけで送り、URL・ログ・storage に載せない
@@ -315,6 +321,12 @@ var AUTO_REFRESH_ACTIONS = {
   set: function (enabled, passphrase) { return apiCall('POST', '/auto-refresh', enabled ? { enabled: true, passphrase: passphrase } : { enabled: false }); },
 };
 
+// パスキーの登録状態と解除。解除の通知は呼び出し側(設定画面)が revokeNotice で作る
+var PASSKEY_ACTIONS = {
+  load: function () { return apiCall('GET', '/passkey'); },
+  remove: function () { return apiCall('DELETE', '/passkey'); },
+};
+
 // メモ API はセッション Cookie で本人を特定するので、ログイン状態を保持していないと使えない
 var NOTES_ACTIONS = {
   available: function () { try { return !!localStorage.getItem('catalyzer_has_session'); } catch (e) { return false; } },
@@ -325,7 +337,7 @@ var NOTES_ACTIONS = {
 };
 
 // report/ は app.js を import できない(循環)ため、操作は props で渡す
-var REPORT_ACTIONS = { onReanalyze: reAnalyze, canReanalyze: function () { return !analysisBusy(); }, pullEnabled: STANDALONE, onLogout: logout, onRebuildCache: rebuildCache, autoRefresh: AUTO_REFRESH_ACTIONS, notes: NOTES_ACTIONS };
+var REPORT_ACTIONS = { onReanalyze: reAnalyze, canReanalyze: function () { return !analysisBusy(); }, pullEnabled: STANDALONE, onLogout: logout, onRebuildCache: rebuildCache, autoRefresh: AUTO_REFRESH_ACTIONS, passkey: PASSKEY_ACTIONS, notes: NOTES_ACTIONS };
 
 function showSkeleton() {
   var reportEl = document.getElementById('report');
@@ -529,7 +541,7 @@ async function analyze() {
     var res = await fetch('/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: username, password: password, remember: remember }),
+      body: JSON.stringify({ username: username, password: password, remember: remember, passkey: passkeyChecked() }),
     });
 
     var data = await res.json();
@@ -584,8 +596,11 @@ async function analyze() {
         if (resultData.session_saved) {
           try { localStorage.setItem('catalyzer_has_session', '1'); } catch (e) {}
         }
+        var pkNotice = registerNotice(resultData.passkey);
         if (resultData.partial) {
           showNotice('warn', 'ガンダムモバイルからアクセスが制限されたため、一部のデータのみで分析しています。時間をおいて再度実行すると続きから取得します。', { label: '再分析', onClick: reAnalyze });
+        } else if (pkNotice) {
+          showNotice(pkNotice.tone, pkNotice.message);
         }
         break;
       }
@@ -620,6 +635,28 @@ if (loginForm) {
   // 資格情報はブラウザに保存しない(入力の補完はパスワードマネージャーに任せる)。以前のバージョンが残した平文を消す(#490)
   try { sessionStorage.removeItem('catalyzer_cred'); } catch (e) {}
 }
+
+// パスキー登録の同意欄。サーバーが使えるときだけ出し、ログイン状態の保持を外すと無効にする
+function passkeyChecked() {
+  var el = document.getElementById('passkey');
+  return !!(el && !el.disabled && el.checked);
+}
+
+function syncPasskeyConsent() {
+  var rem = document.getElementById('remember'), pk = document.getElementById('passkey');
+  if (!rem || !pk) return;
+  pk.disabled = !rem.checked;
+  if (!rem.checked) pk.checked = false;
+}
+
+(function initPasskeyConsent() {
+  var rem = document.getElementById('remember'), group = document.getElementById('passkeyGroup');
+  if (!rem || !group) return;
+  rem.addEventListener('change', syncPasskeyConsent);
+  apiCall('GET', '/passkey').then(function (res) {
+    if (res.status === 200 && res.body && res.body.available) group.style.display = '';
+  });
+})();
 
 // ページロード時: IndexedDBにmatchesがあれば即時表示
 (async function initSession() {

@@ -63,6 +63,11 @@ export function createServer() {
     try { p = decodeURIComponent(url.pathname); } catch (e) { return send(res, 400, 'text/plain', 'bad request'); }
     if (p.includes('\0')) return send(res, 404, 'text/plain', 'not found');
     var get = req.method === 'GET';
+    // /passkey のモックを使える状態にして入口へ戻す(ログイン画面の同意欄を撮る用)
+    if (get && p === '/__preview/passkey-login') {
+      res.writeHead(302, { 'Set-Cookie': 'preview_passkey=available; Path=/', Location: '/' });
+      return res.end();
+    }
     if (p.startsWith('/__preview/')) {
       var rel = p.slice('/__preview/'.length) || 'index.html';
       var svg = /^ms\/(\d+)\.svg$/.exec(rel);
@@ -102,6 +107,11 @@ export function createServer() {
       }
       return send(res, 405, 'text/plain', 'method not allowed');
     }
+    if (get && p === '/passkey') {
+      var pk = /(?:^|;\s*)preview_passkey=(available|registered)(?:;|$)/.exec(req.headers.cookie || '');
+      return json(res, 200, { available: !!pk, registered: !!pk && pk[1] === 'registered' });
+    }
+    if (p === '/passkey' && req.method === 'DELETE') return json(res, 200, { registered: false, result: 'local_only' });
     if (get && p === '/tag-partners') return json(res, 200, { user_key: fx.USER_KEY, tag_partners: fx.tagPartners() });
     if (get && p === '/session') return json(res, 200, { valid: /(?:^|;\s*)preview_session=valid(?:;|$)/.test(req.headers.cookie || '') });
     if (p === '/session' && req.method === 'DELETE') return json(res, 200, {});
