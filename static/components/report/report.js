@@ -1,6 +1,7 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../htm-preact-standalone.js';
 import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays } from '../../analysis/stats.js';
 import { computeActionPlan } from '../../analysis/coach.js';
+import { buildReportMarkdown, exportMsOptions } from '../../analysis/report-export.js';
 import { emptyFilters } from '../../analysis/search.js';
 import { loadMatchesFromDB } from '../../lib/db.js';
 import { AppShell, MoreView, useTabBadges, useView } from '../shell.js';
@@ -98,7 +99,8 @@ export function Report({ data, userKey, actions }) {
       .then(function (list) {
         if (!list) return;
         var map = {};
-        list.forEach(function (m) { if (m && m.Name) map[m.Name] = m.ImageURL; });
+        // 色違いは同名で後ろに並ぶ。先勝ちにして公式ランキングの画像を使う
+        list.forEach(function (m) { if (m && m.Name && !map[m.Name]) map[m.Name] = m.ImageURL; });
         setMsImages(map);
       })
       .catch(function () {});
@@ -213,6 +215,10 @@ export function Report({ data, userKey, actions }) {
   }, [msStats, view]);
 
   var shareData = (frontendData && frontendData.share_data) || [];
+  var exportReport = useMemo(function () {
+    if (!allMatches || !allMatches.length) return null;
+    return { msOptions: function (period) { return exportMsOptions(allMatches, period); }, build: function (scope) { return buildReportMarkdown(allMatches, tagPartners, new Date(), scope); } };
+  }, [allMatches, tagPartners]);
   // ホームは期間で絞らないが、対戦形式はレポート・試合検索と同じく効かせる
   var homeMatches = useMemo(function () { return filterByMode(allMatches || [], mode); }, [allMatches, mode]);
   var homeMsEntries = useMemo(function () {
@@ -299,7 +305,7 @@ export function Report({ data, userKey, actions }) {
 
   if (view === 'more') {
     return html`<${AppShell} nav=${nav}>
-      <${MoreView} shareData=${shareData} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} onClassRecord=${function () { nav.onNavigate('classrecord'); }} classRecordDot=${nav.badges.classrecord} />
+      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} onClassRecord=${function () { nav.onNavigate('classrecord'); }} classRecordDot=${nav.badges.classrecord} />
     </${AppShell}>`;
   }
 
