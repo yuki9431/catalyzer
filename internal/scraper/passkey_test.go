@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -205,5 +206,171 @@ func TestPasskeyAPIBodyReadFailureIsTransient(t *testing.T) {
 	_, err := c.RegisterPasskey()
 	if !errors.Is(err, ErrHTTPRequestFailed) || errors.Is(err, ErrLoginFailed) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// 認証 API(account-api)をパスで振り分ける偽の通信路。呼び出しを記録する
+type bandaiSite struct {
+	t      *testing.T
+	routes map[string]func(r *http.Request, form url.Values) string
+	calls  []string
+	forms  map[string]url.Values
+}
+
+func newBandaiSite(t *testing.T) *bandaiSite {
+	return &bandaiSite{t: t, routes: map[string]func(*http.Request, url.Values) string{}, forms: map[string]url.Values{}}
+}
+
+func (s *bandaiSite) RoundTrip(r *http.Request) (*http.Response, error) {
+	form := r.URL.Query()
+	if r.Method == http.MethodPost {
+		body, _ := io.ReadAll(r.Body)
+		form, _ = url.ParseQuery(string(body))
+	}
+	key := r.URL.Host + r.URL.Path
+	s.calls = append(s.calls, key)
+	s.forms[key] = form
+	h, ok := s.routes[key]
+	if !ok {
+		s.t.Fatalf("想定外のリクエスト: %s %s", r.Method, key)
+	}
+	return jsonResp(r, h(r, form)), nil
+}
+
+func jsonString(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// jar に入っている Cookie が、API に送る cookie 項目に載る
+func cookieField(t *testing.T, form url.Values) map[string]string {
+	t.Helper()
+	var m map[string]string
+	if err := json.Unmarshal([]byte(form.Get("cookie")), &m); err != nil {
+		t.Fatalf("cookie 項目が JSON でない: %q", form.Get("cookie"))
+	}
+	return m
+}
+
+// 登録の通し(create_init → create)。保存する鍵と POST した credential が一致し、jar の Cookie が両方に載る
+func TestRegisterPasskeyFlow(t *testing.T) {
+	site := newBandaiSite(t)
+	opts := testCreationOptions()
+	site.routes["account-api.bandainamcoid.com/v3/passkey/create_init"] = func(*http.Request, url.Values) string {
+		return `{"result":"OK","data":{"passkey_id":"pk-1","options":` + jsonString(t, jsonString(t, opts)) + `}}`
+	}
+	site.routes["account-api.bandainamcoid.com/v3/passkey/create"] = func(*http.Request, url.Values) string {
+		return `{"result":"OK"}`
+	}
+	c := testClient(site)
+	base, _ := url.Parse("https://account.bandainamcoid.com/")
+	c.HTTPClient.Jar.SetCookies(base, []*http.Cookie{{Name: "SSO", Value: "sso-token", Path: "/"}})
+
+	cred, err := c.RegisterPasskey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(site.calls, ",") != "account-api.bandainamcoid.com/v3/passkey/create_init,account-api.bandainamcoid.com/v3/passkey/create" {
+		t.Fatalf("呼び出し順 = %v", site.calls)
+	}
+	init := site.forms["account-api.bandainamcoid.com/v3/passkey/create_init"]
+	if init.Get("client_id") != passkeyPortalClient || init.Get("env_info") != envInfo() {
+		t.Errorf("create_init のパラメータ = %v", init)
+	}
+	if cookieField(t, init)["SSO"] != "sso-token" {
+		t.Errorf("create_init に jar の Cookie が載っていない: %v", init.Get("cookie"))
+	}
+	form := site.forms["account-api.bandainamcoid.com/v3/passkey/create"]
+	if form.Get("passkey_id") != "pk-1" || form.Get("client_id") != passkeyPortalClient || cookieField(t, form)["SSO"] != "sso-token" {
+		t.Errorf("create のフォーム = %v", form)
+	}
+	var posted struct {
+		ID, Type string
+	}
+	_ = json.Unmarshal([]byte(form.Get("credential")), &posted)
+	if posted.ID != cred.CredentialID() || posted.Type != "public-key" {
+		t.Errorf("POST した credential(%+v)と保存する鍵(%s)が違う", posted, cred.CredentialID())
+	}
+}
+
+// 再ログインの通し(login/init → login/passkey → 認証の遷移)。本文の Cookie が jar に入り、次の段に引き継がれる
+func TestLoginWithPasskeyFlow(t *testing.T) {
+	cred, _, err := newPasskey(testCreationOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const api = "account-api.bandainamcoid.com/v3/"
+	site := newBandaiSite(t)
+	site.routes["web.vsmobile.jp/exvs2ib/login"] = func(*http.Request, url.Values) string { return "<html></html>" }
+	site.routes["www.bandainamcoid.com/v2/oauth2/auth"] = func(*http.Request, url.Values) string { return "" }
+	site.routes[api+"login/init"] = func(*http.Request, url.Values) string {
+		return `{"result":"OK","data":{"passkey_id":"pk-2","options":` + jsonString(t, `{"challenge":"chal","rpId":"account.bandainamcoid.com"}`) + `}}`
+	}
+	site.routes[api+"login/passkey"] = func(*http.Request, url.Values) string {
+		return `{"result":"OK","redirect":"https://account.bandainamcoid.com/login.html?client_id=gundamexvs&redirect_uri=ru&backto=bt&customize_id=cid",` +
+			`"cookie":{"sso":{"name":"SSO","value":"fresh","domain":".bandainamcoid.com","path":"/"}}}`
+	}
+	site.routes["account.bandainamcoid.com/login.html"] = func(*http.Request, url.Values) string { return "" }
+	site.routes[api+"login/agree"] = func(*http.Request, url.Values) string {
+		return `{"result":"OK","redirect":"https://web.vsmobile.jp/exvs2ib/regist"}`
+	}
+	site.routes["web.vsmobile.jp/exvs2ib/regist"] = func(*http.Request, url.Values) string { return "" }
+
+	// OAuth 入口はログイン画面へ遷移した体で、着地 URL にパラメータを載せる
+	landing := "https://account.bandainamcoid.com/login.html?client_id=gundamexvs&redirect_uri=ru&customize_id=c&prompt=p&backto=b&response_type=code&scope=s&state=st&nonce=n"
+	rt := rtFunc(func(r *http.Request) (*http.Response, error) {
+		resp, err := site.RoundTrip(r)
+		if err == nil && r.URL.Host == "www.bandainamcoid.com" {
+			lr, _ := http.NewRequest(http.MethodGet, landing, nil)
+			resp.Request = lr
+		}
+		return resp, err
+	})
+	c := testClient(rt)
+
+	if err := c.LoginWithPasskey(cred); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(site.calls, ","); !strings.Contains(got, api+"login/init,"+api+"login/passkey,account.bandainamcoid.com/login.html,"+api+"login/agree,web.vsmobile.jp/exvs2ib/regist") {
+		t.Fatalf("呼び出し順 = %v", site.calls)
+	}
+	init := site.forms[api+"login/init"]
+	for k, want := range map[string]string{"client_id": "gundamexvs", "state": "st", "nonce": "n", "scope": "s", "language": "ja"} {
+		if init.Get(k) != want {
+			t.Errorf("login/init の %s = %q, want %q", k, init.Get(k), want)
+		}
+	}
+	pf := site.forms[api+"login/passkey"]
+	if pf.Get("passkey_id") != "pk-2" || pf.Get("env_info") != envInfo() || pf.Get("client_id") != "gundamexvs" {
+		t.Errorf("login/passkey のフォーム = %v", pf)
+	}
+	var posted struct {
+		ID       string
+		Response struct{ Signature string }
+	}
+	_ = json.Unmarshal([]byte(pf.Get("credential")), &posted)
+	if posted.ID != cred.CredentialID() || posted.Response.Signature == "" {
+		t.Errorf("assertion = %+v", posted)
+	}
+	if _, has := cookieField(t, pf)["SSO"]; has {
+		t.Error("login/passkey の時点では本文の Cookie はまだ無いはず")
+	}
+	// login/passkey の本文の Cookie が jar に入り、次の agree に引き継がれる
+	if got := cookieField(t, site.forms[api+"login/agree"])["SSO"]; got != "fresh" {
+		t.Errorf("agree の cookie 項目 SSO = %q", got)
+	}
+	base, _ := url.Parse("https://account.bandainamcoid.com/")
+	var final string
+	for _, ck := range c.HTTPClient.Jar.Cookies(base) {
+		if ck.Name == "SSO" {
+			final = ck.Value
+		}
+	}
+	if final != "fresh" {
+		t.Errorf("最終的な jar の SSO = %q", final)
 	}
 }

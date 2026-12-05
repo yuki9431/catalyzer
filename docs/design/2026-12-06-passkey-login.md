@@ -55,7 +55,7 @@ userKey は SHA256(email)[:8] なので、メールアドレスさえ分かれ�
 ### (e) ログアウト時に Bandai 側を削除する手順
 `Manager.Revoke(ctx, userKey, jar)` を次の順で実行する。
 1. Firestore から鍵を読む。無ければ `none`
-2. Firestore の鍵を消す(要求どおり、Bandai 側の結果を待たずに先に消す)
+2. Firestore の鍵を消す(要求どおり、Bandai 側の結果を待たずに先に消す)。読み込んだ鍵と credential ID が同じときだけ消す(条件付き削除)。入れ直された新しい鍵は消さずに成功扱い。Relogin の拒否・破損鍵の削除も同じ
 3. 保存 jar で `DeletePasskey` を呼ぶ
 4. 3 が失敗したら `LoginWithPasskey` で入り直してから `DeletePasskey` を呼ぶ
 5. どれも失敗したら `local_only` にする。Firestore の鍵削除(2)に失敗しても、手元に鍵があるうちに Bandai 側の削除(3〜4)は試す。結果は `failed`(鍵が残るため)
@@ -67,10 +67,12 @@ userKey は SHA256(email)[:8] なので、メールアドレスさえ分かれ�
 
 ### (f) 結果の通知と設定画面の API
 - 登録結果: `Job.PasskeyResult`(`registered|already|limit|failed`)を `/result` の `passkey` フィールドで返す。フロントは `limit|failed` のときだけ warn の通知を出す。`partial` の通知が出る場合はそちらを優先する
-- `GET /passkey`: Cookie が無くても 200 で `{available, registered}` を返す。available は `session.Enabled()`。available=false のとき、フロントは同意欄も設定欄も描かない
+- `GET /passkey`: Cookie が無くても 200 で `{available, registered}` を返す。available は `session.Enabled()`。available=false のとき、フロントは同意欄も設定欄も描かない。保存鍵の読み込みに失敗したら 500(未登録と確定させない。フロントは 200 以外では状態を出さない)。設定画面はセッション確立(初回分析の完了)で取り直す(`PASSKEY_ACTIONS.epoch`)
 - `DELETE /passkey`: Cookie で本人を特定し、`Revoke` を呼ぶ。200 で `{registered:false, result}` を返す。保存鍵の読み書きに失敗したら 500 で `{error, result:"failed"}`。フロントは result があればその通知(failed は warn)を出す
-- `DELETE /session`: 従来の応答に、`Revoke` の結果が none 以外なら `"passkey": "removed"|"local_only"|"failed"` を足す。フロントは local_only と failed のとき warn で案内する。解除待ちの間はログアウトの二重実行を無視し、「ログアウトしています...」を出す
-- 登録したあとジョブがキャンセルされた場合(初回分析中のログアウト。まだ Cookie が無いので DELETE /session では何も起きない): Run が同じ jar で Revoke する
+- `DELETE /session`: 従来の応答に、`Revoke` の結果が none 以外なら `"passkey": "removed"|"local_only"|"failed"` を足す。フロントは local_only と failed のとき warn で案内する。通信エラー・2xx 以外・本文の解析失敗で結果が取れないときも warn(`REVOKE_UNKNOWN_MESSAGE`。成否を断定しない)。セッションの読み込み自体が失敗したら `failed`、セッションが無いだけなら none。解除待ちの間はログアウトの二重実行を無視し、「ログアウトしています...」を出す
+- 登録したあとジョブがキャンセルされた場合(初回分析中のログアウト。まだ Cookie が無いので DELETE /session では何も起きない): Run が同じ jar で Revoke する。判定は `Status == cancelled` か `ctx.Err() != nil`(スクレイピング成功後のキャンセルも拾う)
+- 登録の保存は Create(既にあれば失敗)。同時登録に負けた側は Bandai に作った鍵を DeletePasskey で消し、結果は `already`。複数インスタンス間でも効く
+- 登録の保存直後に「このジョブのセッションがまだあるか」は確かめない。初回ログインの token は Cookie 発行(`/result` の done)とセッション保存(スクレイピング後)より前なので存在確認が常に偽になり、確かめる意味が無い
 
 ### (g) 鍵・Cookie・認証情報をログやエラーに出さない
 - `PasskeyCredential`、暗号化した値、jar、cookie JSON は `%v` でもログでも出さない。ログに出すのは userKey(ハッシュ)、結果の分類、scraper のエラーだけ。scraper のエラーは既に URL クエリを外していて、サイトのメッセージは sanitize 済み
@@ -121,8 +123,8 @@ func OpenJar(sealed []byte) (http.CookieJar, error)
 
 // firestore(NotFound は Load なら nil,nil、Delete なら nil。エラーは status.Code だけ)
 func LoadPasskey(ctx context.Context, userKey string) ([]byte, error)
-func SavePasskey(ctx context.Context, userKey string, sealed []byte) error
-func DeletePasskey(ctx context.Context, userKey string) error
+func CreatePasskey(ctx context.Context, userKey string, sealed []byte) error // 既にあれば ErrPasskeyExists(Firestore の Create)
+func DeletePasskeyIf(ctx context.Context, userKey string, match func(sealed []byte) bool) error // トランザクション。満たさなければ何もしない
 
 // passkey
 type Result string // Registered="registered" Already="already" Limit="limit" Failed="failed"
@@ -130,8 +132,8 @@ type RevokeResult string // RevokeNone="none" RevokeRemoved="removed" RevokeLoca
 var ErrNoPasskey = fmt.Errorf("保存したパスキーが無い: %w", scraper.ErrLoginFailed)
 type Store interface {
 	Load(ctx context.Context, userKey string) ([]byte, error)
-	Save(ctx context.Context, userKey string, sealed []byte) error
-	Delete(ctx context.Context, userKey string) error
+	Create(ctx context.Context, userKey string, sealed []byte) error // 既にあれば ErrExists
+	DeleteIf(ctx context.Context, userKey string, match func(sealed []byte) bool) error // 読み込んだ鍵と credential ID が同じときだけ消す
 }
 type Bandai interface {
 	Register(jar http.CookieJar) (*scraper.PasskeyCredential, error)
@@ -172,7 +174,7 @@ Run への挿入位置: AfterLogin の直後、`j.RegisterPasskey && !usingSessi
 - `registerNotice('limit')`(warn): `バンダイナムコID のパスキーが上限の5件に達しているため、パスキーを登録しませんでした。不要なパスキーをバンダイナムコID のパスキー設定で削除すると、次回のログインで登録できます。`
 - `registerNotice('failed')`(warn): `パスキーを登録できませんでした。次回もパスワードでログインしてください。`
 - それ以外の結果は null
-- `revokeNotice('local_only')`(warn): `catalyzer に保存したパスキーは削除しましたが、バンダイナムコID 側のパスキーは削除できませんでした。バンダイナムコID のパスキー設定から削除してください。`
+- `revokeNotice('local_only')`(warn): `catalyzer に保存したパスキーは削除しました。バンダイナムコID 側のパスキーの削除は確認できませんでした。バンダイナムコID のパスキー設定を確認し、残っていれば削除してください。`(タイムアウトでも返り、後から成功している可能性があるので断定しない)
 - `revokeNotice('failed')`(warn): `保存したパスキーを削除できませんでした。バンダイナムコID のパスキー設定から削除してください。`
 - `revokeNotice('removed')`(info): `パスキーを解除しました。`(設定画面だけで出す。ログアウトでは warn のときだけ出す)
 - 設定の行: main は `パスキー`。sub は registered なら `登録済み。バンダイナムコID のログインが切れても、パスキーで自動で入り直します`、未登録なら `ログイン時に「パスキーを登録」を選ぶと登録できます`。registered のときは `パスキーを解除` ボタン(`more-btn-sub`)を出す。ラッパーは `data-ui="passkey-settings"`
