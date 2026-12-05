@@ -421,8 +421,9 @@ func registerPasskey(j *Job, jar http.CookieJar) func() {
 	}
 	return func() {
 		jobsMu.RLock()
-		cancelled := j.Status == model.StatusCancelled
+		cancelled := j.Status == model.StatusCancelled || (j.ctx != nil && j.ctx.Err() != nil)
 		jobsMu.RUnlock()
+		// Run 冒頭の defer cancel より先に走るので、ctx が切れていれば利用者のキャンセル
 		if !cancelled {
 			return
 		}

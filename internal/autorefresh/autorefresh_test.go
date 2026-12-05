@@ -380,17 +380,25 @@ func TestProcessPassesRelogin(t *testing.T) {
 	sc := &fakeScraper{scores: newScores()}
 	d := testDeps(st, sc)
 	var got string
-	d.relogin = func(_ context.Context, userKey string) (http.CookieJar, error) {
-		got = userKey
+	var ctxErr, reloginErr error
+	d.relogin = func(ctx context.Context, userKey string) (http.CookieJar, error) {
+		got, ctxErr = userKey, ctx.Err()
 		return cookiejar.New(nil)
+	}
+	inner := d.scrape
+	d.scrape = func(since time.Time, opt scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
+		if opt.Relogin == nil {
+			t.Error("Relogin が渡っていない")
+		} else {
+			// スクレイプ実行中(ctx が生きている間)に呼ぶ
+			_, reloginErr = opt.Relogin()
+		}
+		return inner(since, opt)
 	}
 	if err := runJob(context.Background(), d, "job:x", nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(sc.opts) != 1 || sc.opts[0].Relogin == nil {
-		t.Fatal("Relogin が渡っていない")
-	}
-	if _, err := sc.opts[0].Relogin(); err != nil || got != "a" {
-		t.Errorf("err=%v userKey=%q", err, got)
+	if reloginErr != nil || got != "a" || ctxErr != nil {
+		t.Errorf("err=%v userKey=%q ctxErr=%v", reloginErr, got, ctxErr)
 	}
 }

@@ -193,6 +193,7 @@ func TestRunPasswordPathLogsInBeforeGate(t *testing.T) {
 type fakePasskeys struct {
 	regCalls, revokeCalls int
 	reloginUser           string
+	reloginCtxErr         error
 	result                passkey.Result
 }
 
@@ -201,8 +202,9 @@ func (f *fakePasskeys) Register(context.Context, string, http.CookieJar) passkey
 	return f.result
 }
 
-func (f *fakePasskeys) Relogin(_ context.Context, userKey string) (http.CookieJar, error) {
+func (f *fakePasskeys) Relogin(ctx context.Context, userKey string) (http.CookieJar, error) {
 	f.reloginUser = userKey
+	f.reloginCtxErr = ctx.Err()
 	return cookiejar.New(nil)
 }
 
@@ -269,11 +271,39 @@ func TestRunRevokesPasskeyWhenCancelledAfterRegister(t *testing.T) {
 	}
 }
 
+// スクレイピング成功後(Status は done/error のまま)にキャンセルされても解除する
+func TestRegisterPasskeyRevokesWhenCancelledAfterScrape(t *testing.T) {
+	for _, cancel := range []bool{true, false} {
+		fp := &fakePasskeys{result: passkey.Registered}
+		orig := passkeys
+		passkeys = fp
+		j := NewJob()
+		done := registerPasskey(j, nil)
+		jobsMu.Lock()
+		j.Status = model.StatusDone
+		jobsMu.Unlock()
+		if cancel {
+			CancelJob(j.ID)
+		}
+		done()
+		passkeys = orig
+		if want := map[bool]int{true: 1, false: 0}[cancel]; fp.revokeCalls != want {
+			t.Errorf("cancel=%v revokeCalls=%d want %d", cancel, fp.revokeCalls, want)
+		}
+	}
+}
+
 func TestRunPassesReloginForSavedJar(t *testing.T) {
 	fp := &fakePasskeys{}
 	var opt scraper.ScrapingOption
+	var reloginErr error
 	stubPasskeyRun(t, fp, func(o scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
 		opt = o
+		if o.Relogin == nil {
+			return nil, nil, errors.New("stop")
+		}
+		// 実行中(ctx が生きている間)に呼ぶ
+		_, reloginErr = o.Relogin()
 		return nil, nil, errors.New("stop")
 	})
 	jar, _ := cookiejar.New(nil)
@@ -284,8 +314,8 @@ func TestRunPassesReloginForSavedJar(t *testing.T) {
 	if opt.Relogin == nil {
 		t.Fatal("Relogin が渡っていない")
 	}
-	if _, err := opt.Relogin(); err != nil || fp.reloginUser != "uk" {
-		t.Errorf("err=%v user=%q", err, fp.reloginUser)
+	if reloginErr != nil || fp.reloginUser != "uk" || fp.reloginCtxErr != nil {
+		t.Errorf("err=%v user=%q ctxErr=%v", reloginErr, fp.reloginUser, fp.reloginCtxErr)
 	}
 
 	opt = scraper.ScrapingOption{}
