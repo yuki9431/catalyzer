@@ -278,7 +278,7 @@ func TestRegisterPasskeyFlow(t *testing.T) {
 		t.Fatalf("呼び出し順 = %v", site.calls)
 	}
 	init := site.forms["account-api.bandainamcoid.com/v3/passkey/create_init"]
-	if init.Get("client_id") != passkeyPortalClient || init.Get("env_info") != envInfo() {
+	if init.Get("client_id") != passkeyPortalClient || init.Get("env_info") != `{"mobile":false,"platform":"catalyzer"}` {
 		t.Errorf("create_init のパラメータ = %v", init)
 	}
 	if cookieField(t, init)["SSO"] != "sso-token" {
