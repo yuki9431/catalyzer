@@ -278,7 +278,8 @@ func (p *PasskeyCredential) assert(opts requestOptions) (map[string]any, error) 
 	}, nil
 }
 
-func envInfo() string { return `{"mobile":false,"platform":"macOS"}` }
+// envInfo は Bandai のパスキー一覧に出る名前。本人が catalyzer の鍵だと分かるようにする
+func envInfo() string { return `{"mobile":false,"platform":"catalyzer"}` }
 
 func (c *Client) getPasskeyAPI(endpoint string, v url.Values) (passkeyResponse, error) {
 	var x passkeyExtra
