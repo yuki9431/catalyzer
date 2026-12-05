@@ -111,7 +111,11 @@ export function createServer() {
       var pk = /(?:^|;\s*)preview_passkey=(available|registered)(?:;|$)/.exec(req.headers.cookie || '');
       return json(res, 200, { available: !!pk, registered: !!pk && pk[1] === 'registered' });
     }
-    if (p === '/passkey' && req.method === 'DELETE') return json(res, 200, { registered: false, result: 'local_only' });
+    if (p === '/passkey' && req.method === 'DELETE') {
+      // 解除後の再表示で登録済みに戻らないよう、モックの状態も未登録にする
+      res.setHeader('Set-Cookie', 'preview_passkey=available; Path=/');
+      return json(res, 200, { registered: false, result: 'local_only' });
+    }
     if (get && p === '/tag-partners') return json(res, 200, { user_key: fx.USER_KEY, tag_partners: fx.tagPartners() });
     if (get && p === '/session') return json(res, 200, { valid: /(?:^|;\s*)preview_session=valid(?:;|$)/.test(req.headers.cookie || '') });
     if (p === '/session' && req.method === 'DELETE') return json(res, 200, {});
