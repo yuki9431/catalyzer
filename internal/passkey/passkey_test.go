@@ -3,6 +3,7 @@ package passkey
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -24,26 +25,35 @@ func TestMain(m *testing.M) {
 }
 
 type memStore struct {
-	mu       sync.Mutex
-	data     map[string][]byte
-	saveErr  error
-	delErr   error
-	deleted  int
-	saveCall int
+	mu        sync.Mutex
+	data      map[string][]byte
+	saveErr   error
+	delErr    error
+	deleted   int
+	saveCall  int
+	afterLoad func(s *memStore) // Load の直後(別リクエストが割り込む想定)に呼ぶ
 }
 
 func (s *memStore) Load(_ context.Context, k string) ([]byte, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.data[k], nil
+	v := s.data[k]
+	hook := s.afterLoad
+	s.mu.Unlock()
+	if hook != nil {
+		hook(s)
+	}
+	return v, nil
 }
 
-func (s *memStore) Save(_ context.Context, k string, b []byte) error {
+func (s *memStore) Create(_ context.Context, k string, b []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.saveCall++
 	if s.saveErr != nil {
 		return s.saveErr
+	}
+	if s.data[k] != nil {
+		return ErrExists
 	}
 	if s.data == nil {
 		s.data = map[string][]byte{}
@@ -52,14 +62,16 @@ func (s *memStore) Save(_ context.Context, k string, b []byte) error {
 	return nil
 }
 
-func (s *memStore) Delete(_ context.Context, k string) error {
+func (s *memStore) DeleteIf(_ context.Context, k string, match func([]byte) bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.deleted++
 	if s.delErr != nil {
 		return s.delErr
 	}
-	delete(s.data, k)
+	if v := s.data[k]; v != nil && match(v) {
+		delete(s.data, k)
+	}
 	return nil
 }
 
@@ -73,10 +85,14 @@ type fakeBandai struct {
 	delIDs     []string
 	delBlock   chan struct{}
 	regCalls   int
+	onRegister func() // Register 成功の直後に呼ぶ
 }
 
 func (f *fakeBandai) Register(http.CookieJar) (*scraper.PasskeyCredential, error) {
 	f.regCalls++
+	if f.onRegister != nil {
+		f.onRegister()
+	}
 	return f.regCred, f.regErr
 }
 
@@ -302,4 +318,67 @@ func TestRevokeStoreDeleteFailureStillTriesBandai(t *testing.T) {
 	if r != RevokeFailed || err == nil || len(b.delIDs) != 1 {
 		t.Errorf("r=%s err=%v delIDs=%v", r, err, b.delIDs)
 	}
+}
+
+// 同時登録に負けた側は Bandai に作った鍵を消し、Already を返す。勝った側の保存値は変わらない
+func TestRegisterLosingRaceRemovesOrphanAtBandai(t *testing.T) {
+	s, b := &memStore{}, &fakeBandai{regCred: testCred()}
+	m := newMgr(s, b)
+	winner := &scraper.PasskeyCredential{ID: []byte("winner"), PrivateKey: []byte("k"), UserHandle: []byte("uh"), RPID: "rp"}
+	// Register の保存の直前に、別のインスタンスが先に保存する
+	b.onRegister = func() {
+		if err := m.createCred(ctx, "u", winner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := m.Register(ctx, "u", nil); r != Already {
+		t.Fatalf("result = %s", r)
+	}
+	if len(b.delIDs) != 1 || b.delIDs[0] != testCred().CredentialID() {
+		t.Errorf("負けた鍵を消していない: delIDs=%v", b.delIDs)
+	}
+	cred, _, _ := m.load(ctx, "u")
+	if cred == nil || cred.CredentialID() != winner.CredentialID() {
+		t.Errorf("勝った側の鍵が変わった: %+v", cred)
+	}
+}
+
+// 読み込み後に入れ直された鍵(credential ID が違う)は、解除でも拒否時の削除でも消さない
+func TestRevokeAndReloginKeepReplacedKey(t *testing.T) {
+	replacement := &scraper.PasskeyCredential{ID: []byte("new"), PrivateKey: []byte("k"), UserHandle: []byte("uh"), RPID: "rp"}
+	swap := func(m *Manager) func(*memStore) {
+		return func(s *memStore) {
+			s.afterLoad = nil
+			plain, _ := json.Marshal(replacement)
+			sealed, _ := m.seal(plain)
+			s.mu.Lock()
+			s.data["u"] = sealed
+			s.mu.Unlock()
+		}
+	}
+	t.Run("revoke", func(t *testing.T) {
+		b := &fakeBandai{regCred: testCred()}
+		m, s := registered(t, b)
+		s.afterLoad = swap(m)
+		jar, _ := cookiejar.New(nil)
+		r, err := m.Revoke(ctx, "u", jar)
+		if err != nil || r != RevokeRemoved {
+			t.Errorf("r=%s err=%v", r, err)
+		}
+		if c, _, _ := m.load(ctx, "u"); c == nil || c.CredentialID() != replacement.CredentialID() {
+			t.Error("入れ直された鍵を消した")
+		}
+	})
+	t.Run("relogin rejected", func(t *testing.T) {
+		b := &fakeBandai{regCred: testCred()}
+		m, s := registered(t, b)
+		s.afterLoad = swap(m)
+		b.loginErr = scraper.ErrLoginFailed
+		if _, err := m.Relogin(ctx, "u"); !errors.Is(err, scraper.ErrLoginFailed) {
+			t.Errorf("err=%v", err)
+		}
+		if c, _, _ := m.load(ctx, "u"); c == nil || c.CredentialID() != replacement.CredentialID() {
+			t.Error("入れ直された鍵を消した")
+		}
+	})
 }

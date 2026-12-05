@@ -2,6 +2,7 @@
 package passkey
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -39,11 +40,16 @@ const (
 // ErrNoPasskey は保存したパスキーが無いことを表す。再入力が要るので ErrLoginFailed を含む。
 var ErrNoPasskey = fmt.Errorf("保存したパスキーが無い: %w", scraper.ErrLoginFailed)
 
+// ErrExists は Store.Create が既に保存済みで失敗したことを表す
+var ErrExists = errors.New("保存済みのパスキーがある")
+
 // Store は暗号化済みパスキーの保存先
 type Store interface {
 	Load(ctx context.Context, userKey string) ([]byte, error)
-	Save(ctx context.Context, userKey string, sealed []byte) error
-	Delete(ctx context.Context, userKey string) error
+	// Create は無いときだけ保存する。あれば ErrExists
+	Create(ctx context.Context, userKey string, sealed []byte) error
+	// DeleteIf は保存値が match を満たすときだけ消す(無い・満たさないときは何もせず nil)
+	DeleteIf(ctx context.Context, userKey string, match func(sealed []byte) bool) error
 }
 
 // Bandai はバンダイナムコID 側の操作
@@ -74,10 +80,17 @@ type fsStore struct{}
 func (fsStore) Load(ctx context.Context, k string) ([]byte, error) {
 	return firestore.LoadPasskey(ctx, k)
 }
-func (fsStore) Save(ctx context.Context, k string, b []byte) error {
-	return firestore.SavePasskey(ctx, k, b)
+func (fsStore) Create(ctx context.Context, k string, b []byte) error {
+	if err := firestore.CreatePasskey(ctx, k, b); errors.Is(err, firestore.ErrPasskeyExists) {
+		return ErrExists
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
-func (fsStore) Delete(ctx context.Context, k string) error { return firestore.DeletePasskey(ctx, k) }
+func (fsStore) DeleteIf(ctx context.Context, k string, match func([]byte) bool) error {
+	return firestore.DeletePasskeyIf(ctx, k, match)
+}
 
 type siteBandai struct{}
 
@@ -97,21 +110,40 @@ func (siteBandai) Delete(jar http.CookieJar, id string) error {
 	return scraper.NewClientWithJar(jar).DeletePasskey(id)
 }
 
-// load は保存鍵を復号して返す。無ければ cred=nil, stored=false。復号できない鍵は cred=nil, stored=true
-func (m *Manager) load(ctx context.Context, userKey string) (cred *scraper.PasskeyCredential, stored bool, err error) {
-	sealed, err := m.store.Load(ctx, userKey)
-	if err != nil || sealed == nil {
-		return nil, false, err
-	}
-	plain, openErr := m.open(sealed)
-	if openErr != nil {
-		return nil, true, nil //nolint:nilerr // 鍵ローテーション後など復号できない鍵は「壊れた保存鍵」として扱う
+// decode は保存値を復号して鍵に戻す
+func (m *Manager) decode(sealed []byte) (*scraper.PasskeyCredential, error) {
+	plain, err := m.open(sealed)
+	if err != nil {
+		return nil, err
 	}
 	var c scraper.PasskeyCredential
-	if jsonErr := json.Unmarshal(plain, &c); jsonErr != nil {
-		return nil, true, nil //nolint:nilerr // 壊れた保存鍵は呼び出し側が捨てる
+	if err := json.Unmarshal(plain, &c); err != nil {
+		return nil, err
 	}
-	return &c, true, nil
+	return &c, nil
+}
+
+// load は保存鍵を復号して返す。無ければ sealed=nil。復号できない鍵は cred=nil で sealed だけ返す
+// (鍵ローテーション後など。呼び出し側が捨てる)
+func (m *Manager) load(ctx context.Context, userKey string) (cred *scraper.PasskeyCredential, sealed []byte, err error) {
+	sealed, err = m.store.Load(ctx, userKey)
+	if err != nil || sealed == nil {
+		return nil, nil, err
+	}
+	cred, _ = m.decode(sealed) // 失敗は cred=nil(壊れた保存鍵)
+	return cred, sealed, nil
+}
+
+// deleteLoaded は読み込んだ鍵と同じ保存値のときだけ消す。
+// 並行して入れ直された新しい鍵(credential ID が違う)を巻き込まない。壊れた鍵は保存値の一致で見る
+func (m *Manager) deleteLoaded(ctx context.Context, userKey string, cred *scraper.PasskeyCredential, sealed []byte) error {
+	return m.store.DeleteIf(ctx, userKey, func(cur []byte) bool {
+		if cred == nil {
+			return bytes.Equal(cur, sealed)
+		}
+		c, err := m.decode(cur)
+		return err == nil && c.CredentialID() == cred.CredentialID()
+	})
 }
 
 // Registered は復号できる保存済みのパスキーがあるかを返す
@@ -122,7 +154,7 @@ func (m *Manager) Registered(ctx context.Context, userKey string) (bool, error) 
 
 // Register はログイン済みの jar でパスキーを登録して保存する
 func (m *Manager) Register(ctx context.Context, userKey string, jar http.CookieJar) Result {
-	cred, stored, err := m.load(ctx, userKey)
+	cred, sealed, err := m.load(ctx, userKey)
 	if err != nil {
 		log.Printf("[WARN] passkey: 保存鍵の読み込みに失敗 user=%s: %v", userKey, err)
 		return Failed
@@ -130,9 +162,9 @@ func (m *Manager) Register(ctx context.Context, userKey string, jar http.CookieJ
 	if cred != nil {
 		return Already
 	}
-	if stored {
+	if sealed != nil {
 		// 鍵ローテーション後などで復号できない鍵は捨てて入れ直す
-		if err = m.store.Delete(ctx, userKey); err != nil {
+		if err = m.deleteLoaded(ctx, userKey, nil, sealed); err != nil {
 			log.Printf("[WARN] passkey: 復号できない鍵の削除に失敗 user=%s: %v", userKey, err)
 			return Failed
 		}
@@ -145,17 +177,22 @@ func (m *Manager) Register(ctx context.Context, userKey string, jar http.CookieJ
 		log.Printf("[WARN] passkey: 登録に失敗 user=%s: %v", userKey, err)
 		return Failed
 	}
-	if err := m.saveCred(ctx, userKey, cred); err != nil {
-		log.Printf("[WARN] passkey: 保存に失敗 user=%s: %v", userKey, err)
-		if derr := m.bandai.Delete(jar, cred.CredentialID()); derr != nil {
-			log.Printf("[WARN] passkey: 保存失敗後の削除に失敗 user=%s: %v", userKey, derr)
-		}
-		return Failed
+	err = m.createCred(ctx, userKey, cred)
+	if err == nil {
+		return Registered
 	}
-	return Registered
+	// 保存できなかった鍵は Bandai 側に孤児で残さない(同時登録に負けた場合も同じ)
+	if derr := m.bandai.Delete(jar, cred.CredentialID()); derr != nil {
+		log.Printf("[WARN] passkey: 保存できなかった鍵の削除に失敗 user=%s: %v", userKey, derr)
+	}
+	if errors.Is(err, ErrExists) {
+		return Already
+	}
+	log.Printf("[WARN] passkey: 保存に失敗 user=%s: %v", userKey, err)
+	return Failed
 }
 
-func (m *Manager) saveCred(ctx context.Context, userKey string, cred *scraper.PasskeyCredential) error {
+func (m *Manager) createCred(ctx context.Context, userKey string, cred *scraper.PasskeyCredential) error {
 	plain, err := json.Marshal(cred)
 	if err != nil {
 		return err
@@ -164,19 +201,19 @@ func (m *Manager) saveCred(ctx context.Context, userKey string, cred *scraper.Pa
 	if err != nil {
 		return err
 	}
-	return m.store.Save(ctx, userKey, sealed)
+	return m.store.Create(ctx, userKey, sealed)
 }
 
 // Relogin は保存したパスキーでログインし直した jar を返す。
 // 鍵が無ければ ErrNoPasskey。サイトが拒否したら保存鍵を消し、通信エラーなら残す
 func (m *Manager) Relogin(ctx context.Context, userKey string) (http.CookieJar, error) {
-	cred, stored, err := m.load(ctx, userKey)
+	cred, sealed, err := m.load(ctx, userKey)
 	if err != nil {
 		return nil, fmt.Errorf("保存したパスキーの読み込み: %w", err)
 	}
 	if cred == nil {
-		if stored {
-			_ = m.store.Delete(ctx, userKey)
+		if sealed != nil {
+			_ = m.deleteLoaded(ctx, userKey, nil, sealed)
 		}
 		return nil, ErrNoPasskey
 	}
@@ -187,7 +224,7 @@ func (m *Manager) Relogin(ctx context.Context, userKey string) (http.CookieJar, 
 			if !errors.Is(err, scraper.ErrLoginFailed) {
 				err = fmt.Errorf("%w: %w", scraper.ErrLoginFailed, err)
 			}
-			if derr := m.store.Delete(ctx, userKey); derr != nil {
+			if derr := m.deleteLoaded(ctx, userKey, cred, sealed); derr != nil {
 				log.Printf("[WARN] passkey: 拒否された鍵の削除に失敗 user=%s: %v", userKey, derr)
 			}
 		}
@@ -211,15 +248,16 @@ const RevokeTimeout = 20 * time.Second
 
 // Revoke は保存鍵を消し、Bandai 側のパスキーも削除する。error は保存鍵の読み書きの失敗だけ
 func (m *Manager) Revoke(ctx context.Context, userKey string, jar http.CookieJar) (RevokeResult, error) {
-	cred, stored, err := m.load(ctx, userKey)
+	cred, sealed, err := m.load(ctx, userKey)
 	if err != nil {
 		return RevokeFailed, err
 	}
-	if !stored {
+	if sealed == nil {
 		return RevokeNone, nil
 	}
-	// 保存鍵を消せなくても Bandai 側の削除は試す(鍵を持っているのは今だけ)
-	delErr := m.store.Delete(ctx, userKey)
+	// 保存鍵を消せなくても Bandai 側の削除は試す(鍵を持っているのは今だけ)。
+	// 読み込み後に入れ直された鍵は消さない(条件付き削除)
+	delErr := m.deleteLoaded(ctx, userKey, cred, sealed)
 	res := RevokeLocalOnly
 	if cred != nil {
 		res = m.revokeWithin(ctx, cred, jar)
