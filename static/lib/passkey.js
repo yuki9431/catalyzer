@@ -25,7 +25,7 @@ export function passkeyRow(registered) {
   return {
     key: 'passkey-status',
     main: 'パスキー',
-    sub: registered ? '登録済み。バンダイナムコID のログインが切れたとき、ログイン状態の保持(30日間)の範囲内でパスキーで入り直します' : 'ログイン時に「パスキーを登録」を選ぶと登録できます',
+    sub: registered ? '登録済み。バンダイナムコID のログインが切れても、パスキーで自動で入り直します' : 'ログイン時に「パスキーを登録」を選ぶと登録できます',
     canRevoke: !!registered,
   };
 }

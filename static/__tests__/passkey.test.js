@@ -35,7 +35,7 @@ describe('passkeyRow', () => {
     var on = passkeyRow(true), off = passkeyRow(false);
     assert.strictEqual(on.main, 'パスキー');
     assert.ok(on.sub.startsWith('登録済み'));
-    assert.ok(on.sub.includes('ログイン状態の保持(30日間)の範囲内でパスキーで入り直します'));
+    assert.ok(on.sub.includes('パスキーで自動で入り直します'));
     assert.strictEqual(on.canRevoke, true);
     assert.ok(off.sub.includes('パスキーを登録'));
     assert.strictEqual(off.canRevoke, false);

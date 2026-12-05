@@ -4,6 +4,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"mime"
@@ -257,7 +258,7 @@ func StartServer() {
 	http.HandleFunc("/session", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			handleSessionCheck(w, r)
+			handleSessionCheck(w, r, fsSessions)
 		case http.MethodDelete:
 			handleSessionDelete(w, r, pk)
 		default:
@@ -578,15 +579,30 @@ func getSessionToken(r *http.Request) string {
 	return c.Value
 }
 
-// handleSessionCheck はセッションの有効性を確認し、キャッシュ済みレポートを返す
-func handleSessionCheck(w http.ResponseWriter, r *http.Request) {
+// sessionDeps は GET /session が使うセッションの読み書きと復号（テストで差し替える）
+type sessionDeps struct {
+	load    func(token string) (userKey string, encryptedJar []byte, err error)
+	delete  func(token string) error
+	extend  func(token string) error
+	decrypt func(ciphertext []byte) ([]byte, error)
+}
+
+var fsSessions = sessionDeps{
+	load:    firestore.LoadSession,
+	delete:  firestore.DeleteSession,
+	extend:  firestore.ExtendSession,
+	decrypt: session.Decrypt,
+}
+
+// handleSessionCheck はセッションの有効性を確認する。有効なら期限を延ばし、使い続ける限り失効しないようにする
+func handleSessionCheck(w http.ResponseWriter, r *http.Request, store sessionDeps) {
 	token := getSessionToken(r)
 	if token == "" {
 		sendJSON(w, http.StatusOK, map[string]interface{}{"valid": false})
 		return
 	}
 
-	userKey, encJar, err := firestore.LoadSession(token)
+	userKey, encJar, err := store.load(token)
 	if err != nil {
 		log.Printf("[WARN] Failed to load session: %v", err)
 		sendJSON(w, http.StatusOK, map[string]interface{}{"valid": false})
@@ -598,11 +614,22 @@ func handleSessionCheck(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// jarが復号可能か検証（鍵ローテーション後に無効なセッションを検出）
-	if _, decErr := session.Decrypt(encJar); decErr != nil {
+	if _, decErr := store.decrypt(encJar); decErr != nil {
 		log.Printf("[WARN] Session jar undecryptable, invalidating: %v", decErr)
-		_ = firestore.DeleteSession(token)
+		_ = store.delete(token)
 		sendJSON(w, http.StatusOK, map[string]interface{}{"valid": false})
 		return
+	}
+
+	// 延長に失敗しても今のセッションは有効なので valid を返す（次回のアクセスで再試行される）
+	if err := store.extend(token); errors.Is(err, firestore.ErrSessionNotFound) {
+		log.Printf("[INFO] Session removed before extend")
+		sendJSON(w, http.StatusOK, map[string]interface{}{"valid": false})
+		return
+	} else if err != nil {
+		log.Printf("[WARN] Failed to extend session: %v", err)
+	} else {
+		setSessionCookie(w, token)
 	}
 
 	sendJSON(w, http.StatusOK, map[string]interface{}{
