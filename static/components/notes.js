@@ -408,7 +408,7 @@ function NoteList({ notes }) {
   var options = LIST_TABS.map(function (t) { return { value: t[0], label: t[1] + ' ' + counts[t[0]] }; });
   var searching = query.trim() !== '';
   return html`<div class="note-list" data-ui="note-list">
-    <label class="note-search" data-ui="note-search"><input type="search" enterkeyhint="search" aria-label="メモを探す" placeholder="機体名・本文で探す" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck=${false}
+    <label class="note-search" data-ui="note-search"><input type="search" enterkeyhint="search" aria-label="メモを探す" placeholder="検索" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck=${false}
       onKeyDown=${function (e) { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) e.target.blur(); }}
       value=${query} onInput=${function (e) { setQuery(e.target.value); sw.setOpenId(null); }} /></label>
     <div class="note-tabs-scroll"><${ToggleGroup} ui="note-tabs" label="表示するメモ" options=${options} value=${tab} onChange=${pickTab} /></div>
