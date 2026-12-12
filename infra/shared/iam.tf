@@ -52,6 +52,8 @@ locals {
   }
   bucket_grants = merge(flatten([for b, sas in local.bucket_roles : [for sa, roles in sas :
   { for r in roles : "${b} ${sa} ${r}" => { bucket = b, sa = sa, role = r } }]])...)
+  # デプロイの身元が書ける state を自分の環境に限る。一覧(バケットが対象)は init が要る
+  state_prefixes = { github-actions = "tofu/app/prod/", gha-stg = "tofu/app/stg/" }
 
   ar_roles  = { github-actions = "roles/artifactregistry.reader", catalyzer-build = "roles/artifactregistry.writer", gha-stg = "roles/artifactregistry.writer" }
   kms_roles = { gha-pr = "roles/cloudkms.cryptoKeyEncrypterDecrypter", gha-stg = "roles/cloudkms.cryptoKeyEncrypterDecrypter" }
@@ -139,6 +141,14 @@ resource "google_storage_bucket_iam_member" "sa" {
   bucket   = local.bucket_names[each.value.bucket]
   role     = each.value.role
   member   = google_service_account.sa[each.value.sa].member
+
+  dynamic "condition" {
+    for_each = each.value.bucket == "state" && contains(keys(local.state_prefixes), each.value.sa) ? [local.state_prefixes[each.value.sa]] : []
+    content {
+      title      = "state-${trimsuffix(replace(condition.value, "/", "-"), "-")}"
+      expression = "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/${local.bucket_names.state}/objects/${condition.value}\")"
+    }
+  }
 }
 
 resource "google_artifact_registry_repository_iam_member" "sa" {
