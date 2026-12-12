@@ -99,6 +99,21 @@ export function groupByMs(notes, field) {
     .sort(function (a, b) { return b.count - a.count || a.ms.localeCompare(b.ms, 'ja'); });
 }
 
+// 検索の正規化。NFKC・小文字にし、ひらがなをカタカナに寄せる(変換前の入力でも機体名に当たる)
+export function foldText(s) {
+  return String(s || '').normalize('NFKC').toLowerCase().replace(/[\u3041-\u3096]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) + 0x60); });
+}
+
+// 本文・敵機・自機・僚機のどれかに query を含むメモ。空白区切りの語は全部を含むものだけ。空なら全件
+export function searchNotes(notes, query) {
+  var terms = foldText(query).split(/\s+/).filter(Boolean);
+  if (!terms.length) return notes || [];
+  return (notes || []).filter(function (n) {
+    var hay = foldText([n.text, n.my_ms, n.partner_ms].concat(n.enemies).join('\n'));
+    return terms.every(function (t) { return hay.indexOf(t) >= 0; });
+  });
+}
+
 // 機体でまとめる一覧タブと、まとめる項目
 export var MS_TABS = { enemy: 'enemies', mine: 'my_ms', partner: 'partner_ms' };
 

@@ -316,7 +316,15 @@ var SCREEN_DEFS = [
   // メモ一覧(#389)。fixture のメモ6件(敵機4件=3機体・日付1件・敵機と日付なし1件(僚機あり))
   { id: 'mobile-notes', viewport: M, full: false, start: 'report-session-valid', ops: [goTab('メモ'), { wait: ['[data-ui="note-list"] [data-ui="note-item"]'] }],
     required: [[CURRENT, 'メモ'], ['[data-ui="notes-view"] h2', 'メモ'], ['[data-ui="note-write"][aria-label="書く"] svg'], ['[data-ui="note-tabs"] button', null, 5], ['[data-ui="note-tabs"] button[aria-pressed="true"]', 'すべて'], ['[data-ui="note-list"] [data-ui="note-item"]', null, 6], ['[data-ui="note-tabs"] button', '日付 2'], ['[data-ui="note-tabs"] button', '自機 1'], ['[data-ui="note-tabs"] button', '僚機 1'], ['[data-ui="note-list"] > [data-ui="note-swipe"]:nth-of-type(2) [data-ui="note-pinned"][aria-label="ピン留め"] svg'], ['[data-ui="note-item"]', '6/15 ヴァルキュリア・ガルーダ零'], ['[data-ui="note-item"]', '僚機: ガルーダ零']],
-    absent: [['[data-ui="note-list-back"]'], REANALYZE_BTN.slice(0, 1)], tap: ['[data-ui="note-tabs"] button', '[data-ui="note-item"]', '[data-ui="note-write"]'] },
+    absent: [['[data-ui="note-list-back"]'], REANALYZE_BTN.slice(0, 1)], tap: ['[data-ui="note-search"] input', '[data-ui="note-tabs"] button', '[data-ui="note-item"]', '[data-ui="note-write"]'] },
+  // ひらがなの入力でカタカナの機体名に当たる。ガルーダ零は敵機2件・僚機1件
+  { id: 'mobile-notes-search', viewport: M, full: false, start: 'report-session-valid',
+    ops: [goTab('メモ'), { wait: ['[data-ui="note-list"] [data-ui="note-item"]'] }, { type: ['[data-ui="note-search"] input', 'がるーだ'] }, { wait: ['[data-ui="note-tabs"] button', 'すべて 3'] }],
+    required: [['[data-ui="note-tabs"] button', 'すべて 3'], ['[data-ui="note-tabs"] button', '敵機 2'], ['[data-ui="note-tabs"] button', '僚機 1'], ['[data-ui="note-list"] [data-ui="note-item"]', null, 3], ['[data-ui="note-item"]', '距離を詰められたら']],
+    absent: [['[data-ui="note-item"]', '着地を見てから射撃を合わせる']], inview: [['[data-ui="note-search"] input']] },
+  { id: 'mobile-notes-search-empty', viewport: M, full: false, start: 'report-session-valid',
+    ops: [goTab('メモ'), { wait: ['[data-ui="note-list"] [data-ui="note-item"]'] }, { type: ['[data-ui="note-search"] input', '該当しない語'] }, { waitGone: ['[data-ui="note-item"]'] }],
+    required: [['[data-ui="note-list"]', '当てはまるメモはありません'], ['[data-ui="note-tabs"] button', 'すべて 0']] },
   { id: 'mobile-notes-enemy', viewport: M, full: false, start: 'report-session-valid',
     ops: [goTab('メモ'), { wait: ['[data-ui="note-list"] [data-ui="note-item"]'] }, { click: ['[data-ui="note-tabs"] button', '敵機'] }],
     required: [['[data-ui="note-tabs"] button[aria-pressed="true"]', '敵機'], ['[data-ui="note-group"]', null, 3], ['[data-ui="note-group"]', '2件'], ['[data-ui="note-group"]', 'ガルーダ零'], ['[data-ui="note-list"] [data-ui="note-item"]', '格闘の間合いに入らない', 2], ['[data-ui="note-group"] ~ [data-ui="note-swipe"] [data-ui="note-pinned"]']],

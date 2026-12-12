@@ -1,7 +1,7 @@
 import { html, useState, useRef, useEffect, useMemo } from '../htm-preact-standalone.js';
 import { currentPlayDay, playDay } from '../analysis/today.js';
 import {
-  sanitizeNotes, notesForMatch, matchEnemies, pinnedNotes, canPinMore, notesForEnemy, groupByMs, MS_TABS, notesByTab, tabCounts, noteTargetLabel, defaultDraft, draftFromNote, draftToRequest, textLength,
+  sanitizeNotes, notesForMatch, matchEnemies, pinnedNotes, canPinMore, notesForEnemy, groupByMs, MS_TABS, notesByTab, tabCounts, searchNotes, noteTargetLabel, defaultDraft, draftFromNote, draftToRequest, textLength,
   validateDraft, canAddEnemy, enemyOptions, withValue, pinnedCount, upsertNote, removeNoteById, loadDecision, responseOutcome,
   swipeAxis, swipeOffset, swipeOpens, createTapGuard,
 } from '../lib/notes.js';
@@ -392,10 +392,13 @@ var LIST_TABS = [['all', 'すべて'], ['enemy', '敵機'], ['mine', '自機'], 
 function NoteList({ notes }) {
   var tabRef = useState('all');
   var tab = tabRef[0], setTab = tabRef[1];
-  var counts = useMemo(function () { return tabCounts(notes.list); }, [notes.list]);
-  var items = useMemo(function () { return notesByTab(notes.list, tab); }, [notes.list, tab]);
+  var queryRef = useState('');
+  var query = queryRef[0], setQuery = queryRef[1];
+  var found = useMemo(function () { return searchNotes(notes.list, query); }, [notes.list, query]);
+  var counts = useMemo(function () { return tabCounts(found); }, [found]);
+  var items = useMemo(function () { return notesByTab(found, tab); }, [found, tab]);
   var field = MS_TABS[tab];
-  var groups = useMemo(function () { return field ? groupByMs(notes.list, field) : []; }, [notes.list, field]);
+  var groups = useMemo(function () { return field ? groupByMs(found, field) : []; }, [found, field]);
   var sw = useSwipeRows();
   function row(n, group) {
     var key = group + '\n' + n.id;
@@ -403,10 +406,14 @@ function NoteList({ notes }) {
   }
   function pickTab(t) { setTab(t); sw.setOpenId(null); }
   var options = LIST_TABS.map(function (t) { return { value: t[0], label: t[1] + ' ' + counts[t[0]] }; });
+  var searching = query.trim() !== '';
   return html`<div class="note-list" data-ui="note-list">
+    <label class="note-search" data-ui="note-search"><input type="search" enterkeyhint="search" aria-label="メモを探す" placeholder="機体名・本文で探す" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck=${false}
+      onKeyDown=${function (e) { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) e.target.blur(); }}
+      value=${query} onInput=${function (e) { setQuery(e.target.value); sw.setOpenId(null); }} /></label>
     <div class="note-tabs-scroll"><${ToggleGroup} ui="note-tabs" label="表示するメモ" options=${options} value=${tab} onChange=${pickTab} /></div>
     ${sw.error && html`<${Notice} tone="error">${sw.error}</${Notice}>`}
-    ${!items.length && html`<p class="note-empty">メモはまだありません</p>`}
+    ${!items.length && html`<p class="note-empty">${searching ? '当てはまるメモはありません' : 'メモはまだありません'}</p>`}
     ${field
       ? groups.map(function (g) {
         return html`<section class="note-group" key=${g.ms}>
