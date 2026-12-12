@@ -338,8 +338,9 @@ describe('静的検査', () => {
       ['dangerouslySetInnerHTML', 'innerHTML', 'localStorage'].forEach(function (w) { assert.ok(!src.includes(w), w); });
     });
   });
-  it('lib/notes.js は import を持たない', () => {
-    assert.ok(!/^\s*import\s/m.test(fs.readFileSync(new URL('../lib/notes.js', import.meta.url), 'utf8')));
+  it('lib/notes.js の import は lib/text.js だけ', () => {
+    var imports = fs.readFileSync(new URL('../lib/notes.js', import.meta.url), 'utf8').match(/^[ \t]*import\s.*$/gm) || [];
+    assert.deepStrictEqual(imports, ["import { foldWidth } from './text.js';"]);
   });
 });
 

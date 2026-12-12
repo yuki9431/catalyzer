@@ -1,4 +1,6 @@
-// メモの純粋ロジック(import なし)。型・上限はサーバー(internal/server/notes.go)が正で、上限は limits で受け取る。
+// メモの純粋ロジック(import は lib/text.js だけ)。型・上限はサーバー(internal/server/notes.go)が正で、上限は limits で受け取る。
+
+import { foldWidth } from './text.js';
 
 var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -99,9 +101,9 @@ export function groupByMs(notes, field) {
     .sort(function (a, b) { return b.count - a.count || a.ms.localeCompare(b.ms, 'ja'); });
 }
 
-// 検索の正規化。NFKC・小文字にし、ひらがなをカタカナに寄せる(変換前の入力でも機体名に当たる)
+// 検索の正規化。foldWidth に加えひらがなをカタカナに寄せる(変換前の入力でも機体名に当たる)
 export function foldText(s) {
-  return String(s || '').normalize('NFKC').toLowerCase().replace(/[\u3041-\u3096]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) + 0x60); });
+  return foldWidth(s).replace(/[\u3041-\u3096]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) + 0x60); });
 }
 
 // 本文・敵機・自機・僚機のどれかに query を含むメモ。空白区切りの語は全部を含むものだけ。空なら全件

@@ -190,6 +190,9 @@ describe('filterMatches', function () {
     // 敵2の名前にヒット
     var enemy2 = emptyFilters(); enemy2.playerName = 'ブライト';
     assert.equal(filterMatches(ms, enemy2).length, 1);
+    // 全角英字でも半角の名前に当たる
+    var wide = emptyFilters(); wide.playerName = 'ＲＥＤ　ｃｏｍｅｔ';
+    assert.equal(filterMatches(ms, wide).length, 1);
     // どこにも無ければ0件
     var none = emptyFilters(); none.playerName = '存在しない';
     assert.equal(filterMatches(ms, none).length, 0);
@@ -223,6 +226,10 @@ describe('filterMatches', function () {
     // 大小文字無視 + 前後空白無視
     var ci = emptyFilters(); ci.enemyTagName = '  デルタ ';
     assert.equal(filterMatches(ms, ci).length, 1);
+    // 全角半角を区別しない（半角の入力で全角のタッグ名に当たる）
+    var wideTag = [makeMatch({ opponent_team_name: 'ＴＥＡＭ　Ａ' }), makeMatch({ opponent_team_name: 'ＴＥＡＭ　Ｂ' })];
+    var narrow = emptyFilters(); narrow.enemyTagName = 'team a';
+    assert.equal(filterMatches(wideTag, narrow).length, 1);
     // 自陣team_nameは敵タッグ検索の対象外
     var ownOnly = emptyFilters(); ownOnly.enemyTagName = 'アルファ';
     assert.equal(filterMatches(ms, ownOnly).length, 0);
