@@ -66,9 +66,9 @@ read -rs P && printf '%s' "$P" | gcloud secrets versions add official-site-passw
 | `IMAGE_URI` | コンテナイメージURIベース（Infra CI は environment を使わないので repo の secret に置く） |
 | `WIF_PROVIDER` | Workload Identity Provider |
 | `BUILD_SERVICE_ACCOUNT` | Cloud Build の実行 SA(`catalyzer-build`。build.yml) |
-| `GH_PAT` | MS リスト更新の PR 作成・マージ用トークン(update-mslist.yml) |
+| `GH_PAT` | environment `mslist` の secret。MS リスト更新の PR 作成・マージ用トークン(update-mslist.yml)。この repo だけの fine-grained PAT(contents・pull-requests の write)に有効期限を付ける |
 | `WIF_PR_SERVICE_ACCOUNT` | PR の plan 用 SA(`gha-pr`)。repo の secret |
-| `WIF_SERVICE_ACCOUNT` | environment の secret。`stg` は `gha-stg`(ビルドと stg デプロイ)、`prod` は `github-actions`(prod デプロイ)、`mslist` は `gha-mslist`(MSリスト更新の Cloud Build 起動)。environment `prod` は main、`mslist` は develop のみ |
+| `WIF_SERVICE_ACCOUNT` | environment の secret。`stg` は `gha-stg`(ビルドと stg デプロイ)、`prod` は `github-actions`(prod デプロイ)、`mslist` は `gha-mslist`(MSリスト更新の Cloud Build 起動)。environment `prod` は main、`stg` は main・develop(build は main でも stg の身元を使う)、`mslist` は develop のみ |
 | `RENOVATE_APP_PRIVATE_KEY` | environment `renovate`(develop のみ)の secret。Renovate 用 GitHub App の秘密鍵。Client ID は同じ environment の変数 `RENOVATE_APP_CLIENT_ID` |
 
 ### Renovate 用 GitHub App

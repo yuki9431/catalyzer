@@ -4,6 +4,11 @@ resource "google_artifact_registry_repository" "repo" {
   format        = "DOCKER"
   description   = "Cloud Run Source Deployments"
 
+  # stg の身元が prod の再利用するタグを差し替えられないようにする
+  docker_config {
+    immutable_tags = true
+  }
+
   # 消すと稼働中のイメージも消える
   lifecycle {
     prevent_destroy = true
