@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {
   sanitizeNotes, notesForEnemy, notesForMatch, hasNoteForMatch, groupByMs, notesByTab, tabCounts,
   noteTargetLabel, defaultDraft, draftFromNote, draftToRequest, textLength, validateDraft, canAddEnemy, enemyOptions, pinnedCount, swipeAxis, swipeOffset, swipeOpens, createTapGuard,
-  upsertNote, removeNoteById, msChoices, loadDecision, responseOutcome, matchEnemies, pinnedNotes, canPinMore, lastPlayedMs,
+  upsertNote, removeNoteById, msChoices, searchNotes, foldText, loadDecision, responseOutcome, matchEnemies, pinnedNotes, canPinMore, lastPlayedMs,
 } from '../lib/notes.js';
 import { Notice } from '../components/parts.js';
 import { matchDraft, todayDraft, homeDraft, PinnedNotes, NoteItem, NotesView } from '../components/notes.js';
@@ -152,6 +152,39 @@ describe('groupByMs・notesByTab・tabCounts', () => {
   it('更新が同じなら id の昇順', () => {
     var same = [note({ id: 'b' }), note({ id: 'a' })];
     assert.deepStrictEqual(notesByTab(same, 'all').map(function (n) { return n.id; }), ['a', 'b']);
+  });
+});
+
+describe('searchNotes', () => {
+  var list = [
+    note({ id: '1', text: '着地を取る', enemies: ['ガルーダ零'] }),
+    note({ id: '2', text: '覚醒は温存', enemies: [], my_ms: 'ストームレイダー' }),
+    note({ id: '3', text: '開幕は控えめ', enemies: [], partner_ms: 'ガルーダ零' }),
+    note({ id: '4', text: 'ＢＲを撒く', enemies: ['ヴァルキュリア', 'ガルーダ零'] }),
+  ];
+  function ids(q) { return searchNotes(list, q).map(function (n) { return n.id; }); }
+  it('空・空白だけなら全件をそのまま返す', () => {
+    assert.strictEqual(searchNotes(list, ''), list);
+    assert.strictEqual(searchNotes(list, '  '), list);
+    assert.deepStrictEqual(searchNotes(null, ''), []);
+  });
+  it('本文・敵機・自機・僚機のどれかに含むものを返す', () => {
+    assert.deepStrictEqual(ids('ガルーダ'), ['1', '3', '4']);
+    assert.deepStrictEqual(ids('ストーム'), ['2']);
+    assert.deepStrictEqual(ids('覚醒'), ['2']);
+  });
+  it('ひらがなはカタカナに、全角英数は半角に、大文字は小文字に寄せる', () => {
+    assert.deepStrictEqual(ids('がるーだ'), ['1', '3', '4']);
+    assert.deepStrictEqual(ids('br'), ['4']);
+    assert.strictEqual(foldText('ｶﾞﾙｰﾀﾞ'), 'ガルーダ');
+  });
+  it('空白で区切った語は全部を含むものだけ。項目をまたいでも当たる', () => {
+    assert.deepStrictEqual(ids('ガルーダ ヴァル'), ['4']);
+    assert.deepStrictEqual(ids('ガルーダ　開幕'), ['3']);
+    assert.deepStrictEqual(ids('ガルーダ 無い語'), []);
+  });
+  it('項目の境目をまたぐ文字列には当たらない', () => {
+    assert.deepStrictEqual(ids('るガル'), []);
   });
 });
 
@@ -305,8 +338,9 @@ describe('静的検査', () => {
       ['dangerouslySetInnerHTML', 'innerHTML', 'localStorage'].forEach(function (w) { assert.ok(!src.includes(w), w); });
     });
   });
-  it('lib/notes.js は import を持たない', () => {
-    assert.ok(!/^\s*import\s/m.test(fs.readFileSync(new URL('../lib/notes.js', import.meta.url), 'utf8')));
+  it('lib/notes.js の import は lib/text.js だけ', () => {
+    var imports = fs.readFileSync(new URL('../lib/notes.js', import.meta.url), 'utf8').match(/^[ \t]*import\s.*$/gm) || [];
+    assert.deepStrictEqual(imports, ["import { foldWidth } from './text.js';"]);
   });
 });
 
@@ -360,14 +394,14 @@ describe('useNotes の取得の判定', () => {
 describe('NoteList・その他画面の受け渡し', () => {
   var src = fs.readFileSync(new URL('../components/notes.js', import.meta.url), 'utf8');
   var report = fs.readFileSync(new URL('../components/report/report.js', import.meta.url), 'utf8');
-  it('NoteList は groupByMs・notesByTab・tabCounts を import して使う', () => {
+  it('NoteList は groupByMs・notesByTab・tabCounts・searchNotes を import して使う', () => {
     var imp = src.slice(src.indexOf('import {\n'), src.indexOf("} from '../lib/notes.js'"));
     assert.ok(imp.length > 0);
-    ['groupByMs', 'notesByTab', 'tabCounts'].forEach(function (f) {
+    ['groupByMs', 'notesByTab', 'tabCounts', 'searchNotes'].forEach(function (f) {
       assert.match(imp, new RegExp('\\b' + f + '\\b'));
       assert.ok(src.includes(f + '('), f);
     });
-    ['note-list', 'note-tabs', 'note-group', 'notes-view'].forEach(function (u) { assert.ok(src.includes(u), u); });
+    ['note-list', 'note-search', 'note-tabs', 'note-group', 'notes-view'].forEach(function (u) { assert.ok(src.includes(u), u); });
     assert.ok(!src.includes('note-list-back'));
     assert.ok(!src.includes('<${Layer} ui="note-list"'));
   });

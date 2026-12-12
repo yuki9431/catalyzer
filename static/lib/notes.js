@@ -1,4 +1,6 @@
-// メモの純粋ロジック(import なし)。型・上限はサーバー(internal/server/notes.go)が正で、上限は limits で受け取る。
+// メモの純粋ロジック(import は lib/text.js だけ)。型・上限はサーバー(internal/server/notes.go)が正で、上限は limits で受け取る。
+
+import { foldWidth } from './text.js';
 
 var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -97,6 +99,21 @@ export function groupByMs(notes, field) {
   });
   return Object.keys(map).map(function (e) { return { ms: e, count: map[e].length, notes: map[e] }; })
     .sort(function (a, b) { return b.count - a.count || a.ms.localeCompare(b.ms, 'ja'); });
+}
+
+// 検索の正規化。foldWidth に加えひらがなをカタカナに寄せる(変換前の入力でも機体名に当たる)
+export function foldText(s) {
+  return foldWidth(s).replace(/[\u3041-\u3096]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) + 0x60); });
+}
+
+// 本文・敵機・自機・僚機のどれかに query を含むメモ。空白区切りの語は全部を含むものだけ。空なら全件
+export function searchNotes(notes, query) {
+  var terms = foldText(query).split(/\s+/).filter(Boolean);
+  if (!terms.length) return notes || [];
+  return (notes || []).filter(function (n) {
+    var hay = foldText([n.text, n.my_ms, n.partner_ms].concat(n.enemies).join('\n'));
+    return terms.every(function (t) { return hay.indexOf(t) >= 0; });
+  });
 }
 
 // 機体でまとめる一覧タブと、まとめる項目
