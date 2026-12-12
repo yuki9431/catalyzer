@@ -121,6 +121,7 @@
 │   │   ├── userkey.js             # ユーザーキーの導出（サーバーの model.UserKey と同じ）
 │   │   ├── notes.js               # メモの純粋ロジック（抽出・下書き・検証・ピン留め・機体の選択肢）
 │   │   ├── passkey.js             # パスキーの純粋ロジック（登録・解除結果の通知文言・設定行）
+│   │   ├── text.js                # 文字列検索の照合用の正規化（全角半角・大小文字を区別しない）
 │   │   └── theme.js               # canvas/Chart.js 用に CSS 定義を読む themeReader
 │   ├── __tests__/                 # JSユニットテスト（Node.js組み込みテストランナー。contrast.test はダーク・ライトのコントラスト、typography.test は14px 下限を検査）
 │   │   ├── stats.test.js          # stats.js テスト
@@ -147,6 +148,7 @@
 │   │   ├── userkey.test.js        # userkey.js テスト
 │   │   ├── notes.test.js          # lib/notes.js テスト
 │   │   ├── passkey.test.js        # lib/passkey.js テスト
+│   │   ├── text.test.js           # lib/text.js テスト
 │   │   ├── report-export.test.js  # レポート出力（report-export.js）の見出し・名前の不在・サイズのテスト
 │   │   ├── summary.test.js        # レポート要約（summary.js）の指標・目安テスト
 │   │   ├── surface.test.js        # .panel/.kpi/.card に影・角丸が無いこと・scroll リスナが shell.js だけにあることの静的検査
