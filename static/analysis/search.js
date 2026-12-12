@@ -4,7 +4,7 @@
 
 import { modeLabel } from '../lib/match.js';
 import { hasNoteForMatch } from '../lib/notes.js';
-import { foldWidth } from '../lib/text.js';
+import { foldSearch } from '../lib/text.js';
 import { PERIOD_DAYS, OPPONENT_GRADE_BANDS, gradeBand, opponentGradeBand } from './stats.js';
 import { findPattern, goalPattern, testPattern, patternLabel } from './patterns.js';
 
@@ -230,14 +230,14 @@ function inRange(value, min, max) {
 }
 
 // 試合内のプレイヤー名（相方・敵1・敵2）のいずれかが needle を部分一致で含むか。
-// needle は呼び出し側で foldWidth + trim 済みであること。
+// needle は呼び出し側で foldSearch + trim 済みであること。
 function nameMatches(m, needle, scope) {
   var names;
   if (scope === 'ally') names = [m.partner_name];
   else if (scope === 'enemy') names = [m.opponent1_name, m.opponent2_name];
   else names = [m.partner_name, m.opponent1_name, m.opponent2_name];
   for (var i = 0; i < names.length; i++) {
-    if (foldWidth(names[i]).indexOf(needle) >= 0) return true;
+    if (foldSearch(names[i]).indexOf(needle) >= 0) return true;
   }
   return false;
 }
@@ -256,12 +256,12 @@ export function filterMatches(matches, filters, notes) {
   // 敵機は複数選択。and=相手2機に選んだ機体が全部いる（編成指定）、or=どれかいる。
   var enemyMsList = f.enemyMsList || [];
   var enemyMsMode = f.enemyMsMode || 'or';
-  // プレイヤー名は部分一致・全角半角と大小文字を区別しない曖昧検索。scopeで相方のみ/相手のみに絞れる。
-  var playerName = foldWidth(f.playerName).trim();
+  // プレイヤー名は部分一致・foldSearch で正規化した曖昧検索。scopeで相方のみ/相手のみに絞れる。
+  var playerName = foldSearch(f.playerName).trim();
   var playerNameScope = f.playerNameScope || 'both';
-  // 味方タッグは複数選択・OR。敵タッグ名は部分一致・全角半角と大小文字を区別しない（敵陣）。
+  // 味方タッグは複数選択・OR。敵タッグ名は部分一致・foldSearch で正規化（敵陣）。
   var myTagList = f.myTagList || [];
-  var enemyTagName = foldWidth(f.enemyTagName).trim();
+  var enemyTagName = foldSearch(f.enemyTagName).trim();
   var result = f.result || 'all';
   var mode = modeLabel(f.mode) ? f.mode : '';
   // コスト系は複数選択・OR。コストは数値比較のため数値化しておく。
@@ -305,7 +305,7 @@ export function filterMatches(matches, filters, notes) {
     }
     if (playerName && !nameMatches(m, playerName, playerNameScope)) return false;
     if (myTagList.length && myTagList.indexOf(m.team_name) < 0) return false;
-    if (enemyTagName && foldWidth(m.opponent_team_name).indexOf(enemyTagName) < 0) return false;
+    if (enemyTagName && foldSearch(m.opponent_team_name).indexOf(enemyTagName) < 0) return false;
     if (result === 'win' && !m.win) return false;
     if (result === 'loss' && m.win) return false;
     if (mode && m.mode !== mode) return false;

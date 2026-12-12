@@ -185,7 +185,7 @@ describe('filterMatches', function () {
     var trimmed = emptyFilters(); trimmed.playerName = '  Comet  ';
     assert.equal(filterMatches(ms, trimmed).length, 1);
     // 敵1の名前にヒット
-    var enemy1 = emptyFilters(); enemy1.playerName = 'シャア';
+    var enemy1 = emptyFilters(); enemy1.playerName = 'アムロ';
     assert.equal(filterMatches(ms, enemy1).length, 1);
     // 敵2の名前にヒット
     var enemy2 = emptyFilters(); enemy2.playerName = 'ブライト';
@@ -193,6 +193,12 @@ describe('filterMatches', function () {
     // 全角英字でも半角の名前に当たる
     var wide = emptyFilters(); wide.playerName = 'ＲＥＤ　ｃｏｍｅｔ';
     assert.equal(filterMatches(ms, wide).length, 1);
+    // ひらがなでもカタカナの名前に当たる
+    var kana = emptyFilters(); kana.playerName = 'しゃあ';
+    assert.equal(filterMatches(ms, kana).length, 2);
+    // カタカナでもひらがなの名前に当たる
+    var kata = emptyFilters(); kata.playerName = 'シャア専用';
+    assert.equal(filterMatches(ms, kata).length, 1);
     // どこにも無ければ0件
     var none = emptyFilters(); none.playerName = '存在しない';
     assert.equal(filterMatches(ms, none).length, 0);

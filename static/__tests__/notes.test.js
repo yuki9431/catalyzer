@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {
   sanitizeNotes, notesForEnemy, notesForMatch, hasNoteForMatch, groupByMs, notesByTab, tabCounts,
   noteTargetLabel, defaultDraft, draftFromNote, draftToRequest, textLength, validateDraft, canAddEnemy, enemyOptions, pinnedCount, swipeAxis, swipeOffset, swipeOpens, createTapGuard,
-  upsertNote, removeNoteById, msChoices, searchNotes, foldText, loadDecision, responseOutcome, matchEnemies, pinnedNotes, canPinMore, lastPlayedMs,
+  upsertNote, removeNoteById, msChoices, searchNotes, loadDecision, responseOutcome, matchEnemies, pinnedNotes, canPinMore, lastPlayedMs,
 } from '../lib/notes.js';
 import { Notice } from '../components/parts.js';
 import { matchDraft, todayDraft, homeDraft, PinnedNotes, NoteItem, NotesView } from '../components/notes.js';
@@ -176,7 +176,6 @@ describe('searchNotes', () => {
   it('ひらがなはカタカナに、全角英数は半角に、大文字は小文字に寄せる', () => {
     assert.deepStrictEqual(ids('がるーだ'), ['1', '3', '4']);
     assert.deepStrictEqual(ids('br'), ['4']);
-    assert.strictEqual(foldText('ｶﾞﾙｰﾀﾞ'), 'ガルーダ');
   });
   it('空白で区切った語は全部を含むものだけ。項目をまたいでも当たる', () => {
     assert.deepStrictEqual(ids('ガルーダ ヴァル'), ['4']);
@@ -340,7 +339,7 @@ describe('静的検査', () => {
   });
   it('lib/notes.js の import は lib/text.js だけ', () => {
     var imports = fs.readFileSync(new URL('../lib/notes.js', import.meta.url), 'utf8').match(/^[ \t]*import\s.*$/gm) || [];
-    assert.deepStrictEqual(imports, ["import { foldWidth } from './text.js';"]);
+    assert.deepStrictEqual(imports, ["import { foldSearch } from './text.js';"]);
   });
 });
 
