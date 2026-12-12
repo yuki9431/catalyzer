@@ -256,10 +256,10 @@ export function filterMatches(matches, filters, notes) {
   // 敵機は複数選択。and=相手2機に選んだ機体が全部いる（編成指定）、or=どれかいる。
   var enemyMsList = f.enemyMsList || [];
   var enemyMsMode = f.enemyMsMode || 'or';
-  // プレイヤー名は部分一致・全角半角と大小文字を区別しない曖昧検索。scopeで相方のみ/相手のみに絞れる。
+  // プレイヤー名は部分一致・foldSearch で正規化した曖昧検索。scopeで相方のみ/相手のみに絞れる。
   var playerName = foldSearch(f.playerName).trim();
   var playerNameScope = f.playerNameScope || 'both';
-  // 味方タッグは複数選択・OR。敵タッグ名は部分一致・全角半角と大小文字を区別しない（敵陣）。
+  // 味方タッグは複数選択・OR。敵タッグ名は部分一致・foldSearch で正規化（敵陣）。
   var myTagList = f.myTagList || [];
   var enemyTagName = foldSearch(f.enemyTagName).trim();
   var result = f.result || 'all';

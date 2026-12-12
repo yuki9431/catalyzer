@@ -196,6 +196,9 @@ describe('filterMatches', function () {
     // ひらがなでもカタカナの名前に当たる
     var kana = emptyFilters(); kana.playerName = 'しゃあ';
     assert.equal(filterMatches(ms, kana).length, 2);
+    // カタカナでもひらがなの名前に当たる
+    var kata = emptyFilters(); kata.playerName = 'シャア専用';
+    assert.equal(filterMatches(ms, kata).length, 1);
     // どこにも無ければ0件
     var none = emptyFilters(); none.playerName = '存在しない';
     assert.equal(filterMatches(ms, none).length, 0);
