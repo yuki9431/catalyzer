@@ -21,7 +21,7 @@ jobs:
     environment: renovate
     timeout-minutes: 30
     env:
-      RENOVATE_IMAGE: renovate/renovate:45.15.3@sha256:f4c70585410bf5dde200c00985dd518991257dad21d55e455e071269a0fbe726
+      RENOVATE_IMAGE: renovate/renovate:45.30.2@sha256:7215aa08c5882b90594b9925917f2e602139596b09c519674b35b3fd7749a1e7
     steps:
       - id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -41,7 +41,7 @@ jobs:
           echo "username=${SLUG}[bot]" >> "$GITHUB_OUTPUT"
           echo "author=${SLUG}[bot] <${id}+${SLUG}[bot]@users.noreply.github.com>" >> "$GITHUB_OUTPUT"
 
-      - uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
+      - uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
         with:
           token: ${{ steps.app-token.outputs.token }}
           renovate-image: ${{ env.RENOVATE_IMAGE }}
