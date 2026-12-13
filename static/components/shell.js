@@ -26,10 +26,9 @@ export function tabOf(view) {
   return Object.prototype.hasOwnProperty.call(SUB_VIEWS, view) ? SUB_VIEWS[view] : view;
 }
 
-// 下の画面の点は親タブに出す。表示中のタブには付けない
+// 表示中のタブ(下の画面を開いているときは親タブ)には付けない
 export function tabDot(badges, key, view) {
-  if (!badges || key === tabOf(view)) return false;
-  return !!badges[key] || Object.keys(SUB_VIEWS).some(function (s) { return SUB_VIEWS[s] === key && !!badges[s]; });
+  return !!badges && key !== tabOf(view) && !!badges[key];
 }
 
 // アイコンは描画ごとに新しい vnode を返す(vnode の使い回しを避ける)
@@ -304,7 +303,7 @@ function ReportExport({ report }) {
 
 // --- その他画面 ---
 
-export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, passkey, onClassRecord, classRecordDot }) {
+export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, passkey, onClassRecord }) {
   var ref = useState(false);
   var confirming = ref[0], setConfirming = ref[1];
   var hasShare = !!(shareData && shareData.length);
@@ -320,7 +319,7 @@ export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanal
     { key: 'refetch', main: '試合データを取得し直す', sub: 'サーバーから全件を再取得します', expand: confirmPanel || null },
     { key: 'vsmobile', main: 'ガンダムモバイルを開く', sub: '外部サイト', href: 'https://web.vsmobile.jp/exvs2ib/' },
   ];
-  var classRows = [{ key: 'classrecord', main: '総合戦歴', sub: 'ガンダムモバイルの通算戦績と通算記録', dot: !!classRecordDot }];
+  var classRows = [{ key: 'classrecord', main: '総合戦歴', sub: 'ガンダムモバイルの通算戦績と通算記録' }];
   var accountRows = [{ key: 'logout', main: 'ログアウト', sub: '保存したログイン情報と端末内の試合データを削除します', tone: 'danger' }];
   return html`<div data-ui="more">
     <div class="more-brand" data-ui="more-brand"><img src="logo.svg" alt="catalyzer" /></div>

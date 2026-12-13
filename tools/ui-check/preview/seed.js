@@ -44,5 +44,5 @@ var passkeyP = new URLSearchParams(location.search).get('passkey');
 if (passkeyP === 'registered') document.cookie = 'preview_passkey=registered; path=/';
 // ?seen=N は各タブを試合数 N の時点で見たことにし、更新の点を再現する
 var seenN = Number(new URLSearchParams(location.search).get('seen'));
-if (seenN > 0) localStorage.setItem('catalyzer_tab_seen', JSON.stringify({ user_key: USER_KEY, seen: { home: seenN, report: seenN, search: seenN, classrecord: 1100 } }));
+if (seenN > 0) localStorage.setItem('catalyzer_tab_seen', JSON.stringify({ user_key: USER_KEY, seen: { home: seenN, report: seenN, search: seenN } }));
 location.replace('/');

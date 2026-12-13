@@ -81,7 +81,7 @@ describe('screens', () => {
     assert.ok(s.tap && s.tap.length > 0);
   });
 
-  it('総合戦歴はその他の下の画面で、タブから直接開かず戻るボタンを必須にし、バッジ画面は5番目のタブに点を要求する', () => {
+  it('総合戦歴はその他の下の画面で、タブから直接開かず戻るボタンを必須にし、バッジ画面はその他(5番目)のタブに点を出さない', () => {
     SCREENS.forEach(function (s) {
       s.ops.forEach(function (op) { assert.ok(!(op.click && op.click[1] === '総合戦歴' && op.click[0].includes('tabbar-item')), s.id); });
     });
@@ -91,8 +91,8 @@ describe('screens', () => {
       assert.ok(s.required.some(function (r) { return r[0] === '[data-ui="classrecord-back"]'; }), id);
     });
     var b = SCREENS.find(function (x) { return x.id === 'mobile-home-badges'; });
-    assert.ok(b.required.some(function (r) { return r[0].includes('nth-child(5)') && r[0].includes('tabbar-dot'); }));
     assert.ok(b.absent.some(function (r) { return r[0].includes('nth-child(4)') && r[0].includes('tabbar-dot'); }));
+    assert.ok(b.absent.some(function (r) { return r[0].includes('nth-child(5)') && r[0].includes('tabbar-dot'); }));
   });
 
   it('ホームのメモ画面は5つで、全て clock を持つ', () => {
