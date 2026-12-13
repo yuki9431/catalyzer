@@ -84,7 +84,7 @@ export function PeriodSelector({ periods, selected, onSelect, userKey, onCustomR
     setShowCustom(false);
   }
 
-  // 試合検索で選んだ日付も入るので、開くときに現在の日付指定を読み込む(古い値で上書きしない)
+  // 試合一覧で選んだ日付も入るので、開くときに現在の日付指定を読み込む(古い値で上書きしない)
   function fillCustom() {
     if (!customRange) return;
     var s = customRange.start || '', e = customRange.end || '';

@@ -497,8 +497,8 @@ function MatchDetail({ match, msImages, conds, streak, notes, onClose }) {
     { label: 'EXダメージ', vals: [match.ex_dmg, match.partner_ex_dmg, match.opponent1_ex_dmg, match.opponent2_ex_dmg], color: colorExDmg },
   ];
 
-  var head = html`<button type="button" class="search-back" data-ui="match-detail-back" aria-label="試合検索に戻る" onClick=${onClose}>
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>試合検索</button>
+  var head = html`<button type="button" class="search-back" data-ui="match-detail-back" aria-label="試合一覧に戻る" onClick=${onClose}>
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>試合一覧</button>
     <span class="search-layer-tail"><span class="search-layer-date">${match.date}</span>${notes && notes.status === 'on' && html`<${MatchWriteButton} notes=${notes} match=${match} />`}</span>`;
   return html`<${Layer} ui="match-detail" label="試合詳細" head=${head} onClose=${onClose}>
     <p class="search-detail-result" data-ui="match-result"><strong class=${match.win ? 'win' : 'lose'}>${match.win ? '勝利' : '敗北'}</strong>${modeLabel(match.mode) && html`<span class="search-detail-mode" data-ui="match-mode">${modeLabel(match.mode)}</span>`}${streakLabel(streak) && html`<span class="search-detail-streak" data-ui="win-streak">${streakLabel(streak)}</span>`}${isTimeUp(match) && html`<span class="badge-timeup" title="制限時間切れ（勝敗はスコアで決定）">タイムアップ</span>`}</p>
@@ -572,7 +572,7 @@ function SortSheet({ sortKey, desc, pageSize, onSortKey, onDir, onPageSize }) {
   </div>`;
 }
 
-// 試合検索ビュー本体。matches はIndexedDBから読み込んだ全試合。
+// 試合一覧ビュー本体。matches はIndexedDBから読み込んだ全試合。
 // initial は前回 onChange で渡した状態(画面を切り替えても条件を残すため)。期間・対戦形式は scope(必須)で受け取り onScope(必須)で親に返す(レポートと共有)
 export function SearchView({ matches, msImages, initial, onChange, scope, onScope, notes }) {
   var init = initial || {};
