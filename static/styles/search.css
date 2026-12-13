@@ -1,4 +1,4 @@
-/* ===== 試合検索 (SearchView) ===== */
+/* ===== 試合一覧 (SearchView) ===== */
 .search-view { padding-bottom: 40px; }
 .search-toolbar { margin-bottom: 8px; }
 .search-toolbar-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }

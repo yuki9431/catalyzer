@@ -1,4 +1,4 @@
-// --- 試合の展開（負け筋）の定義一覧: ミッション判定・試合検索・詳細の強調が同じ test を使う（設計: docs/design/2026-10-08-loss-pattern-search.md） ---
+// --- 試合の展開（負け筋）の定義一覧: ミッション判定・試合一覧・詳細の強調が同じ test を使う（設計: docs/design/2026-10-08-loss-pattern-search.md） ---
 import { COST_FATAL_DEATHS, jsGetDeathEvents, jsGetBurstEvents, consecutiveFallPairs } from './stats.js';
 
 function byStart(arr) { return arr.slice().sort(function (a, b) { return a.action_start_sec - b.action_start_sec; }); }

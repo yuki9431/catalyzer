@@ -47,7 +47,7 @@ function reanalyzeButton(actions) {
 function pullAction(actions) { return actions.pullEnabled ? actions.onReanalyze : null; }
 
 export function Report({ data, userKey, actions }) {
-  // 期間・日付指定・対戦形式は試合検索と共有する1つの状態。連続で更新されても合成されるよう関数形で更新する
+  // 期間・日付指定・対戦形式は試合一覧と共有する1つの状態。連続で更新されても合成されるよう関数形で更新する
   var scopeRef = useState({ period: 'all', customRange: null, mode: 'all' });
   var scope = scopeRef[0], setScope = scopeRef[1];
   var selectedPeriod = scope.period, customRange = scope.customRange, mode = scope.mode;
@@ -64,7 +64,7 @@ export function Report({ data, userKey, actions }) {
   var periodOpen = periodOpenRef[0], setPeriodOpen = periodOpenRef[1];
   var nav = useView();
   var view = nav.view;
-  // 試合検索の条件。画面を切り替えても残し、ミッションから開いたときはその条件で上書きする
+  // 試合一覧の条件。画面を切り替えても残し、ミッションから開いたときはその条件で上書きする
   var searchState = useRef(null);
   var matchesRef = useState(data.matches || null);
   var allMatches = matchesRef[0], setAllMatches = matchesRef[1];
@@ -92,7 +92,7 @@ export function Report({ data, userKey, actions }) {
   var msNationalRef = useState(null);
   var msNational = msNationalRef[0], setMsNational = msNationalRef[1];
 
-  // 機体名→画像URLのマップを一度だけ取得（試合検索一覧のサムネイル表示用）。
+  // 機体名→画像URLのマップを一度だけ取得（試合一覧のサムネイル表示用）。
   useEffect(function () {
     fetch('/ms-list')
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -219,7 +219,7 @@ export function Report({ data, userKey, actions }) {
     if (!allMatches || !allMatches.length) return null;
     return { msOptions: function (period) { return exportMsOptions(allMatches, period); }, build: function (scope) { return buildReportMarkdown(allMatches, tagPartners, new Date(), scope); } };
   }, [allMatches, tagPartners]);
-  // ホームは期間で絞らないが、対戦形式はレポート・試合検索と同じく効かせる
+  // ホームは期間で絞らないが、対戦形式はレポート・試合一覧と同じく効かせる
   var homeMatches = useMemo(function () { return filterByMode(allMatches || [], mode); }, [allMatches, mode]);
   var homeMsEntries = useMemo(function () {
     var counts = {};
@@ -242,7 +242,7 @@ export function Report({ data, userKey, actions }) {
     f.goal = link.goal;
     if (link.focusRange) f.focusRange = link.focusRange;
     searchState.current = { filters: f };
-    // ミッションは全期間・挑戦中の枠は全形式で数えているので、試合検索の件数と揃うよう外す
+    // ミッションは全期間・挑戦中の枠は全形式で数えているので、試合一覧の件数と揃うよう外す
     patchScope(link.focusRange ? { period: 'all', mode: 'all' } : { period: 'all' });
     nav.onNavigate('search');
   }
@@ -261,7 +261,7 @@ export function Report({ data, userKey, actions }) {
     return { basic_stats: null, win_loss_pattern: null };
   }, [frontendData]);
 
-  // 試合検索ビュー: allMatches（IndexedDBキャッシュ）をフロントエンドで絞り込む。期間・対戦形式だけ共有する
+  // 試合一覧ビュー: allMatches（IndexedDBキャッシュ）をフロントエンドで絞り込む。期間・対戦形式だけ共有する
   var count = allMatches ? allMatches.length : null;
   // メモは Report が持つ。書くシートはどの画面からも同じものを開く
   var notes = useNotes(userKey, actions.notes, data);
