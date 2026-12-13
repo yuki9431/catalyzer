@@ -68,7 +68,7 @@ describe('screens', () => {
   it('mobile-more は 4 項目を巡回し、総合戦歴の往復の後、再読み込みでホームに戻ることを確かめ、その他を開いてタップ領域を検査する', () => {
     var s = SCREENS.find(function (x) { return x.id === 'mobile-more'; });
     var clicked = s.ops.filter(function (op) { return op.click; }).map(function (op) { return op.click[1]; });
-    ['レポート', '試合検索', 'メモ', 'その他'].forEach(function (l) { assert.ok(clicked.includes(l), l); });
+    ['レポート', '試合一覧', 'メモ', 'その他'].forEach(function (l) { assert.ok(clicked.includes(l), l); });
     var clicks = s.ops.filter(function (op) { return op.click; }).map(function (op) { return op.click[0]; });
     assert.ok(clicks.includes('[data-ui="more-classrecord"] button'));
     assert.ok(clicks.includes('[data-ui="classrecord-back"]'));

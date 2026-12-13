@@ -14,7 +14,7 @@ export var VIEW_KEY = 'catalyzer_view';
 export var TAB_ITEMS = [
   { key: 'home', label: 'ホーム' },
   { key: 'report', label: 'レポート' },
-  { key: 'search', label: '試合検索' },
+  { key: 'search', label: '試合一覧' },
   { key: 'notes', label: 'メモ' },
   { key: 'more', label: 'その他' },
 ];
@@ -36,7 +36,7 @@ export function tabDot(badges, key, view) {
 export var TAB_ICONS = {
   home: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6" /></svg>`; },
   report: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>`; },
-  search: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>`; },
+  search: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1.2" /><circle cx="4.5" cy="12" r="1.2" /><circle cx="4.5" cy="18" r="1.2" /></svg>`; },
   notes: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18l-4 1zM14 7l3 3" /></svg>`; },
   more: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>`; },
 };

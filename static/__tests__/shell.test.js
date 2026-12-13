@@ -10,7 +10,7 @@ describe('shell', () => {
   afterEach(() => { delete globalThis.localStorage; });
 
   it('TAB_ITEMS は 5 項目が決まった順', () => {
-    assert.deepStrictEqual(TAB_ITEMS.map((t) => [t.key, t.label]), [['home', 'ホーム'], ['report', 'レポート'], ['search', '試合検索'], ['notes', 'メモ'], ['more', 'その他']]);
+    assert.deepStrictEqual(TAB_ITEMS.map((t) => [t.key, t.label]), [['home', 'ホーム'], ['report', 'レポート'], ['search', '試合一覧'], ['notes', 'メモ'], ['more', 'その他']]);
   });
 
   it('readView は保存された 5 値をそのまま返す', () => {
