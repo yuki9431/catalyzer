@@ -10,7 +10,7 @@ describe('shell', () => {
   afterEach(() => { delete globalThis.localStorage; });
 
   it('TAB_ITEMS は 5 項目が決まった順', () => {
-    assert.deepStrictEqual(TAB_ITEMS.map((t) => [t.key, t.label]), [['home', 'ホーム'], ['report', 'レポート'], ['search', '試合検索'], ['notes', 'メモ'], ['more', 'その他']]);
+    assert.deepStrictEqual(TAB_ITEMS.map((t) => [t.key, t.label]), [['home', 'ホーム'], ['report', 'レポート'], ['search', '試合一覧'], ['notes', 'メモ'], ['more', 'その他']]);
   });
 
   it('readView は保存された 5 値をそのまま返す', () => {
@@ -31,11 +31,11 @@ describe('shell', () => {
     assert.strictEqual(tabOf('valueOf'), 'valueOf');
   });
 
-  it('tabDot は下の画面の点を親タブに出し、表示中のタブには出さない', () => {
-    assert.strictEqual(tabDot({ classrecord: true }, 'more', 'home'), true);
-    assert.strictEqual(tabDot({ classrecord: true }, 'more', 'more'), false);
-    assert.strictEqual(tabDot({ classrecord: true }, 'more', 'classrecord'), false);
-    assert.strictEqual(tabDot({ classrecord: true }, 'notes', 'home'), false);
+  it('tabDot は表示中のタブ(下の画面なら親タブ)には出さない', () => {
+    assert.strictEqual(tabDot({ report: true }, 'report', 'home'), true);
+    assert.strictEqual(tabDot({ report: true }, 'report', 'report'), false);
+    assert.strictEqual(tabDot({ more: true }, 'more', 'classrecord'), false);
+    assert.strictEqual(tabDot({ report: true }, 'notes', 'home'), false);
     assert.strictEqual(tabDot({ report: true }, 'report', 'classrecord'), true);
     assert.strictEqual(tabDot(undefined, 'more', 'home'), false);
   });
@@ -70,11 +70,11 @@ describe('shell ソース', () => {
     assert.ok(/scrollLocked\(\)\) return;/.test(apply));
   });
 
-  it('MoreView は総合戦歴の行だけを持ち、メモは持たない', async () => {
+  it('MoreView は総合戦歴の行だけを持ち(更新の点なし)、メモは持たない', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../components/shell.js', import.meta.url), 'utf8');
-    assert.match(src, /autoRefresh, passkey, onClassRecord, classRecordDot \}\)/);
-    assert.ok(src.includes("dot: !!classRecordDot"));
+    assert.match(src, /autoRefresh, passkey, onClassRecord \}\)/);
+    assert.ok(!src.includes('classRecordDot'));
     assert.ok(!src.includes("from './notes.js'"));
     assert.ok(!/notesRow|more-notes/.test(src));
   });

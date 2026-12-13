@@ -14,7 +14,7 @@ export var VIEW_KEY = 'catalyzer_view';
 export var TAB_ITEMS = [
   { key: 'home', label: 'ホーム' },
   { key: 'report', label: 'レポート' },
-  { key: 'search', label: '試合検索' },
+  { key: 'search', label: '試合一覧' },
   { key: 'notes', label: 'メモ' },
   { key: 'more', label: 'その他' },
 ];
@@ -26,17 +26,16 @@ export function tabOf(view) {
   return Object.prototype.hasOwnProperty.call(SUB_VIEWS, view) ? SUB_VIEWS[view] : view;
 }
 
-// 下の画面の点は親タブに出す。表示中のタブには付けない
+// 表示中のタブ(下の画面を開いているときは親タブ)には付けない
 export function tabDot(badges, key, view) {
-  if (!badges || key === tabOf(view)) return false;
-  return !!badges[key] || Object.keys(SUB_VIEWS).some(function (s) { return SUB_VIEWS[s] === key && !!badges[s]; });
+  return !!badges && key !== tabOf(view) && !!badges[key];
 }
 
 // アイコンは描画ごとに新しい vnode を返す(vnode の使い回しを避ける)
 export var TAB_ICONS = {
   home: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6" /></svg>`; },
   report: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>`; },
-  search: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>`; },
+  search: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1.2" /><circle cx="4.5" cy="12" r="1.2" /><circle cx="4.5" cy="18" r="1.2" /></svg>`; },
   notes: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18l-4 1zM14 7l3 3" /></svg>`; },
   more: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>`; },
 };
@@ -304,7 +303,7 @@ function ReportExport({ report }) {
 
 // --- その他画面 ---
 
-export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, passkey, onClassRecord, classRecordDot }) {
+export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, passkey, onClassRecord }) {
   var ref = useState(false);
   var confirming = ref[0], setConfirming = ref[1];
   var hasShare = !!(shareData && shareData.length);
@@ -320,7 +319,7 @@ export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanal
     { key: 'refetch', main: '試合データを取得し直す', sub: 'サーバーから全件を再取得します', expand: confirmPanel || null },
     { key: 'vsmobile', main: 'ガンダムモバイルを開く', sub: '外部サイト', href: 'https://web.vsmobile.jp/exvs2ib/' },
   ];
-  var classRows = [{ key: 'classrecord', main: '総合戦歴', sub: 'ガンダムモバイルの通算戦績と通算記録', dot: !!classRecordDot }];
+  var classRows = [{ key: 'classrecord', main: '総合戦歴', sub: 'ガンダムモバイルの通算戦績と通算記録' }];
   var accountRows = [{ key: 'logout', main: 'ログアウト', sub: '保存したログイン情報と端末内の試合データを削除します', tone: 'danger' }];
   return html`<div data-ui="more">
     <div class="more-brand" data-ui="more-brand"><img src="logo.svg" alt="catalyzer" /></div>

@@ -1,7 +1,7 @@
-// レポートの期間・対戦形式と試合検索の同じ条件を相互に変換する(全画面で1つの値を共有する)。import を持たない
+// レポートの期間・対戦形式と試合一覧の同じ条件を相互に変換する(全画面で1つの値を共有する)。import を持たない
 export var SCOPE_KEYS = ['playDays', 'dateFrom', 'dateTo', 'mode'];
 
-// レポートの状態 → 試合検索の条件。シートは日単位(dateFrom/dateTo)、絞り込みは時刻まで(rangeStart/rangeEnd)
+// レポートの状態 → 試合一覧の条件。シートは日単位(dateFrom/dateTo)、絞り込みは時刻まで(rangeStart/rangeEnd)
 export function searchScope(period, customRange, mode) {
   var custom = period === 'custom' && customRange;
   return {
@@ -14,7 +14,7 @@ export function searchScope(period, customRange, mode) {
   };
 }
 
-// 試合検索で条件を1つ変えたときのレポートの状態。key が null なら全て既定に戻す。期間と日付は排他
+// 試合一覧で条件を1つ変えたときのレポートの状態。key が null なら全て既定に戻す。期間と日付は排他
 export function applyScope(key, value, cur) {
   var next = { period: cur.period, customRange: cur.customRange, mode: cur.mode };
   if (key === null) return { period: 'all', customRange: null, mode: 'all' };
@@ -31,7 +31,7 @@ export function applyScope(key, value, cur) {
   return next;
 }
 
-// 日付指定の範囲に試合が入るか。片側だけの範囲(試合検索で開始日だけ選んだ等)も扱う
+// 日付指定の範囲に試合が入るか。片側だけの範囲(試合一覧で開始日だけ選んだ等)も扱う
 export function inCustomRange(date, r) {
   return (!r.start || date >= r.start) && (!r.end || date <= r.end);
 }

@@ -8,7 +8,7 @@ var TABS = { playstyle: '立ち回り', burst: '覚醒', matchup: '相性', time
 var TABBAR_ITEM = '[data-ui="tabbar-item"]';
 var CURRENT = TABBAR_ITEM + '[aria-current="page"]';
 function goTab(label) { return { click: [TABBAR_ITEM, label] }; }
-var OPEN_SEARCH = [goTab('試合検索')];
+var OPEN_SEARCH = [goTab('試合一覧')];
 // 起動時はホームが開くため、レポートを撮る画面は先にレポートへ移る
 var REPORT_TAB = goTab('レポート');
 var TABBAR = '[data-ui="tabbar"]';
@@ -45,7 +45,7 @@ var EMPTY_OPS = [{ wait: ['[data-ui="report-scope"]'] }, { click: ['[data-ui="pe
 
 var SHARED_SCOPE_OPS = [{ wait: ['[data-ui="report-scope"]'] }, { click: ['[data-ui="period-trigger"]'] }, { click: ['[data-ui="period-item"]', '7日'] },
   { click: ['[data-ui="ms-trigger"]'] }, { click: ['[data-ui="mode-toggle"] button', 'シャッフル'] }, { click: ['[data-ui="sheet-close"]'] },
-  goTab('試合検索'), { wait: ['[data-ui="search-applied"]'] }];
+  goTab('試合一覧'), { wait: ['[data-ui="search-applied"]'] }];
 
 function analyzeOps(username) { return [{ type: ['#username', username] }, { type: ['#password', 'preview-pass'] }, { click: ['#analyzeBtn'] }]; }
 
@@ -91,10 +91,10 @@ var SCREEN_DEFS = [
     required: [[CURRENT, 'ホーム'], ['[data-ui="today-card"]', '前回 6/15'], ['[data-ui="today-compare"]', 'その前 6/10']] },
   { id: 'mobile-home-badges-cleared', home: true, viewport: M, full: false, start: 'report-seen', clock: '2026-10-08T22:00:00+09:00',
     ops: [{ wait: ['[data-ui="tabbar-dot"]'] }, REPORT_TAB, { wait: ['[data-ui="report-scope"]'] }, goTab('ホーム'), { wait: ['[data-ui="today-compare"]'] }],
-    required: [[CURRENT, 'ホーム'], ['[data-ui="tabbar-dot"]', null, 2]], absent: [['[data-ui="tabbar-item"]:nth-child(2) [data-ui="tabbar-dot"]']] },
+    required: [[CURRENT, 'ホーム'], ['[data-ui="tabbar-dot"]', null, 1]], absent: [['[data-ui="tabbar-item"]:nth-child(2) [data-ui="tabbar-dot"]']] },
   { id: 'mobile-home-badges', home: true, viewport: M, full: false, start: 'report-seen', clock: '2026-10-08T22:00:00+09:00', ops: [{ wait: ['[data-ui="tabbar-dot"]'] }],
-    required: [[CURRENT, 'ホーム'], ['[data-ui="tabbar-dot"]', null, 3], ['[data-ui="tabbar-item"]:nth-child(5) [data-ui="tabbar-dot"]']],
-    absent: [['[data-ui="tabbar-item"]:nth-child(4) [data-ui="tabbar-dot"]']] },
+    required: [[CURRENT, 'ホーム'], ['[data-ui="tabbar-dot"]', null, 2]],
+    absent: [['[data-ui="tabbar-item"]:nth-child(4) [data-ui="tabbar-dot"]'], ['[data-ui="tabbar-item"]:nth-child(5) [data-ui="tabbar-dot"]']] },
   report('report-playstyle', 'playstyle', ['被撃墜と勝率', 'ダメージ貢献率', '試合時間と勝率']),
   report('report-burst', 'burst', ['覚醒回数と勝率', '覚醒タイミング', 'OLスタンバイの順番と勝率']),
   report('report-matchup', 'matchup', ['敵機との相性', '相手の階級別勝率', '僚機との相性', '固定相方'], [['details[open] table'], ['[data-ui="panel"] [data-ui="row-list"]', null, 3]], [{ click: ['summary', '表で見る'] }]),
@@ -108,14 +108,14 @@ var SCREEN_DEFS = [
   { id: 'dropdown-ms', viewport: D, full: false, start: 'report', ops: [{ click: ['[data-ui="ms-trigger"]'] }],
     required: [['[data-ui="ms-panel"]'], ['[data-ui="ms-item"]', null, 2]] },
   { id: 'search', viewport: D, full: true, start: 'report', ops: OPEN_SEARCH,
-    required: [[CURRENT, '試合検索'], REANALYZE_BTN, ['[data-ui="search-filter-toggle"]', '絞り込み'], ['[data-ui="search-result"]', null, 20], ['[data-ui="search-result"] [data-ui="win-streak"]', '2連勝'], ['[data-ui="search-day"]'], ['[data-ui="search-sort-trigger"]', '日付が新しい順'], ['[data-ui="search-pager"]']] },
+    required: [[CURRENT, '試合一覧'], REANALYZE_BTN, ['[data-ui="search-filter-toggle"]', '絞り込み'], ['[data-ui="search-result"]', null, 20], ['[data-ui="search-result"] [data-ui="win-streak"]', '2連勝'], ['[data-ui="search-day"]'], ['[data-ui="search-sort-trigger"]', '日付が新しい順'], ['[data-ui="search-pager"]']] },
   { id: 'dropdown-search-sort', viewport: D, full: false, start: 'report', ops: OPEN_SEARCH.concat([{ click: [SORT_TRIGGER] }]),
     required: [['[data-ui="search-sort-panel"]'], ['[data-ui="search-sort-item"]', null, 7]] },
   { id: 'dropdown-search-filter', viewport: D, full: false, start: 'report',
     ops: OPEN_SEARCH.concat([{ click: ['[data-ui="search-filter-toggle"]'] }, { click: [SHEET + ' [data-ui="select-trigger"]'] }]),
     required: [['[data-ui="select-panel"]']] },
   { id: 'match-detail', viewport: D, full: false, start: 'report', ops: OPEN_SEARCH.concat([{ click: ['[data-ui="search-result"]'] }, { scroll: ['[data-ui="gantt"]'] }]),
-    required: [['[data-ui="match-detail"] [data-ui="match-score-table"]'], ['[data-ui="gantt-bar"]'], ['[data-ui="gantt-end"]', '終了'], ['[data-ui="match-detail-back"]', '試合検索']],
+    required: [['[data-ui="match-detail"] [data-ui="match-score-table"]'], ['[data-ui="gantt-bar"]'], ['[data-ui="gantt-end"]', '終了'], ['[data-ui="match-detail-back"]', '試合一覧']],
     absent: [['[data-ui="match-timeline-toggle"]']], outview: [[TABBAR]] },
   { id: 'mobile-search-filter', viewport: M, full: false, start: 'report', ops: OPEN_FILTER,
     required: [[SHEET + ' h2', '絞り込み'], ['[data-ui="search-filter-foot"]', '27試合が該当'], ['[data-ui="search-filter-apply"]', '結果を見る'],
@@ -132,7 +132,7 @@ var SCREEN_DEFS = [
       ['[data-ui="select-item"]', 'Legend'], ['[data-ui="select-item"]', 'Master'], ['[data-ui="select-item"]', '⭐17'], ['[data-ui="select-item"]', '⭐6']],
     inview: [['[data-ui="select-panel"]']] },
   // 他の画面へ移って戻っても条件が残る
-  { id: 'mobile-search-applied', viewport: M, full: false, start: 'report', ops: OPEN_FILTER.concat([{ click: ['[data-ui="search-filter-apply"]'] }, { wait: ['[data-ui="search-applied"]'] }, goTab('ホーム'), { wait: [CURRENT, 'ホーム'] }, goTab('試合検索'), { wait: ['[data-ui="search-applied"]'] }]),
+  { id: 'mobile-search-applied', viewport: M, full: false, start: 'report', ops: OPEN_FILTER.concat([{ click: ['[data-ui="search-filter-apply"]'] }, { wait: ['[data-ui="search-applied"]'] }, goTab('ホーム'), { wait: [CURRENT, 'ホーム'] }, goTab('試合一覧'), { wait: ['[data-ui="search-applied"]'] }]),
     required: [['[data-ui="search-applied"]', '勝敗: 勝利'], ['[data-ui="search-filter-toggle"]', '絞り込み（1件適用中）'], ['[data-ui="search-clear"]', '条件をクリア'],
       ['[data-ui="search-total"]', '27試合'], ['[data-ui="search-result"]', null, 20]],
     absent: [[SHEET]], tap: ['[data-ui="search-filter-toggle"]', '[data-ui="search-clear"]', SORT_TRIGGER, '[data-ui="search-result"]', '[data-ui="search-pager"] button'] },
@@ -142,7 +142,7 @@ var SCREEN_DEFS = [
     absent: [['[data-ui="search-day"]']],
     tap: ['[data-ui="search-sort-item"]', '[data-ui="search-sort-dir"] button', '[data-ui="search-pagesize"] button', '[data-ui="search-sort-panel"] [data-ui="sheet-close"]'] },
   { id: 'mobile-match-detail', viewport: M, full: false, start: 'report', ops: OPEN_SEARCH.concat([{ click: ['[data-ui="search-result"]'] }]),
-    required: [['[data-ui="match-detail-back"][aria-label="試合検索に戻る"]'], ['[data-ui="search-filter"][inert]'], ['[inert] [data-ui="search-result"]'], [TABBAR + '[inert], [inert] ' + TABBAR], ['[data-ui="match-detail"]'], ['[data-ui="match-detail-back"]', '試合検索'], ['[data-ui="match-result"]', '敗北'], ['[data-ui="match-score-table"] thead th', 'テスト僚機1'], ['[data-ui="match-score-table"] thead th', 'テスト対戦者15'], ['[data-ui="gantt-bar"]'], ['[data-ui="gantt-end"]', '終了']],
+    required: [['[data-ui="match-detail-back"][aria-label="試合一覧に戻る"]'], ['[data-ui="search-filter"][inert]'], ['[inert] [data-ui="search-result"]'], [TABBAR + '[inert], [inert] ' + TABBAR], ['[data-ui="match-detail"]'], ['[data-ui="match-detail-back"]', '試合一覧'], ['[data-ui="match-result"]', '敗北'], ['[data-ui="match-score-table"] thead th', 'テスト僚機1'], ['[data-ui="match-score-table"] thead th', 'テスト対戦者15'], ['[data-ui="gantt-bar"]'], ['[data-ui="gantt-end"]', '終了']],
     inview: [['[data-ui="match-detail-back"]']], absent: [['[data-ui="match-timeline-toggle"]'], ['[data-ui="match-detail"] [data-ui="win-streak"]'], ['[data-ui="match-note-write"]']], outview: [[TABBAR]],
     tap: ['[data-ui="match-detail-back"]', '[data-ui="radar-toggle"]'] },
   // 連勝中の勝ちは詳細にも連勝数を出す。負けの詳細には出さない(mobile-match-detail)
@@ -276,13 +276,13 @@ var SCREEN_DEFS = [
     ops: [{ wait: ['[data-ui="report-scope"]'] }, { click: ['[data-ui="ms-trigger"]'] }, { click: ['[data-ui="mode-toggle"] button', '固定'] }, { click: ['[data-ui="sheet-close"]'] }, { wait: ['[data-ui="empty-state"]'] }],
     required: [['[data-ui="empty-state"] b', 'この対戦形式の試合はありません'], ['[data-ui="empty-action"]', '全形式に戻す'], ['[data-ui="ms-trigger"]', '固定']], inview: FILTERS,
     tap: ['[data-ui="empty-action"]'] },
-  // レポートで選んだ期間・対戦形式が試合検索に適用中タグで出て、試合検索でクリアするとレポートも戻る
+  // レポートで選んだ期間・対戦形式が試合一覧に適用中タグで出て、試合一覧でクリアするとレポートも戻る
   { id: 'mobile-search-shared-scope', viewport: M, full: false, start: 'report', ops: SHARED_SCOPE_OPS,
     required: [['[data-ui="search-applied"]', '期間: 直近7日'], ['[data-ui="search-applied"]', '対戦形式: シャッフル'], ['[data-ui="search-clear"]', '条件をクリア']] },
   { id: 'mobile-report-shared-scope-cleared', viewport: M, full: false, start: 'report',
     ops: SHARED_SCOPE_OPS.concat([{ click: ['[data-ui="search-clear"]'] }, REPORT_TAB, { wait: SCOPE }]),
     required: [SCOPE, ['[data-ui="period-trigger"]', '全期間'], ['[data-ui="ms-trigger"]', '機体・形式']], oneRow: [FILTER_ROW] },
-  // 試合検索のカレンダーで選んだ日付がレポートの期間に入る(1クリックで開始・終了の2更新が続いても消えない)
+  // 試合一覧のカレンダーで選んだ日付がレポートの期間に入る(1クリックで開始・終了の2更新が続いても消えない)
   { id: 'mobile-report-shared-dates', viewport: M, full: false, start: 'report', clock: '2026-06-20T12:00:00+09:00',
     ops: OPEN_SEARCH.concat([{ click: ['[data-ui="search-filter-toggle"]'] }, { click: ['[data-ui="search-adv-toggle"]'] }, { click: ['[data-ui="date-trigger"]'] },
       { click: ['[data-ui="cal-day"]', '1'] }, { click: ['[data-ui="cal-day"]', '5'] }, { click: ['[data-ui="search-filter-apply"]'] },
@@ -304,7 +304,7 @@ var SCREEN_DEFS = [
   { id: 'more', viewport: D, full: true, start: 'report', ops: [goTab('その他')],
     required: [[CURRENT, 'その他'], ['[data-ui="more"]'], ['[data-ui="share-item"]', null, 4], ['[data-ui="more-classrecord"] button', '総合戦歴'], ['[data-ui="more"] button', '再分析'], ['[data-ui="more-brand"] img'], ['[data-ui="report-export"] button', 'レポートをコピー'], ['[data-ui="report-export"] button', 'レポートをダウンロード'], ['[data-ui="report-export-period"] [data-ui="select-trigger"]', '全期間'], ['[data-ui="report-export-ms"] [data-ui="select-trigger"]', '全機体']], tap: TAP_FORM },
   { id: 'mobile-more', viewport: M, full: true, start: 'report',
-    ops: [goTab('試合検索'), { wait: ['[data-ui="search-filter"]'] }, goTab('メモ'), { wait: ['[data-ui="notes-view"] [data-ui="notice"]', 'ログイン状態を保持すると使えます'] }, goTab('その他'),
+    ops: [goTab('試合一覧'), { wait: ['[data-ui="search-filter"]'] }, goTab('メモ'), { wait: ['[data-ui="notes-view"] [data-ui="notice"]', 'ログイン状態を保持すると使えます'] }, goTab('その他'),
       { click: ['[data-ui="more-classrecord"] button', '総合戦歴'] }, { wait: ['h2', '通算記録'] }, { click: ['[data-ui="classrecord-back"]'] }, { wait: ['[data-ui="more-classrecord"]'] },
       { click: ['[data-ui="more-classrecord"] button', '総合戦歴'] }, { wait: ['h2', '通算記録'] }, { reload: true }, { wait: [CURRENT, 'ホーム'] }, goTab('その他')],
     required: [[CURRENT, 'その他'], ['[data-ui="more"]'], ['[data-ui="share-item"]', null, 4], ['[data-ui="more"] [data-ui="row-list"]', null, 3], [THEME_BTN + '[aria-pressed="true"]', '端末に合わせる'], [THEME_BTN, null, 3], ['[data-ui="more-classrecord"] button', '総合戦歴'], ['[data-ui="more"] button', '再分析'], ['[data-ui="more-brand"] img'], ['[data-ui="auto-refresh"] button', '有効にする'], ['[data-ui="auto-refresh"] input#autoRefreshPassphrase'], ['[data-ui="more"] a', 'ガンダムモバイルを開く'], ['[data-ui="more"] button', 'ログアウト'], ['footer', '非公式のファンツール']], absent: [['[data-ui="more-notes"]']], tap: TAP_FORM },
@@ -359,7 +359,7 @@ var SCREEN_DEFS = [
     required: [['[data-ui="note-sheet"] textarea'], ['[data-ui="note-date-clear"]'], ['[data-ui="note-pin"] input:not(:checked)'], ['[data-ui="note-my"] [data-ui="select-trigger"]'], ['[data-ui="note-partner"] [data-ui="select-trigger"]', '指定しない'], ['[data-ui="note-enemy-add"]'], ['[data-ui="notes-view"][inert], [inert] [data-ui="notes-view"]']],
     absent: [['[data-ui="note-enemy"]'], ['[data-ui="note-delete"]'], MY_MS_FILLED], tap: ['[data-ui="note-save"]', '[data-ui="note-enemy-add"]', '[data-ui="note-date-clear"]'] },
   { id: 'mobile-classrecord', viewport: M, full: false, start: 'report-seen',
-    ops: [goTab('その他'), { wait: ['[data-ui="more-classrecord"] [data-ui="row-dot"]'] }, { absentNow: ['[data-ui="tabbar-item"]:nth-child(5) [data-ui="tabbar-dot"]'] }, { click: ['[data-ui="more-classrecord"] button'] }, { wait: ['[data-ui="classrecord-back"]'] }],
+    ops: [goTab('その他'), { wait: ['[data-ui="more-classrecord"]'] }, { absentNow: ['[data-ui="more-classrecord"] [data-ui="row-dot"]'] }, { click: ['[data-ui="more-classrecord"] button'] }, { wait: ['[data-ui="classrecord-back"]'] }],
     required: [[CURRENT, 'その他'], ['[data-ui="classrecord-back"]', 'その他'], ['[data-ui="summary-hero"]', '通算勝率'], ['h2', '通算記録']],
     absent: [REANALYZE_BTN.slice(0, 1), ['[data-ui="tabbar-item"]:nth-child(5) [data-ui="tabbar-dot"]']], tap: ['[data-ui="classrecord-back"]'] },
   { id: 'mobile-more-confirm', viewport: M, full: true, start: 'report', ops: [goTab('その他'), { click: ['[data-ui="more"] button', '試合データを取得し直す'] }],
