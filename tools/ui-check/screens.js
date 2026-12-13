@@ -91,7 +91,7 @@ var SCREEN_DEFS = [
     required: [[CURRENT, 'ホーム'], ['[data-ui="today-card"]', '前回 6/15'], ['[data-ui="today-compare"]', 'その前 6/10']] },
   { id: 'mobile-home-badges-cleared', home: true, viewport: M, full: false, start: 'report-seen', clock: '2026-10-08T22:00:00+09:00',
     ops: [{ wait: ['[data-ui="tabbar-dot"]'] }, REPORT_TAB, { wait: ['[data-ui="report-scope"]'] }, goTab('ホーム'), { wait: ['[data-ui="today-compare"]'] }],
-    required: [[CURRENT, 'ホーム'], ['[data-ui="tabbar-dot"]', null, 2]], absent: [['[data-ui="tabbar-item"]:nth-child(2) [data-ui="tabbar-dot"]']] },
+    required: [[CURRENT, 'ホーム'], ['[data-ui="tabbar-dot"]', null, 1]], absent: [['[data-ui="tabbar-item"]:nth-child(2) [data-ui="tabbar-dot"]']] },
   { id: 'mobile-home-badges', home: true, viewport: M, full: false, start: 'report-seen', clock: '2026-10-08T22:00:00+09:00', ops: [{ wait: ['[data-ui="tabbar-dot"]'] }],
     required: [[CURRENT, 'ホーム'], ['[data-ui="tabbar-dot"]', null, 2]],
     absent: [['[data-ui="tabbar-item"]:nth-child(4) [data-ui="tabbar-dot"]'], ['[data-ui="tabbar-item"]:nth-child(5) [data-ui="tabbar-dot"]']] },
