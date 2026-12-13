@@ -43,6 +43,7 @@ STACK=stg make tofu-app-apply  # app は通常 deploy.yml が当てる。手元�
 # セッション鍵の版を追加（環境ごとに別の鍵。末尾に改行が入ると鍵が不正になり暗号化が黙って無効になる）
 openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add <Secret ID> --data-file=-
 # 使う版は infra/app/main.tf の local.session_key.version で変える(PR → deploy 後に旧版を destroy)
+# 切り替えると保存したパスキーも復号できなくなる(再登録になり、旧い鍵はバンダイナムコID 側に残る)
 
 # 公式サイトのログイン情報の版を追加（MSリスト更新用。履歴に残さないよう read で受け、末尾に改行を入れない）
 read -r U && printf '%s' "$U" | gcloud secrets versions add official-site-username --data-file=-
@@ -67,7 +68,7 @@ read -rs P && printf '%s' "$P" | gcloud secrets versions add official-site-passw
 | `BUILD_SERVICE_ACCOUNT` | Cloud Build の実行 SA(`catalyzer-build`。build.yml) |
 | `GH_PAT` | MS リスト更新の PR 作成・マージ用トークン(update-mslist.yml) |
 | `WIF_PR_SERVICE_ACCOUNT` | PR の plan 用 SA(`gha-pr`)。repo の secret |
-| `WIF_SERVICE_ACCOUNT` | environment の secret。`stg` は `gha-stg`(ビルドと stg デプロイ)、`prod` は `github-actions`(prod デプロイ)、`mslist` は `gha-mslist`(MSリスト更新の Cloud Build 起動)。environment `prod` は main、`mslist` は develop のみ |
+| `WIF_SERVICE_ACCOUNT` | environment の secret。`stg` は `gha-stg`(ビルドと stg デプロイ)、`prod` は `github-actions`(prod デプロイ)、`mslist` は `gha-mslist`(MSリスト更新の Cloud Build 起動)。environment `prod` は main、`stg` は main・develop(build は main でも stg の身元を使う)、`mslist` は develop のみ |
 | `RENOVATE_APP_PRIVATE_KEY` | environment `renovate`(develop のみ)の secret。Renovate 用 GitHub App の秘密鍵。Client ID は同じ environment の変数 `RENOVATE_APP_CLIENT_ID` |
 
 ### Renovate 用 GitHub App

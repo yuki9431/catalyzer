@@ -46,6 +46,10 @@
 .note-danger { border-color: var(--terrible); color: var(--terrible); }
 
 .note-list { display: flex; flex-direction: column; gap: 16px; }
+.note-search { display: block; margin: 0; }
+.note-search input { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--input-border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 1rem; }
+.note-search input::placeholder { color: var(--muted); }
+.note-search input:focus { outline: none; border-color: var(--accent); }
 .note-tabs-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .note-list .ui-toggle-btn { flex: none; min-width: 44px; padding: 0 8px; }
 .note-group-head span { margin-left: 8px; color: var(--muted); font-size: 0.875rem; font-weight: normal; }

@@ -73,7 +73,7 @@ describe('shell ソース', () => {
   it('MoreView は総合戦歴の行だけを持ち、メモは持たない', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../components/shell.js', import.meta.url), 'utf8');
-    assert.match(src, /autoRefresh, onClassRecord, classRecordDot \}\)/);
+    assert.match(src, /autoRefresh, passkey, onClassRecord, classRecordDot \}\)/);
     assert.ok(src.includes("dot: !!classRecordDot"));
     assert.ok(!src.includes("from './notes.js'"));
     assert.ok(!/notesRow|more-notes/.test(src));

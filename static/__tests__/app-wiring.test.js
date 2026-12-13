@@ -43,3 +43,18 @@ describe('表示中の定期取得(#487)', function () {
     assert.match(src, /addEventListener\('visibilitychange', function \(\) \{\n\s+periodicPull\.sync\(\);/);
   });
 });
+
+describe('パスキーの登録状態の取り直し', function () {
+  it('セッション確立の epoch は描画より先に進む', function () {
+    var inc = src.indexOf('if (resultData.session_saved) sessionEpoch++;');
+    assert.ok(inc >= 0, 'epoch を進める処理が無い');
+    var render = src.indexOf('renderReport({ matches: resultData.matches', inc);
+    assert.ok(render > inc && render - inc < 400, 'epoch の増加が描画の直前に無い');
+    assert.match(src, /epoch: function \(\) \{ return sessionEpoch; \}/);
+  });
+  it('設定画面は epoch の変化で取り直す', function () {
+    var shell = fs.readFileSync(new URL('../components/shell.js', import.meta.url), 'utf8');
+    assert.match(shell, /passkey\.epoch \? passkey\.epoch\(\) : 0/);
+    assert.match(shell, /\}, \[epoch\]\);/);
+  });
+});

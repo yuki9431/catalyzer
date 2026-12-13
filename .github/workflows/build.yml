@@ -9,7 +9,7 @@ on:
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
-# main は prod、それ以外（develop・手動実行した作業ブランチ）は stg に出す
+# main は prod、develop は stg に出す(environment stg は main・develop のみ)
 env:
   STACK: ${{ github.ref == 'refs/heads/main' && 'prod' || 'stg' }}
 

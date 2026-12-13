@@ -139,6 +139,7 @@ type JobSnapshot struct {
 	LoggedIn           bool
 	UserKey            string
 	ClassRecord        *ClassRecord
+	PasskeyResult      string
 }
 
 // WinRecord は公式サイト戦績ページの戦数・勝数・勝率(%)の1行
