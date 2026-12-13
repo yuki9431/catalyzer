@@ -267,7 +267,7 @@ export function Report({ data, userKey, actions }) {
   var notes = useNotes(userKey, actions.notes, data);
   var noteChoices = useMemo(function () { return msChoices(msImages, allMatches); }, [msImages, allMatches]);
   var lastMs = useMemo(function () { return lastPlayedMs(allMatches); }, [allMatches]);
-  nav.badges = useTabBadges(userKey, { home: count, report: count, search: count, classrecord: classRecord && classRecord.total ? classRecord.total.matches : null }, view);
+  nav.badges = useTabBadges(userKey, { home: count, report: count, search: count }, view);
   if (view === 'home') {
     var msOnly = html`<div class="controls-row" data-ui="filter-bar">
         <${MsSelector} entries=${homeMsEntries} selected=${selectedMs} onSelect=${setSelectedMs} mode=${mode} onMode=${setMode} />
@@ -305,7 +305,7 @@ export function Report({ data, userKey, actions }) {
 
   if (view === 'more') {
     return html`<${AppShell} nav=${nav}>
-      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} classRecordDot=${nav.badges.classrecord} />
+      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} />
     </${AppShell}>`;
   }
 
