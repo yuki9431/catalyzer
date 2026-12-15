@@ -1,3 +1,3 @@
 env = "prod"
 
-image_tag = "07bdc6b552c3a856"
+image_tag = "d86751c258288927"
