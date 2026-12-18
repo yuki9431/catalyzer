@@ -1,3 +1,3 @@
 env = "stg"
 
-image_tag = "270b33d3893cb357"
+image_tag = "01357a0a5a756abe"
