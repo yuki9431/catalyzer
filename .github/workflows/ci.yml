@@ -72,6 +72,19 @@ jobs:
       - name: JS test
         run: node --test 'static/__tests__/*.test.js' 'tools/ui-check/*.test.js' '.github/scripts/*.test.js'
 
+  # 文書だけの PR には skip-ci が付くため、ラベルに関係なく検査する
+  claude-md-size:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: CLAUDE.md size
+        run: node --test .github/scripts/claude-md-size.test.js
+
   validate-mslist:
     runs-on: ubuntu-latest
     if: contains(github.event.pull_request.title, 'MSリスト')
