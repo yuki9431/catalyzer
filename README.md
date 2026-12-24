@@ -186,7 +186,7 @@
 │       └── update-mslist.yml      # MSリスト自動更新
 ├── renovate.json5                 # Renovate設定（依存更新。公開3日後にPR、minor/patchは自動マージ）
 ├── .golangci.yml                  # golangci-lint設定
-├── .coderabbit.yaml               # CodeRabbit設定（PRの自動AIレビュー。規約はCLAUDE.mdを読む）
+├── .coderabbit.yaml               # CodeRabbit設定（手動で呼ぶAIレビュー。規約はCLAUDE.mdを読む）
 ├── Makefile                       # ビルド・起動・インフラコマンド
 ├── Dockerfile                     # マルチステージビルド
 ├── go.mod
