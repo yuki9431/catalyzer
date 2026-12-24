@@ -11,6 +11,12 @@ import (
 // MatchID未設定のlegacyデータ用フォールバックキー（分精度のため同一分に複数試合があると区別できない。#358）。
 const MatchKeyFormat = "2006-01-02T1504"
 
+// 試合の対戦形式(DatedScore.MatchMode)。取得前の試合は推定で補完済み(match_mode_inferred)。
+const (
+	MatchModeShuffle = "shuffle"
+	MatchModeFixed   = "fixed"
+)
+
 // MSInfo は機体情報（画像URL → 機体名のマッピング）
 type MSInfo struct {
 	Name     string
@@ -71,6 +77,8 @@ type DatedScore struct {
 	PlayerNo      int
 	Datetime      time.Time
 	MatchID       string // 試合の一意ID(detailURL由来。同一試合の4人で共有。legacyデータでは空。#358)
+	MatchMode     string // MatchModeShuffle / MatchModeFixed。4人で共有。判別できなかった試合は空
+	WinStreak     int    // 公式一覧の連勝数(勝った試合のみ1以上)。負け・不明・取得前の試合は0
 	PlayerScore   PlayerScore
 	MatchTimeline *MatchTimeline // 試合経過(PlayerNo==1のときのみセット、4人で共有)
 }
@@ -90,6 +98,19 @@ func (d DatedScore) GroupKey() string {
 type TagPartner struct {
 	TeamName   string
 	PlayerName string
+}
+
+// Note は対策メモ。日付・敵機・自機・僚機はどれも任意
+type Note struct {
+	ID        string
+	Text      string
+	Enemies   []string // 0〜5機。重複なし・選んだ順
+	MyMS      string   // "" = 指定しない
+	PartnerMS string   // "" = 指定しない
+	Date      string   // YYYY-MM-DD。"" = 日付なし
+	Pinned    bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // JobStatus はジョブの状態
@@ -118,6 +139,7 @@ type JobSnapshot struct {
 	LoggedIn           bool
 	UserKey            string
 	ClassRecord        *ClassRecord
+	PasskeyResult      string
 }
 
 // WinRecord は公式サイト戦績ページの戦数・勝数・勝率(%)の1行

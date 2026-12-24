@@ -89,3 +89,16 @@ func DeserializeJar(data []byte) (http.CookieJar, error) {
 
 	return jar, nil
 }
+
+// OpenJar は暗号化された jar を復号して復元する。
+func OpenJar(sealed []byte) (http.CookieJar, error) {
+	data, err := Decrypt(sealed)
+	if err != nil {
+		return nil, fmt.Errorf("復号: %w", err)
+	}
+	jar, err := DeserializeJar(data)
+	if err != nil {
+		return nil, fmt.Errorf("復元: %w", err)
+	}
+	return jar, nil
+}

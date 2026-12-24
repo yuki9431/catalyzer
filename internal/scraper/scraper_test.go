@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/yuki9431/catalyzer/internal/model"
 )
 
 // TestScrapingWithOption_CanceledContext は、開始前にキャンセル済みのContextを渡すと
@@ -341,7 +342,7 @@ func TestParseDetailPage_MissingFields(t *testing.T) {
 			if err != nil {
 				t.Fatalf("HTML解析失敗: %v", err)
 			}
-			got := parseDetailPage(doc.Selection, "2026/08/29", "13:00", wins, "店舗", "mid")
+			got := parseDetailPage(doc.Selection, "2026/08/29", "13:00", wins, "店舗", "mid", "")
 			if got != nil {
 				t.Errorf("got %d scores, want nil (スキップされるべき)", len(got))
 			}
@@ -353,7 +354,7 @@ func TestParseDetailPage_MissingFields(t *testing.T) {
 func TestParseDetailPage_ShortWins(t *testing.T) {
 	html := `<div class="panel_area"></div>`
 	doc, _ := goquery.NewDocumentFromReader(strings.NewReader(html))
-	if got := parseDetailPage(doc.Selection, "2026/08/29", "13:00", []bool{true}, "店舗", "mid"); got != nil {
+	if got := parseDetailPage(doc.Selection, "2026/08/29", "13:00", []bool{true}, "店舗", "mid", ""); got != nil {
 		t.Errorf("got %d scores, want nil", len(got))
 	}
 }
@@ -435,6 +436,62 @@ func TestIsSessionExpired(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := IsSessionExpired(tt.err); got != tt.want {
 				t.Errorf("IsSessionExpired = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestWinStreakOf(t *testing.T) {
+	row := func(label string) string {
+		return `<li class="item"><a class="right-arrow vs-detail win"><div class="result-wrap"><div class="result-img win"></div>` +
+			label + `<div class="result-img lose"></div></div></a></li>`
+	}
+	tests := []struct {
+		name string
+		html string
+		win  bool
+		want int
+	}{
+		{"N WINS を読む", row(`<p class="col-light fz-m fw-b">5<span class="fz-xs fw-n">WINS</span></p>`), true, 5},
+		{"10連勝も読む", row(`<p class="col-light fz-m fw-b">10<span class="fz-xs fw-n">WINS</span></p>`), true, 10},
+		{"表示の無い勝ちは1連勝", row(""), true, 1},
+		{"負けは0", row(`<p class="col-light fz-m fw-b">3<span class="fz-xs fw-n">WINS</span></p>`), false, 0},
+		{"数字の後の改行や空白を許す", row("<p class=\"col-light fz-m fw-b\">\n  3\n  <span class=\"fz-xs fw-n\">WINS</span></p>"), true, 3},
+		{"数字で読めなければ不明", row(`<p class="col-light fz-m fw-b">?<span class="fz-xs fw-n">WINS</span></p>`), true, 0},
+		{"class が変わっても文字で読む", row(`<div class="streak"><p class="new-class">4<span>WINS</span></p></div>`), true, 4},
+		{"文言が変わったら不明", row(`<p class="col-light fz-m fw-b">4<span class="fz-xs fw-n">連勝</span></p>`), true, 0},
+		{"結果欄が無ければ不明", `<li class="item"><a class="right-arrow vs-detail win"></a></li>`, true, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc, _ := goquery.NewDocumentFromReader(strings.NewReader(tt.html))
+			if got := winStreakOf(doc.Find("li.item"), tt.win); got != tt.want {
+				t.Errorf("winStreakOf = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMatchModeOf(t *testing.T) {
+	badge := func(picons int) string {
+		return `<li class="item"><div class="line-badge rank fz-ss">クラス<span class="picon-wrap">` +
+			strings.Repeat(`<span class="picon"></span>`, picons) + `</span></div></li>`
+	}
+	tests := []struct {
+		name string
+		html string
+		want string
+	}{
+		{"人型1つはシャッフル", badge(1), model.MatchModeShuffle},
+		{"人型2つは固定", badge(2), model.MatchModeFixed},
+		{"バッジが無ければ不明", `<li class="item"></li>`, ""},
+		{"想定外の数は不明", badge(3), ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc, _ := goquery.NewDocumentFromReader(strings.NewReader(tt.html))
+			if got := matchModeOf(doc.Find("li.item")); got != tt.want {
+				t.Errorf("matchModeOf = %q, want %q", got, tt.want)
 			}
 		})
 	}

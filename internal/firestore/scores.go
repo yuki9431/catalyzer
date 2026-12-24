@@ -17,6 +17,8 @@ type matchDoc struct {
 	Datetime   time.Time   `firestore:"datetime"`
 	GameEndSec float64     `firestore:"game_end_sec"`
 	MatchID    string      `firestore:"match_id"`
+	MatchMode  string      `firestore:"match_mode"`
+	WinStreak  int         `firestore:"win_streak,omitempty"`
 	Players    []playerDoc `firestore:"players"`
 }
 
@@ -172,9 +174,11 @@ func docsToScores(docs []*firestore.DocumentSnapshot) model.DatedScores {
 
 		for _, p := range md.Players {
 			ds := model.DatedScore{
-				PlayerNo: p.PlayerNo,
-				Datetime: md.Datetime,
-				MatchID:  md.MatchID,
+				PlayerNo:  p.PlayerNo,
+				Datetime:  md.Datetime,
+				MatchID:   md.MatchID,
+				MatchMode: md.MatchMode,
+				WinStreak: md.WinStreak,
 				PlayerScore: model.PlayerScore{
 					City:            p.City,
 					Name:            p.Name,
@@ -314,6 +318,8 @@ func buildMatchDoc(entries []model.DatedScore) matchDoc {
 		Datetime:   entries[0].Datetime,
 		GameEndSec: gameEndSec,
 		MatchID:    entries[0].MatchID,
+		MatchMode:  entries[0].MatchMode,
+		WinStreak:  entries[0].WinStreak,
 		Players:    players,
 	}
 }

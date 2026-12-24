@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PERIOD_DAYS,
   filterByPlayDays,
+  filterByMode,
   computeTimeOfDay,
   computeDayOfWeek,
   computeDailyTrend,
@@ -23,6 +24,8 @@ import {
   computeOverlimit,
   computeGameDuration,
   computeFixedPartners,
+  computeOpponentGrade,
+  opponentGradeBand,
   burstKpi,
   enemyKpi,
   bestWorstHour,
@@ -256,6 +259,69 @@ describe('computeWinLossPattern', function () {
   });
 });
 
+// --- opponentGradeBand / computeOpponentGrade ---
+
+describe('opponentGradeBand', function () {
+  function band(a, b) { return opponentGradeBand(makeMatch({ opponent1_grade: a, opponent2_grade: b })); }
+  it('∞ は2人とも∞のときだけ', function () {
+    assert.equal(band(41, 41), 'inf');
+    assert.equal(band(41, 40), 'e1');
+  });
+  it('2人の平均(切り捨て)で分ける', function () {
+    assert.equal(band(41, 35), 'e1'); // 38
+    assert.equal(band(41, 30), 'e4'); // 35.5
+    assert.equal(band(31, 31), 'e7');
+    assert.equal(band(30, 21), 'ace');
+    assert.equal(band(20, 11), 'valiant');
+    assert.equal(band(10, 1), 'pilot');
+  });
+  it('段の境界(クラスの変わり目と切り捨て)', function () {
+    assert.equal(band(31, 30), 'ace'); // 30.5 → 30
+    assert.equal(band(30, 30), 'ace');
+    assert.equal(band(21, 21), 'ace');
+    assert.equal(band(20, 20), 'valiant');
+    assert.equal(band(11, 11), 'valiant');
+    assert.equal(band(10, 10), 'pilot');
+    assert.equal(band(1, 1), 'pilot');
+  });
+  it('どちらかが不明なら null', function () {
+    assert.equal(band(41, undefined), null);
+    assert.equal(band(0, 41), null);
+  });
+});
+
+describe('computeOpponentGrade', function () {
+  it('段ごとの勝率と、相方の階級での絞り込み・不明の件数を返す', function () {
+    var matches = [
+      makeMatch({ win: true, opponent1_grade: 41, opponent2_grade: 41, partner_grade: 41 }),
+      makeMatch({ win: false, opponent1_grade: 41, opponent2_grade: 41, partner_grade: 35 }),
+      makeMatch({ win: true, opponent1_grade: 33, opponent2_grade: 31, partner_grade: 35 }),
+      makeMatch({ win: true, opponent1_grade: 33, opponent2_grade: 31 }),
+      makeMatch({ win: false }),
+    ];
+    var r = computeOpponentGrade(matches);
+    assert.equal(r.unknown, 1);
+    assert.deepEqual(r.by_partner.all, [
+      { key: 'inf', label: '∞', matches: 2, win_rate: 50 },
+      { key: 'e7', label: 'Extreme 7〜10', matches: 2, win_rate: 100 },
+    ]);
+    assert.deepEqual(r.partners, [
+      { key: 'inf', label: '∞', matches: 1 },
+      { key: 'e4', label: 'E4〜10', matches: 2 },
+    ]);
+    assert.deepEqual(r.by_partner.e4.map(function (x) { return [x.key, x.win_rate]; }), [['inf', 0], ['e7', 100]]);
+  });
+  it('相方の段の境界', function () {
+    var r = computeOpponentGrade([40, 38, 37, 31, 30, 1].map(function (p) {
+      return makeMatch({ opponent1_grade: 41, opponent2_grade: 41, partner_grade: p });
+    }));
+    assert.deepEqual(r.partners.map(function (x) { return [x.key, x.matches]; }), [['e1', 2], ['e4', 2], ['low', 2]]);
+  });
+  it('相手の階級が分かる試合が無ければ null', function () {
+    assert.equal(computeOpponentGrade([makeMatch({})]), null);
+  });
+});
+
 // --- computeEnemyMatchup ---
 
 describe('computeEnemyMatchup', function () {
@@ -486,6 +552,16 @@ describe('computeSeason', function () {
     var s = result.find(function (r) { return r.first_half && r.second_half; });
     assert.ok(s);
   });
+
+  it('orders seasons chronologically, not by string sort', function () {
+    var matches = [
+      makeMatch({ date: '2024-10-15 10:00' }), // 10-11月
+      makeMatch({ date: '2024-02-15 10:00' }), // 2-3月
+      makeMatch({ date: '2024-12-15 10:00' }), // 12月-翌1月
+    ];
+    var names = computeSeason(matches).map(function (r) { return r.name; });
+    assert.deepEqual(names, ['2024年2-3月', '2024年10-11月', '2024年12月-2025年1月']);
+  });
 });
 
 // --- computeBurstCount ---
@@ -599,7 +675,7 @@ describe('computeConsecutiveFall', function () {
   it('does not treat a death as finishing in wins, time-up, or far from game end', function () {
     var result = computeConsecutiveFall([
       fall([140], [150], { win: true, game_end_sec: 151 }),
-      lost([230], [238], 240),
+      lost([220], [228], 230),
       lost([100], [110], 151),
     ]);
     assert.equal(result.mid_fall.count, 3);
@@ -767,9 +843,37 @@ describe('computeBurstType', function () {
   });
 });
 
+// --- filterByMode ---
+
+describe('filterByMode', function () {
+  var matches = [makeMatch({ mode: 'shuffle' }), makeMatch({ mode: 'fixed' }), makeMatch({})];
+
+  it('all は形式不明を含めて全件を返す', function () {
+    assert.equal(filterByMode(matches, 'all').length, 3);
+  });
+
+  it('想定外の値は all と同じく全件', function () {
+    assert.equal(filterByMode(matches, 'solo').length, 3);
+  });
+
+  it('shuffle / fixed はその形式の試合だけ（形式不明は除く）', function () {
+    assert.deepEqual(filterByMode(matches, 'shuffle').map(function (m) { return m.mode; }), ['shuffle']);
+    assert.deepEqual(filterByMode(matches, 'fixed').map(function (m) { return m.mode; }), ['fixed']);
+  });
+});
+
 // --- computeFixedPartners ---
 
 describe('computeFixedPartners', function () {
+  it('タッグ登録済みの相手でもシャッフルの試合は数えない（形式不明は数える）', function () {
+    var tagPartners = [{ player_name: 'パートナー', team_name: 'チームA' }];
+    var matches = makeMatches(2, { partner_name: 'パートナー', mode: 'fixed' })
+      .concat(makeMatches(3, { partner_name: 'パートナー', mode: 'shuffle' }))
+      .concat(makeMatches(1, { partner_name: 'パートナー' }));
+    var result = computeFixedPartners(matches, tagPartners);
+    assert.equal(result.partners[0].matches, 3);
+  });
+
   it('returns notice when no tag partners', function () {
     var result = computeFixedPartners([makeMatch()], []);
     assert.ok(result.notice);
@@ -970,7 +1074,7 @@ describe('bestWorstHour', function () {
   });
 });
 
-// --- partnerKpi (タブ別KPI: 機体相性) ---
+// --- partnerKpi (タブ別KPI: 相性) ---
 
 describe('partnerKpi', function () {
   it('returns zero/nulls for null / empty', function () {
@@ -1044,17 +1148,17 @@ describe('computeOverlimit', function () {
 // --- computeGameDuration ---
 
 describe('computeGameDuration', function () {
-  it('bins by 30 seconds with boundaries at 29/30 and 239/240', function () {
+  it('bins by 30 seconds with boundaries at 29/30 and 229/230', function () {
     var r = computeGameDuration([
       makeMatch({ win: true, game_end_sec: 29 }),
       makeMatch({ win: false, game_end_sec: 30 }),
-      makeMatch({ win: true, game_end_sec: 239 }),
-      makeMatch({ win: false, game_end_sec: 240 }),
+      makeMatch({ win: true, game_end_sec: 229 }),
+      makeMatch({ win: false, game_end_sec: 230 }),
     ]);
     assert.deepEqual(r.by_duration.map(function (b) { return [b.label, b.matches, b.win_rate]; }), [
       ['0〜29秒', 1, 100],
       ['30〜59秒', 1, 0],
-      ['210〜239秒', 1, 100],
+      ['210〜229秒', 1, 100],
       ['タイムアップ', 1, 0],
     ]);
     assert.equal(r.total, 4);
@@ -1077,5 +1181,76 @@ describe('computeGameDuration', function () {
 
   it('returns null when no match has a game end time', function () {
     assert.equal(computeGameDuration([makeMatch({ game_end_sec: 0 }), makeMatch({})]), null);
+  });
+});
+
+// --- アドバイス文言(#427) ---
+
+describe('アドバイス文言', function () {
+  function falls(n, my, partner, win) {
+    return makeMatches(n, {
+      win: win,
+      actions: [{ action: 'death', action_start_sec: my }],
+      partner_actions: partner == null ? [] : [{ action: 'death', action_start_sec: partner }],
+    });
+  }
+  function noFalls(n, win) {
+    return makeMatches(n, { win: win, actions: [{ action: 'ex', action_start_sec: 10 }] });
+  }
+  function bursted(n, type, win) {
+    return makeMatches(n, { win: win, actions: [{ action: type, action_start_sec: 30 }] });
+  }
+
+  it('computeBurstCount: 2回覚醒が3試合以上で勝率が高いときだけ出る', function () {
+    var two = makeMatches(3, { bursts: 2, win: true, actions: [{ action: 'ex' }] });
+    var one = [makeMatch({ bursts: 1, win: false, actions: [{ action: 'ex' }] })];
+    assert.deepEqual(computeBurstCount(two.concat(one)).tips, ['2回覚醒できた試合の勝率は、覚醒1回以下の試合より **100%** 高い']);
+    assert.deepEqual(computeBurstCount(two.slice(1).concat(one)).tips, []);
+    var oneWin = [makeMatch({ bursts: 1, win: true, actions: [{ action: 'ex' }] })];
+    assert.deepEqual(computeBurstCount(two.concat(oneWin)).tips, []);
+  });
+
+  it('computeFallOrder: 先落ちと後落ちの差・先落ちの割合(60%以上)', function () {
+    var result = computeFallOrder(falls(3, 30, 60, false).concat(falls(2, 60, 30, true)));
+    assert.deepEqual(result.tips, [
+      '**後落ち**の試合の勝率は先落ちの試合より **100%** 高い',
+      '自機が撃墜された試合のうち、先落ちは **60%**',
+    ]);
+  });
+
+  it('computeFallOrder: 差が無く先落ちが50%なら0落ちとの比較だけ出る', function () {
+    var result = computeFallOrder(falls(2, 30, 60, false).concat(falls(2, 60, 30, false), noFalls(1, true)));
+    assert.deepEqual(result.tips, ['0落ちの試合の勝率は先落ちの試合より **100%** 高い']);
+  });
+
+  it('computeBurstType: 5試合以上の型が2つ以上あるときだけ出る', function () {
+    var f = bursted(5, 'exbst-f', true);
+    assert.deepEqual(computeBurstType(f.concat(bursted(5, 'exbst-s', false))).tips,
+      ['5試合以上で使った覚醒タイプのうち、勝率が最も高いのは **F覚醒**（100%）、最も低いのは **S覚醒**（0%）']);
+    assert.deepEqual(computeBurstType(f.concat(bursted(4, 'exbst-s', false))).tips, []);
+  });
+
+  it('computeBurstTiming: 1機目に覚醒した試合を初覚醒が2機目以降の試合と比べる', function () {
+    var pre = makeMatches(3, { win: true, actions: [{ action: 'exbst-f', action_start_sec: 20 }, { action: 'death', action_start_sec: 40 }] });
+    var late = makeMatches(3, { win: false, actions: [{ action: 'death', action_start_sec: 20 }, { action: 'exbst-f', action_start_sec: 40 }] });
+    assert.deepEqual(computeBurstTiming(pre.concat(late)).tips, ['1機目に覚醒できた試合の勝率は、初覚醒が2機目以降の試合より **100%** 高い']);
+  });
+
+  it('computeBurstTiming: 1機目と2機目の両方で覚醒した試合は比較相手に入れない', function () {
+    var both = makeMatches(3, { win: true, actions: [
+      { action: 'exbst-f', action_start_sec: 20 }, { action: 'death', action_start_sec: 40 }, { action: 'exbst-f', action_start_sec: 60 },
+    ] });
+    var late = makeMatches(2, { win: false, actions: [{ action: 'death', action_start_sec: 20 }, { action: 'exbst-f', action_start_sec: 40 }] });
+    assert.deepEqual(computeBurstTiming(both.concat(late)).tips, []);
+  });
+
+  it('computeDailyTrend: 日別表の不調の印はアドバイスと同じ勝率40%以下', function () {
+    function day(date, n, wins) {
+      return makeMatches(n, function (i) { return { date: date + ' 14:' + String(10 + i), win: i < wins }; });
+    }
+    var result = computeDailyTrend(day('2025-06-10', 5, 2).concat(day('2025-06-11', 9, 4)));
+    var marks = result.days.map(function (d) { return d.win_rate + ':' + d.mark; }).sort();
+    assert.deepEqual(marks, ['40:bad', '44.4:']);
+    assert.equal(result.tips.length, 1);
   });
 });

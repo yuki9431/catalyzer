@@ -36,12 +36,13 @@ function TodayCompare({ matches, selectedMs }) {
   </div>`;
 }
 
-// ホーム画面: 勝率アップミッションと、今日(無ければ最後に遊んだ日)の成績と前回の比較
-export function HomeView({ matches, selectedMs, userKey, plan, onShowMatches }) {
+// ホーム画面: 今日(無ければ最後に遊んだ日)の成績と前回の比較と、勝率アップミッション
+// 挑戦中ミッションは形式で絞らない全試合(focusMatches)で数える。開始時点と枠が形式の切り替えで変わらないように
+export function HomeView({ matches, focusMatches, selectedMs, userKey, plan, modeFiltered, onShowMatches }) {
   return html`<div class="tabpane home" data-ui="home">
-    <${ActionPlanPanel} plan=${plan} selectedMs=${selectedMs} matches=${matches} userKey=${userKey} onShowMatches=${onShowMatches} />
     <${Panel} title="前回との比較">
       <${TodayCompare} matches=${matches} selectedMs=${selectedMs} />
     <//>
+    <${ActionPlanPanel} plan=${plan} selectedMs=${selectedMs} modeFiltered=${modeFiltered} matches=${focusMatches} userKey=${userKey} onShowMatches=${onShowMatches} />
   </div>`;
 }

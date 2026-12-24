@@ -3,20 +3,23 @@ import { themeReader } from '../lib/theme.js';
 import { ganttTicks } from '../lib/gantt.js';
 import {
   emptyFilters, hasActiveFilters, collectMsOptions,
-  filterMatches, sortMatches, SORT_OPTIONS, appliedFilterLabels, sortDirLabel, sortLabel,
-  activeConditions, removableFilterLabels, removeFilter,
+  filterMatches, sortMatches, SORT_OPTIONS, appliedFilterLabels, sortDirLabel, sortLabel, isTimedRange,
+  activeConditions, removableFilterLabels, removeFilter, withNoteAvailability,
 } from '../analysis/search.js';
-import { PATTERNS, patternLabel, patternHits, patternNote, patternReason } from '../analysis/patterns.js';
+import { PATTERNS, patternLabel, patternHits, patternNote, patternReason, testPattern } from '../analysis/patterns.js';
 import {
-  num, cellDisplay, isTimeUp,
+  num, cellDisplay, isTimeUp, MODE_LABELS, modeLabel, winStreaks, streakKey, streakLabel,
   colorKillsInt, colorDeathsInt, colorDmgGiven, colorDmgTaken, colorExDmg,
 } from '../lib/format.js';
 import { CompareRadar } from './charts.js';
 import { useThemeName } from './chart-canvas.js';
 import { RangeCalendar, Dropdown, MultiSelect, Autocomplete, Panel } from './ui.js';
-import { useDismiss, usePopover, Popover } from './popover.js';
+import { Layer, usePopover, Popover } from './popover.js';
 import { Chip, ToggleGroup } from './parts.js';
-import { PERIOD_DAYS, filterByPlayDays, clampMetric } from '../analysis/stats.js';
+import { MatchNotesPanel, MatchWriteButton, NoteMark } from './notes.js';
+import { hasNoteForMatch } from '../lib/notes.js';
+import { PERIOD_DAYS, OPPONENT_GRADE_BANDS, filterByPlayDays, clampMetric } from '../analysis/stats.js';
+import { SCOPE_KEYS } from '../lib/scope.js';
 
 var PAGE_SIZE = 20;
 
@@ -40,7 +43,7 @@ var GANTT_LEGEND = [
 // 機体/タッグ/コスト編成用の複数選択（OR）。集計結果 [{name, matches}] を渡す。
 // 選択後のトリガーは名前のみ（chip）、ドロップダウン内は「名前（N戦）」を出す。
 function MsMulti({ values, onChange, options }) {
-  var opts = options.map(function (o) { return { value: o.name, label: o.name + '（' + o.matches + '戦）', chip: o.name }; });
+  var opts = options.map(function (o) { var t = o.label || o.name; return { value: o.name, label: t + '（' + o.matches + '戦）', chip: t }; });
   return html`<${MultiSelect} values=${values} options=${opts} onChange=${onChange} placeholder="-" />`;
 }
 
@@ -58,42 +61,14 @@ function RangeInput({ label, minVal, maxVal, onMin, onMax }) {
   </div>`;
 }
 
-// 全画面の層。一覧はマウントしたまま背面に残し、背面スクロールは body・html の overflow で止める。
-function Layer({ ui, label, head, foot, footUi, onClose, children }) {
-  var ref = useRef(null);
-  useDismiss(true, null, onClose);
-  useEffect(function () {
-    var y = window.scrollY, back = document.activeElement;
-    var b = document.body.style.overflow, h = document.documentElement.style.overflow;
-    document.body.style.overflow = 'hidden'; document.documentElement.style.overflow = 'hidden';
-    // 背面（祖先ごとの兄弟）を inert にして Tab・クリックを層の外に出さない。
-    var dimmed = [];
-    for (var n = ref.current; n && n.parentNode && n !== document.documentElement; n = n.parentNode) {
-      Array.prototype.forEach.call(n.parentNode.children, function (sib) {
-        if (sib !== n && !sib.inert && sib.tagName !== 'SCRIPT') { sib.inert = true; dimmed.push(sib); }
-      });
-    }
-    if (ref.current) ref.current.focus({ preventScroll: true });
-    return function () {
-      dimmed.forEach(function (d) { d.inert = false; });
-      document.body.style.overflow = b; document.documentElement.style.overflow = h;
-      if (window.scrollY !== y) window.scrollTo(0, y);
-      if (back && back.focus) back.focus({ preventScroll: true });
-    };
-  }, []);
-  return html`<div class="search-layer" data-ui=${ui} role="dialog" aria-modal="true" aria-label=${label} tabindex="-1" ref=${ref}>
-    <div class="search-layer-head">${head}</div>
-    <div class="search-layer-body">${children}</div>
-    ${foot && html`<div class="search-layer-foot" data-ui=${footUi}>${foot}</div>`}
-  </div>`;
-}
-
 // 詳細な条件（日付指定・タッグ・コスト・数値レンジ）に含めるフィルタ項目。
 var ADV_FIELDS = ['dateFrom', 'dateTo', 'enemyTagName',
   'dmgGivenMin', 'dmgGivenMax', 'dmgTakenMin', 'dmgTakenMax', 'killsMin', 'killsMax', 'deathsMin', 'deathsMax',
   'scoreMin', 'scoreMax', 'exDmgMin', 'exDmgMax', 'burstsMin', 'burstsMax'];
 // 詳細な条件内の複数選択（配列）フィルタ。
-var ADV_LIST_FIELDS = ['myTagList', 'myCostList', 'partnerCostList', 'enemyCostPairList'];
+var ADV_LIST_FIELDS = ['myTagList', 'myCostList', 'partnerCostList', 'enemyCostPairList',
+  'myProficiencyList', 'myGradeList', 'enemyGradeList', 'scoreRankList',
+  'partnerProficiencyList', 'partnerGradeList', 'partnerScoreRankList'];
 
 // 自機コストの選択肢（固定4種）。
 var COST_OPTIONS = [
@@ -101,13 +76,20 @@ var COST_OPTIONS = [
   { value: '2000', label: '2000' }, { value: '1500', label: '1500' },
 ];
 
+// 階級の段・スコア順位の選択肢（固定）。
+var GRADE_OPTIONS = OPPONENT_GRADE_BANDS.map(function (b) { return { value: b.key, label: b.label }; });
+var RANK_OPTIONS = [1, 2, 3, 4].map(function (n) { return { value: String(n), label: n + '位' }; });
+
 var ENEMY_MODE_OPTIONS = [{ value: 'and', label: 'すべて含む' }, { value: 'or', label: 'どれかを含む' }];
 var NAME_SCOPE_OPTIONS = [{ value: 'both', label: '両方' }, { value: 'ally', label: '相方' }, { value: 'enemy', label: '相手' }];
 var RESULT_OPTIONS = [{ value: 'all', label: 'すべて' }, { value: 'win', label: '勝利' }, { value: 'loss', label: '敗北' }];
-var PATTERN_OPTIONS = [{ value: '', label: '指定なし' }].concat(PATTERNS.filter(function (p) { return p.sheet; }).map(function (p) { return { value: p.key, label: patternLabel({ key: p.key }) }; }));
+var MODE_NOTE = '対戦形式は、この機能の追加後に取り込んだ試合にだけ記録されています。';
+var MODE_OPTIONS = [{ value: 'all', label: 'すべて' }, { value: 'shuffle', label: MODE_LABELS.shuffle }, { value: 'fixed', label: MODE_LABELS.fixed }];
+var PATTERN_OPTIONS = PATTERNS.filter(function (p) { return p.sheet; }).map(function (p) { return { value: p.key, label: patternLabel({ key: p.key }) }; });
+var PATTERN_MODE_OPTIONS = [{ value: 'and', label: 'すべて当てはまる' }, { value: 'or', label: 'どれかに当てはまる' }];
 
 // 絞り込みの入力欄。条件はその場で filters に反映する。
-function FilterFields({ filters, options, onField }) {
+function FilterFields({ filters, options, onField, noteOn }) {
   // 詳細な条件に条件が入っていれば初期表示は開く。
   var advActive = ADV_FIELDS.some(function (k) { return filters[k] !== '' && filters[k] != null; })
     || ADV_LIST_FIELDS.some(function (k) { return filters[k] && filters[k].length; });
@@ -116,11 +98,12 @@ function FilterFields({ filters, options, onField }) {
   // 期間カレンダーはクリックで開くプルダウン形式にする。
   var dateOpenRef = useState(false);
   var dateOpen = dateOpenRef[0], setDateOpen = dateOpenRef[1];
+  var patterns = filters.patterns || [];
 
   return html`<div class="search-form">
       <div class="search-field search-field-wide">
         <label class="search-label">期間</label>
-        <${Dropdown} value=${filters.playDays} placeholder="全データ"
+        <${Dropdown} value=${filters.playDays} placeholder="全期間"
           options=${Object.keys(PERIOD_DAYS).map(function (k) { return { value: k, label: '直近' + PERIOD_DAYS[k] + '日' }; })}
           onChange=${function (v) { onField('playDays', v); }} />
       </div>
@@ -144,6 +127,9 @@ function FilterFields({ filters, options, onField }) {
         <${MsMulti} values=${filters.enemyMsList} options=${options.enemies}
           onChange=${function (vs) { onField('enemyMsList', vs); }} />
       </div>
+      ${noteOn && html`<div class="search-field search-field-wide search-note-field">
+        <${Chip} ui="search-note-filter" active=${filters.noteEnemies === true} onClick=${function () { onField('noteEnemies', filters.noteEnemies !== true); }}>メモがある試合</${Chip}>
+      </div>`}
 
       <div class="search-field search-field-wide">
         <div class="search-label search-label-row">
@@ -163,16 +149,28 @@ function FilterFields({ filters, options, onField }) {
       </div>
 
       <div class="search-field search-field-wide">
-        <label class="search-label">試合の展開</label>
+        <label class="search-label">対戦形式</label>
+        <${ToggleGroup} ui="search-mode" label="対戦形式" options=${MODE_OPTIONS} value=${filters.mode || 'all'}
+          onChange=${function (v) { onField('mode', v); }} />
+      </div>
+
+      <div class="search-field search-field-wide">
+        <label class="search-label">試合の展開（複数選択可）</label>
+        <${ToggleGroup} ui="search-pattern-mode" label="試合の展開の絞り方" options=${PATTERN_MODE_OPTIONS} value=${filters.patternMode}
+          onChange=${function (v) { onField('patternMode', v); }} />
         <div class="search-pattern" role="group" aria-label="試合の展開" data-ui="search-pattern">
+          <${Chip} ui="search-pattern-item" active=${!patterns.length} onClick=${function () { onField('patterns', []); }}>指定なし</${Chip}>
           ${PATTERN_OPTIONS.map(function (o) {
-            return html`<${Chip} ui="search-pattern-item" active=${filters.pattern === o.value} onClick=${function () { onField('pattern', o.value); }}>${o.label}</${Chip}>`;
+            var on = patterns.indexOf(o.value) >= 0;
+            return html`<${Chip} ui="search-pattern-item" active=${on} onClick=${function () {
+              onField('patterns', on ? patterns.filter(function (k) { return k !== o.value; }) : patterns.concat([o.value]));
+            }}>${o.label}</${Chip}>`;
           })}
         </div>
       </div>
 
       <div class="search-adv">
-        <button type="button" class=${'search-adv-toggle' + (advOpen ? ' open' : '')}
+        <button type="button" data-ui="search-adv-toggle" class=${'search-adv-toggle' + (advOpen ? ' open' : '')}
           onClick=${function () { setAdvOpen(!advOpen); }} aria-expanded=${advOpen}>
           <span>詳細な条件${!advOpen && advActive && html` <${Chip} active ui="search-adv-applied">適用中</${Chip}>`}</span>
           <span class="search-chevron" aria-hidden="true"></span>
@@ -182,9 +180,9 @@ function FilterFields({ filters, options, onField }) {
             <label class="search-label">期間（日付を指定）</label>
             <button type="button" data-ui="date-trigger" class=${'panel-select-trigger search-date-trigger' + (dateOpen ? ' open' : '')}
               onClick=${function () { setDateOpen(!dateOpen); }} aria-expanded=${dateOpen}>
-              <span class="panel-select-label">${filters.dateFrom
-                ? filters.dateFrom + ' 〜 ' + (filters.dateTo || '…')
-                : '-'}</span>
+              <span class="panel-select-label">${isTimedRange(filters)
+                ? (filters.rangeStart || '…') + ' 〜 ' + (filters.rangeEnd || '…')
+                : filters.dateFrom ? filters.dateFrom + ' 〜 ' + (filters.dateTo || '…') : '-'}</span>
               <span class="period-arrow">${dateOpen ? '▲' : '▼'}</span>
             </button>
             ${dateOpen && html`<${RangeCalendar} startDate=${filters.dateFrom} endDate=${filters.dateTo}
@@ -217,6 +215,41 @@ function FilterFields({ filters, options, onField }) {
             <${MsMulti} values=${filters.enemyCostPairList} options=${options.enemyCostPairs}
               onChange=${function (vs) { onField('enemyCostPairList', vs); }} />
           </div>
+          <div class="search-field" data-ui="search-proficiency">
+            <label class="search-label">自機熟練度（複数選択可）</label>
+            <${MsMulti} values=${filters.myProficiencyList} options=${options.proficiencies}
+              onChange=${function (vs) { onField('myProficiencyList', vs); }} />
+          </div>
+          <div class="search-field" data-ui="search-partner-proficiency">
+            <label class="search-label">僚機熟練度（複数選択可）</label>
+            <${MsMulti} values=${filters.partnerProficiencyList} options=${options.partnerProficiencies}
+              onChange=${function (vs) { onField('partnerProficiencyList', vs); }} />
+          </div>
+          <div class="search-field" data-ui="search-rank">
+            <label class="search-label">自分の順位（複数選択可）</label>
+            <${MultiSelect} values=${filters.scoreRankList} placeholder="-" options=${RANK_OPTIONS}
+              onChange=${function (vs) { onField('scoreRankList', vs); }} />
+          </div>
+          <div class="search-field" data-ui="search-partner-rank">
+            <label class="search-label">相方の順位（複数選択可）</label>
+            <${MultiSelect} values=${filters.partnerScoreRankList} placeholder="-" options=${RANK_OPTIONS}
+              onChange=${function (vs) { onField('partnerScoreRankList', vs); }} />
+          </div>
+          <div class="search-field" data-ui="search-my-grade">
+            <label class="search-label">自分の階級（複数選択可）</label>
+            <${MultiSelect} values=${filters.myGradeList} placeholder="-" options=${GRADE_OPTIONS}
+              onChange=${function (vs) { onField('myGradeList', vs); }} />
+          </div>
+          <div class="search-field" data-ui="search-partner-grade">
+            <label class="search-label">相方の階級（複数選択可）</label>
+            <${MultiSelect} values=${filters.partnerGradeList} placeholder="-" options=${GRADE_OPTIONS}
+              onChange=${function (vs) { onField('partnerGradeList', vs); }} />
+          </div>
+          <div class="search-field search-field-wide" data-ui="search-enemy-grade">
+            <label class="search-label">相手の階級（複数選択可）</label>
+            <${MultiSelect} values=${filters.enemyGradeList} placeholder="-" options=${GRADE_OPTIONS}
+              onChange=${function (vs) { onField('enemyGradeList', vs); }} />
+          </div>
           <${RangeInput} label="与ダメージ" minVal=${filters.dmgGivenMin} maxVal=${filters.dmgGivenMax}
             onMin=${function (v) { onField('dmgGivenMin', v); }} onMax=${function (v) { onField('dmgGivenMax', v); }} />
           <${RangeInput} label="被ダメージ" minVal=${filters.dmgTakenMin} maxVal=${filters.dmgTakenMax}
@@ -237,14 +270,14 @@ function FilterFields({ filters, options, onField }) {
 }
 
 // 絞り込みの全画面シート。条件はその場で一覧に反映し、「結果を見る」で閉じる。
-function FilterSheet({ filters, options, total, onField, onReset, onClose }) {
+function FilterSheet({ filters, options, total, onField, onReset, onClose, noteOn }) {
   var head = html`<button type="button" class="search-link" data-ui="search-filter-clear" onClick=${onReset}>クリア</button>
     <h2>絞り込み</h2>
     <button type="button" class="ui-sheet-close" data-ui="sheet-close" onClick=${onClose}>閉じる</button>`;
   var foot = html`<span class="search-foot-count">${total}試合が該当</span>
     <button type="button" class="search-apply" data-ui="search-filter-apply" onClick=${onClose}>結果を見る</button>`;
   return html`<${Layer} ui="search-filter-sheet" footUi="search-filter-foot" label="絞り込み" head=${head} foot=${foot} onClose=${onClose}>
-    <${FilterFields} filters=${filters} options=${options} onField=${onField} />
+    <${FilterFields} filters=${filters} options=${options} onField=${onField} noteOn=${noteOn} />
   </${Layer}>`;
 }
 
@@ -267,12 +300,15 @@ function MsThumb({ name, msImages }) {
 }
 
 // 1試合分のサマリーカード。機体は画像で並べ、クリックで詳細を開く。
-function ResultItem({ match, msImages, sortKey, timeOnly, reason, onOpen }) {
+function ResultItem({ match, msImages, sortKey, timeOnly, reason, streak, marked, onOpen }) {
   var metricLabel = sortKey && sortKey !== 'date' ? METRIC_LABELS[sortKey] : null;
   return html`<button type="button" class=${'search-item ' + (match.win ? 'win' : 'lose')} data-ui="search-result" onClick=${function () { onOpen(match); }}>
     <div class="search-item-top">
       <span class=${'badge ' + (match.win ? 'win' : 'lose')}>${match.win ? 'WIN' : 'LOSE'}</span>
+      ${modeLabel(match.mode) && html`<span class="search-item-mode" data-ui="match-mode">${modeLabel(match.mode)}</span>`}
+      ${streakLabel(streak) && html`<span class="search-item-streak" data-ui="win-streak">${streakLabel(streak)}</span>`}
       ${isTimeUp(match) && html`<span class="badge-timeup" title="制限時間切れ（勝敗はスコアで決定）">タイムアップ</span>`}
+      ${marked && html`<${NoteMark} />`}
       <span class="search-item-date">${timeOnly ? (match.date || '').slice(11, 16) : match.date}</span>
       ${metricLabel && html`<span class="search-item-metric">${metricLabel} ${num(match[sortKey])}</span>`}
     </div>
@@ -425,10 +461,11 @@ function DetailThumb({ name, msImages }) {
 }
 
 // 試合詳細の全画面。試合経過は常に出す。
-function MatchDetail({ match, msImages, conds, onClose }) {
+function MatchDetail({ match, msImages, conds, streak, notes, onClose }) {
   // 当てはまった条件の原因になった撃墜・OL発動（ガントで強調）と注意の一文
   var hits = [], note = '';
   (conds || []).forEach(function (c) {
+    // patternHits は当てはまった条件だけ返す（どれかに当てはまる、で絞ったとき外れた展開は出ない）
     patternHits(c, match).forEach(function (h) { hits.push(h); });
     if (!note) note = patternNote(c, match);
   });
@@ -460,13 +497,15 @@ function MatchDetail({ match, msImages, conds, onClose }) {
     { label: 'EXダメージ', vals: [match.ex_dmg, match.partner_ex_dmg, match.opponent1_ex_dmg, match.opponent2_ex_dmg], color: colorExDmg },
   ];
 
-  var head = html`<button type="button" class="search-back" data-ui="match-detail-back" aria-label="試合検索に戻る" onClick=${onClose}>
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>試合検索</button>
-    <span class="search-layer-date">${match.date}</span>`;
+  var head = html`<button type="button" class="search-back" data-ui="match-detail-back" aria-label="試合一覧に戻る" onClick=${onClose}>
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>試合一覧</button>
+    <span class="search-layer-tail"><span class="search-layer-date">${match.date}</span>${notes && notes.status === 'on' && html`<${MatchWriteButton} notes=${notes} match=${match} />`}</span>`;
   return html`<${Layer} ui="match-detail" label="試合詳細" head=${head} onClose=${onClose}>
-    <p class="search-detail-result" data-ui="match-result"><strong class=${match.win ? 'win' : 'lose'}>${match.win ? '勝利' : '敗北'}</strong>${isTimeUp(match) && html`<span class="badge-timeup" title="制限時間切れ（勝敗はスコアで決定）">タイムアップ</span>`}</p>
+    <p class="search-detail-result" data-ui="match-result"><strong class=${match.win ? 'win' : 'lose'}>${match.win ? '勝利' : '敗北'}</strong>${modeLabel(match.mode) && html`<span class="search-detail-mode" data-ui="match-mode">${modeLabel(match.mode)}</span>`}${streakLabel(streak) && html`<span class="search-detail-streak" data-ui="win-streak">${streakLabel(streak)}</span>`}${isTimeUp(match) && html`<span class="badge-timeup" title="制限時間切れ（勝敗はスコアで決定）">タイムアップ</span>`}</p>
 
     ${note && html`<p class="search-detail-note" data-ui="match-note">${note}</p>`}
+
+    ${notes && notes.status === 'on' && html`<${MatchNotesPanel} notes=${notes} match=${match} />`}
 
     <${Panel} title="4人の比較">
       <div class="search-radar-toggles">
@@ -533,35 +572,46 @@ function SortSheet({ sortKey, desc, pageSize, onSortKey, onDir, onPageSize }) {
   </div>`;
 }
 
-// 試合検索ビュー本体。matches はIndexedDBから読み込んだ全試合。
-export function SearchView({ matches, msImages, initialFilters }) {
-  var filtersRef = useState(function () { return Object.assign(emptyFilters(), initialFilters); });
-  var filters = filtersRef[0], setFilters = filtersRef[1];
-  var sortRef = useState('date');
+// 試合一覧ビュー本体。matches はIndexedDBから読み込んだ全試合。
+// initial は前回 onChange で渡した状態(画面を切り替えても条件を残すため)。期間・対戦形式は scope(必須)で受け取り onScope(必須)で親に返す(レポートと共有)
+export function SearchView({ matches, msImages, initial, onChange, scope, onScope, notes }) {
+  var init = initial || {};
+  var filtersRef = useState(function () { return Object.assign(emptyFilters(), init.filters); });
+  var own = filtersRef[0], setFilters = filtersRef[1];
+  var noteOn = !!notes && notes.status === 'on';
+  var noteList = noteOn ? notes.list : null;
+  var filters = useMemo(function () { return withNoteAvailability(Object.assign({}, own, scope), noteOn); }, [own, scope, noteOn]);
+  var sortRef = useState(init.sortKey || 'date');
   var sortKey = sortRef[0], setSortKey = sortRef[1];
-  var descRef = useState(true);
+  var descRef = useState(init.desc !== undefined ? init.desc : true);
   var desc = descRef[0], setDir = descRef[1];
-  var pageRef = useState(1);
+  var pageRef = useState(init.page || 1);
   var page = pageRef[0], setPage = pageRef[1];
-  var pageSizeRef = useState(PAGE_SIZE);
+  var pageSizeRef = useState(init.pageSize || PAGE_SIZE);
   var pageSize = pageSizeRef[0], setPageSize = pageSizeRef[1];
+  useEffect(function () {
+    if (onChange) onChange({ filters: own, sortKey: sortKey, desc: desc, page: page, pageSize: pageSize });
+  }, [own, sortKey, desc, page, pageSize]);
   var detailRef = useState(null);
   var detail = detailRef[0], setDetail = detailRef[1];
   var sheetRef = useState(false);
   var sheetOpen = sheetRef[0], setSheetOpen = sheetRef[1];
 
   var options = useMemo(function () { return collectMsOptions(matches); }, [matches]);
+  // 連勝は絞り込み前の全試合の並びで数える
+  var streaks = useMemo(function () { return winStreaks(matches); }, [matches]);
 
   var filtered = useMemo(function () {
     // 期間プリセット（直近Nプレイ日）はレポートと同じ filterByPlayDays で先に絞る。
     var base = filters.playDays && PERIOD_DAYS[filters.playDays]
       ? filterByPlayDays(matches, PERIOD_DAYS[filters.playDays])
       : matches;
-    return sortMatches(filterMatches(base, filters), sortKey, desc);
-  }, [matches, filters, sortKey, desc]);
+    return sortMatches(filterMatches(base, filters, noteList), sortKey, desc);
+  }, [matches, filters, sortKey, desc, noteList]);
 
   // 条件・並び順の変更時は1ページ目に戻す（各操作ハンドラで明示的にリセット）。
   function onField(key, value) {
+    if (SCOPE_KEYS.indexOf(key) >= 0) { onScope(key, value); setPage(1); return; }
     setFilters(function (prev) {
       var next = Object.assign({}, prev);
       next[key] = value;
@@ -570,7 +620,7 @@ export function SearchView({ matches, msImages, initialFilters }) {
     setPage(1);
   }
   function onRemove(field) { setFilters(function (prev) { return removeFilter(prev, field); }); setPage(1); }
-  function onReset() { setFilters(emptyFilters()); setPage(1); }
+  function onReset() { setFilters(emptyFilters()); onScope(null); setPage(1); }
   function onSortKey(key) { setSortKey(key); setPage(1); }
   function onDir(d) { if (d !== desc) { setDir(d); setPage(1); } }
 
@@ -595,7 +645,12 @@ export function SearchView({ matches, msImages, initialFilters }) {
   var labels = appliedFilterLabels(filters);
   var removable = removableFilterLabels(filters);
   var conds = activeConditions(filters);
-  function reasonOf(m) { return conds.map(function (c) { return patternReason(c, m); }).filter(Boolean).join('・'); }
+  // どれかに当てはまる、で絞ったときは当てはまった展開だけを理由にする
+  // 同じ撃墜が複数の展開の理由になったときは1つだけ出す
+  function reasonOf(m) {
+    var rs = conds.filter(function (c) { return testPattern(c, m) === true; }).map(function (c) { return patternReason(c, m); });
+    return rs.filter(function (r, i) { return r && rs.indexOf(r) === i; }).join('・');
+  }
   var shown = labels.length + removable.length;
   // 全画面の層は同時に1枚だけ開く。
   function openSheet() { setDetail(null); setSheetOpen(true); }
@@ -615,7 +670,7 @@ export function SearchView({ matches, msImages, initialFilters }) {
         ${labels.map(function (l) { return html`<${Chip} ui="search-applied">${l}</${Chip}>`; })}
       </div>`}
     </div>
-    ${sheetOpen && html`<${FilterSheet} filters=${filters} options=${options} total=${total}
+    ${sheetOpen && html`<${FilterSheet} filters=${filters} options=${options} total=${total} noteOn=${noteOn}
       onField=${onField} onReset=${onReset} onClose=${function () { setSheetOpen(false); }} />`}
 
     <section class="search-results">
@@ -626,13 +681,13 @@ export function SearchView({ matches, msImages, initialFilters }) {
       </div>
 
       ${total === 0
-        ? html`<p class="search-empty">条件に一致する試合がありません。</p>`
+        ? html`<p class="search-empty">条件に一致する試合がありません。${modeLabel(filters.mode) && html`<br />${MODE_NOTE}`}</p>`
         : html`<div class="search-list">
             ${pageItems.map(function (m, i) {
               var day = (m.date || '').slice(0, 10);
               var sep = byDate && (i === 0 || day !== (pageItems[i - 1].date || '').slice(0, 10))
                 ? html`<p key=${'d' + day} class="search-day" data-ui="search-day">${day}</p>` : null;
-              return html`${sep}<${ResultItem} key=${m.match_id || m.date} match=${m} msImages=${msImages || {}} sortKey=${sortKey} timeOnly=${byDate} reason=${reasonOf(m)} onOpen=${openDetail} />`;
+              return html`${sep}<${ResultItem} key=${m.match_id || m.date} match=${m} msImages=${msImages || {}} sortKey=${sortKey} timeOnly=${byDate} reason=${reasonOf(m)} streak=${streaks.get(streakKey(m))} marked=${noteOn && hasNoteForMatch(noteList, m)} onOpen=${openDetail} />`;
             })}
           </div>`}
 
@@ -645,6 +700,6 @@ export function SearchView({ matches, msImages, initialFilters }) {
       </div>`}
     </section>
 
-    ${detail && html`<${MatchDetail} match=${detail} msImages=${msImages || {}} conds=${conds} onClose=${function () { setDetail(null); }} />`}
+    ${detail && html`<${MatchDetail} match=${detail} msImages=${msImages || {}} conds=${conds} streak=${streaks.get(streakKey(detail))} notes=${notes} onClose=${function () { setDetail(null); }} />`}
   </div>`;
 }

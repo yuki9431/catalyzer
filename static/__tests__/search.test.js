@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import {
   emptyFilters, hasActiveFilters, collectMsOptions,
   filterMatches, sortMatches, SORT_OPTIONS,
-  appliedFilterLabels, sortDirLabel, sortLabel, activeConditions, removableFilterLabels, removeFilter,
+  proficiencyLabel, appliedFilterLabels, withNoteAvailability, sortDirLabel, sortLabel, activeConditions, removableFilterLabels, removeFilter, isTimedRange,
 } from '../analysis/search.js';
 import { computeActionPlan, evaluateGoal } from '../analysis/coach.js';
 
@@ -78,7 +78,7 @@ describe('collectMsOptions', function () {
   });
   it('handles empty input', function () {
     var opts = collectMsOptions([]);
-    assert.deepEqual(opts, { mine: [], partners: [], enemies: [], myTags: [], enemyCostPairs: [], playerNames: [], enemyTags: [] });
+    assert.deepEqual(opts, { proficiencies: [], partnerProficiencies: [], mine: [], partners: [], enemies: [], myTags: [], enemyCostPairs: [], playerNames: [], enemyTags: [] });
   });
   it('orders enemyCostPairs by cost descending (not by match count)', function () {
     var matches = [
@@ -116,6 +116,10 @@ describe('filterMatches', function () {
 
   it('returns all with empty filters', function () {
     assert.equal(filterMatches(matches, emptyFilters()).length, 3);
+  });
+  it('レポートの時刻つき日付指定(rangeStart/rangeEnd)は時刻まで絞る', function () {
+    var f = emptyFilters(); f.dateFrom = '2025-06-15'; f.dateTo = '2025-06-20'; f.rangeStart = '2025-06-15 12:30'; f.rangeEnd = '2025-06-20 23:59';
+    assert.deepEqual(filterMatches(matches, f).map(function (m) { return m.date; }), ['2025-06-20 20:00']);
   });
   it('filters by date range (inclusive, date-only)', function () {
     var f = emptyFilters(); f.dateFrom = '2025-06-15'; f.dateTo = '2025-06-20';
@@ -181,11 +185,20 @@ describe('filterMatches', function () {
     var trimmed = emptyFilters(); trimmed.playerName = '  Comet  ';
     assert.equal(filterMatches(ms, trimmed).length, 1);
     // 敵1の名前にヒット
-    var enemy1 = emptyFilters(); enemy1.playerName = 'シャア';
+    var enemy1 = emptyFilters(); enemy1.playerName = 'アムロ';
     assert.equal(filterMatches(ms, enemy1).length, 1);
     // 敵2の名前にヒット
     var enemy2 = emptyFilters(); enemy2.playerName = 'ブライト';
     assert.equal(filterMatches(ms, enemy2).length, 1);
+    // 全角英字でも半角の名前に当たる
+    var wide = emptyFilters(); wide.playerName = 'ＲＥＤ　ｃｏｍｅｔ';
+    assert.equal(filterMatches(ms, wide).length, 1);
+    // ひらがなでもカタカナの名前に当たる
+    var kana = emptyFilters(); kana.playerName = 'しゃあ';
+    assert.equal(filterMatches(ms, kana).length, 2);
+    // カタカナでもひらがなの名前に当たる
+    var kata = emptyFilters(); kata.playerName = 'シャア専用';
+    assert.equal(filterMatches(ms, kata).length, 1);
     // どこにも無ければ0件
     var none = emptyFilters(); none.playerName = '存在しない';
     assert.equal(filterMatches(ms, none).length, 0);
@@ -219,6 +232,10 @@ describe('filterMatches', function () {
     // 大小文字無視 + 前後空白無視
     var ci = emptyFilters(); ci.enemyTagName = '  デルタ ';
     assert.equal(filterMatches(ms, ci).length, 1);
+    // 全角半角を区別しない（半角の入力で全角のタッグ名に当たる）
+    var wideTag = [makeMatch({ opponent_team_name: 'ＴＥＡＭ　Ａ' }), makeMatch({ opponent_team_name: 'ＴＥＡＭ　Ｂ' })];
+    var narrow = emptyFilters(); narrow.enemyTagName = 'team a';
+    assert.equal(filterMatches(wideTag, narrow).length, 1);
     // 自陣team_nameは敵タッグ検索の対象外
     var ownOnly = emptyFilters(); ownOnly.enemyTagName = 'アルファ';
     assert.equal(filterMatches(ms, ownOnly).length, 0);
@@ -357,6 +374,16 @@ describe('appliedFilterLabels', function () {
       '期間: 直近30日', '自機: A ほか2', '僚機: P', 'プレイヤー名: abc', '勝敗: 勝利', '日付: 2025-06-01以降',
     ]);
   });
+  it('時刻を指定した日付指定は時刻まで出し、終日なら日単位のまま', function () {
+    var f = emptyFilters(); f.dateFrom = '2025-06-01'; f.dateTo = '2025-06-02';
+    f.rangeStart = '2025-06-01 18:00'; f.rangeEnd = '2025-06-02 23:59';
+    assert.deepEqual(appliedFilterLabels(f), ['日付: 2025-06-01 18:00〜2025-06-02 23:59']);
+    f.rangeStart = '2025-06-01 00:00';
+    assert.deepEqual(appliedFilterLabels(f), ['日付: 2025-06-01〜2025-06-02']);
+    assert.equal(isTimedRange(f), false);
+    f.rangeEnd = '2025-06-02 22:00';
+    assert.equal(isTimedRange(f), true);
+  });
   it('shows enemy mode only for 2+ enemies', function () {
     var f = emptyFilters();
     f.enemyMsList = ['X'];
@@ -443,11 +470,12 @@ function polar(n) {
 describe('loss pattern filters', function () {
   it('has empty defaults and counts a pattern as an active filter', function () {
     var f = emptyFilters();
-    assert.equal(f.pattern, '');
+    assert.deepEqual(f.patterns, []);
+    assert.equal(f.patternMode, 'and');
     assert.equal(f.goal, null);
     assert.equal(f.focusRange, null);
     assert.equal(hasActiveFilters(f), false);
-    f.pattern = 'burst';
+    f.patterns = ['burst'];
     assert.equal(hasActiveFilters(f), true);
     f = emptyFilters(); f.goal = { key: 'dmg_given', line: 1000 };
     assert.equal(hasActiveFilters(f), true);
@@ -457,17 +485,19 @@ describe('loss pattern filters', function () {
 
   it('ignores invalid pattern / goal / range values', function () {
     var f = emptyFilters();
-    f.pattern = 'deaths'; f.goal = { key: 'held_burst' }; f.focusRange = { after: '', until: '' };
+    f.patterns = ['deaths']; f.goal = { key: 'no_such_pattern' }; f.focusRange = { after: '', until: '' };
     assert.deepEqual(activeConditions(f), []);
     assert.equal(hasActiveFilters(f), false);
-    f.pattern = 'valueOf';
+    f.patterns = ['valueOf', 1, null];
+    assert.deepEqual(activeConditions(f), []);
+    f.patterns = 'burst';
     assert.deepEqual(activeConditions(f), []);
     assert.equal(filterMatches(polar(10), f).length, 10);
   });
 
   it('filters by sheet pattern (null = undecidable is excluded)', function () {
     var ms = polar(20).concat([makeMatch({ date: '2025-07-01 10:00', actions: [], partner_actions: [] })]);
-    var f = emptyFilters(); f.pattern = 'burst';
+    var f = emptyFilters(); f.patterns = ['burst'];
     var got = filterMatches(ms, f);
     assert.ok(got.length > 0 && got.every(function (m) { return !m.win; }));
   });
@@ -477,14 +507,14 @@ describe('loss pattern filters', function () {
     var ms = polar(20).concat([noFall]);
     var f = emptyFilters(); f.goal = { key: 'dmg_given', line: 1000 };
     var a = filterMatches(ms, f).length;
-    f.pattern = 'fall_first';
+    f.patterns = ['fall_first'];
     var b = filterMatches(ms, f).length;
     assert.ok(b > 0);
     assert.equal(b, a - 1);
   });
 
   it('does not repeat a condition chosen both from home and the sheet', function () {
-    var f = emptyFilters(); f.goal = { key: 'burst' }; f.pattern = 'burst';
+    var f = emptyFilters(); f.goal = { key: 'burst' }; f.patterns = ['burst', 'burst'];
     assert.deepEqual(activeConditions(f), [{ key: 'burst' }]);
     assert.equal(appliedFilterLabels(f).length, 0);
     assert.equal(removableFilterLabels(f).length, 1);
@@ -513,7 +543,7 @@ describe('loss pattern filters', function () {
 
   it('builds labels', function () {
     var f = emptyFilters();
-    f.pattern = 'burst';
+    f.patterns = ['burst'];
     f.goal = { key: 'dmg_given', line: 1500 };
     f.focusRange = { after: '2025-06-01 00:00', until: '' };
     assert.deepEqual(appliedFilterLabels(f), ['試合の展開: 1機目で覚醒せず落ちた']);
@@ -522,6 +552,33 @@ describe('loss pattern filters', function () {
       { field: 'focusRange', label: '挑戦中のミッションの試合' },
     ]);
     assert.deepEqual(activeConditions(f), [{ key: 'dmg_given', line: 1500 }, { key: 'burst' }]);
+  });
+
+  it('combines several patterns with AND or OR', function () {
+    function death(t) { return { action: 'death', action_start_sec: t, action_end_sec: 0 }; }
+    function burstAct(s, e) { return { action: 'exbst-f', action_start_sec: s, action_end_sec: e }; }
+    // a: 先落ち・1機目覚醒なし / b: 先落ちだが先に覚醒 / c: 後落ち・1機目覚醒なし / d: 落ちていない
+    var a = makeMatch({ date: '2025-07-01 10:00', actions: [death(30)], partner_actions: [death(60)] });
+    var b = makeMatch({ date: '2025-07-01 10:05', actions: [burstAct(10, 20), death(30)], partner_actions: [death(60)] });
+    var c = makeMatch({ date: '2025-07-01 10:10', actions: [death(70)], partner_actions: [death(60)] });
+    var d = makeMatch({ date: '2025-07-01 10:15', actions: [burstAct(10, 20)], partner_actions: [death(60)] });
+    var ms = [a, b, c, d];
+    var f = emptyFilters(); f.patterns = ['fall_first', 'burst'];
+    assert.deepEqual(filterMatches(ms, f), [a]);
+    f.patternMode = 'or';
+    assert.deepEqual(filterMatches(ms, f), [a, b, c]);
+    // goal は展開の絞り方にかかわらず必ず当てはまる
+    f.goal = { key: 'fall_order', avoid: 'second' };
+    assert.deepEqual(filterMatches(ms, f), [c]);
+  });
+
+  it('labels several patterns with the mode', function () {
+    var f = emptyFilters(); f.patterns = ['burst', 'fall_first'];
+    assert.deepEqual(appliedFilterLabels(f), ['試合の展開（すべて当てはまる）: 1機目で覚醒せず落ちた ほか1']);
+    f.patternMode = 'or';
+    assert.deepEqual(appliedFilterLabels(f), ['試合の展開（どれかに当てはまる）: 1機目で覚醒せず落ちた ほか1']);
+    f.patterns = ['fall_first'];
+    assert.deepEqual(appliedFilterLabels(f), ['試合の展開: 先落ちした']);
   });
 
   it('matches the mission count for every mission, also within a single MS', function () {
@@ -549,5 +606,154 @@ describe('loss pattern filters', function () {
     });
     assert.equal(evaluateGoal({ key: 'dmg_given', line: 1000 }, all.filter(function (m) { return m.date > dateAt(4); }), 10).marks.length, 10);
     assert.ok(evaluateGoal({ key: 'burst' }, all.filter(function (m) { return m.date > dateAt(30); }), 10).marks.length < 10);
+  });
+});
+
+describe('対戦形式の絞り込み', function () {
+  var matches = [makeMatch({ mode: 'shuffle' }), makeMatch({ mode: 'fixed' }), makeMatch({})];
+
+  it('既定(all)は形式不明を含めて全件', function () {
+    assert.strictEqual(filterMatches(matches, emptyFilters()).length, 3);
+    assert.strictEqual(hasActiveFilters(emptyFilters()), false);
+  });
+
+  it('形式を選ぶとその形式だけになり、適用中の条件に出る', function () {
+    var f = Object.assign(emptyFilters(), { mode: 'fixed' });
+    assert.deepStrictEqual(filterMatches(matches, f).map(function (m) { return m.mode; }), ['fixed']);
+    assert.strictEqual(hasActiveFilters(f), true);
+    assert.deepStrictEqual(appliedFilterLabels(f), ['対戦形式: 固定']);
+  });
+
+  it('想定外の値はレポートの filterByMode と同じく絞らない', function () {
+    var f = Object.assign(emptyFilters(), { mode: 'solo' });
+    assert.strictEqual(filterMatches(matches, f).length, 3);
+    assert.strictEqual(hasActiveFilters(f), false);
+  });
+});
+
+describe('メモがある試合の絞り込み', function () {
+  var notes = [{ id: 'n1', text: 't', enemies: ['シャアザク'], my_ms: '', date: '', pinned: false }];
+  var hit = makeMatch({ date: '2025-06-15 14:30' });
+  var miss = makeMatch({ date: '2025-06-15 15:00', opponent1_ms: 'ジオング', opponent2_ms: 'ゲルググ' });
+  var f = Object.assign(emptyFilters(), { noteEnemies: true });
+
+  it('noteEnemies で印のある試合だけ残る', function () {
+    assert.deepStrictEqual(filterMatches([hit, miss], f, notes), [hit]);
+  });
+  it('noteEnemies のメモが自機を指定していると、自機が違う試合では残らない', function () {
+    var mine = [Object.assign({}, notes[0], { my_ms: 'ザク' })];
+    assert.deepStrictEqual(filterMatches([hit], f, mine), []);
+    assert.deepStrictEqual(filterMatches([makeMatch({ ms: 'ザク' })], f, mine).length, 1);
+  });
+  it('敵機の無いメモでも、自機か僚機が合えば残る', function () {
+    var own = [{ id: 'n2', text: 't', enemies: [], my_ms: 'ザク', partner_ms: '', date: '', pinned: false }];
+    assert.deepStrictEqual(filterMatches([makeMatch({ ms: 'ザク' })], f, own).length, 1);
+    assert.deepStrictEqual(filterMatches([hit], f, own), []);
+  });
+  it('noteEnemies で notes を渡さないと0件、noteEnemies が偽なら notes を見ない', function () {
+    assert.deepStrictEqual(filterMatches([hit, miss], f), []);
+    assert.deepStrictEqual(filterMatches([hit, miss], emptyFilters()), [hit, miss]);
+  });
+  it('noteEnemies は hasActiveFilters を真にし、適用中の文言が出る', function () {
+    assert.strictEqual(hasActiveFilters(emptyFilters()), false);
+    assert.strictEqual(hasActiveFilters(f), true);
+    assert.ok(appliedFilterLabels(f).includes('メモがある試合'));
+    assert.deepStrictEqual(appliedFilterLabels(emptyFilters()), []);
+  });
+  it('メモが使えないときは noteEnemies を外し、使えるときはそのまま返す', function () {
+    assert.strictEqual(withNoteAvailability(f, false).noteEnemies, false);
+    assert.strictEqual(withNoteAvailability(f, true), f);
+    assert.strictEqual(f.noteEnemies, true);
+  });
+});
+
+describe('熟練度・階級・スコア順位の絞り込み', function () {
+  var run = function (m, patch) { return filterMatches(m, Object.assign(emptyFilters(), patch)); };
+
+  it('proficiencyLabel は⭐/Master/Legendに変換し、未知は生値・空は空', function () {
+    var cases = [['blue0', '⭐0'], ['blue5', '⭐5'], ['bronze1', '⭐6'], ['bronze5', '⭐10'], ['silver5', '⭐15'], ['gold2', '⭐17'], ['gold5', '⭐20'], ['master', 'Master'], ['legend', 'Legend']];
+    cases.forEach(function (c) { assert.strictEqual(proficiencyLabel(c[0]), c[1]); });
+    assert.strictEqual(proficiencyLabel('foo'), 'foo');
+    assert.strictEqual(proficiencyLabel('gold6'), 'gold6');
+    assert.strictEqual(proficiencyLabel('blue6'), 'blue6');
+    assert.strictEqual(proficiencyLabel('bronze0'), 'bronze0');
+    assert.strictEqual(proficiencyLabel(''), '');
+    assert.strictEqual(proficiencyLabel(undefined), '');
+  });
+
+  it('collectMsOptions.proficiencies は序列順で空を出さない', function () {
+    var ms = ['zzz', 'blue0', 'silver3', 'legend', 'aaa', 'gold1', '', 'gold1', 'master', 'blue4', 'bronze2'].map(function (p) { return makeMatch({ proficiency: p }); });
+    var ps = collectMsOptions(ms).proficiencies;
+    assert.deepStrictEqual(ps.map(function (o) { return o.name; }), ['legend', 'master', 'gold1', 'silver3', 'bronze2', 'blue4', 'blue0', 'aaa', 'zzz']);
+    assert.deepStrictEqual(ps.map(function (o) { return o.label; }), ['Legend', 'Master', '⭐16', '⭐13', '⭐7', '⭐4', '⭐0', 'aaa', 'zzz']);
+    assert.strictEqual(ps[2].matches, 2);
+  });
+
+  it('myProficiencyList は OR で絞る', function () {
+    var ms = ['gold2', 'master', 'silver1'].map(function (p) { return makeMatch({ proficiency: p }); });
+    assert.deepStrictEqual(run(ms, { myProficiencyList: ['gold2', 'silver1'] }).map(function (m) { return m.proficiency; }), ['gold2', 'silver1']);
+  });
+
+  it('myGradeList は段の境界で絞る', function () {
+    var ms = [41, 40, 39, 38, 37, 25].map(function (g) { return makeMatch({ grade: g }); });
+    var got = function (keys) { return run(ms, { myGradeList: keys }).map(function (m) { return m.grade; }); };
+    assert.deepStrictEqual(got(['inf']), [41]);
+    assert.deepStrictEqual(got(['e1']), [40, 39, 38]);
+    assert.deepStrictEqual(got(['e4']), [37]);
+    assert.deepStrictEqual(got(['ace']), [25]);
+  });
+
+  it('enemyGradeList は2人平均(切り捨て)で、片方欠落は除外', function () {
+    var ms = [
+      makeMatch({ opponent1_grade: 41, opponent2_grade: 36 }), // 38 → e1
+      makeMatch({ opponent1_grade: 41, opponent2_grade: 35 }), // 38
+      makeMatch({ opponent1_grade: 41, opponent2_grade: 34 }), // 37 → e4
+      makeMatch({ opponent1_grade: 41 }),
+    ];
+    assert.strictEqual(run(ms, { enemyGradeList: ['e1'] }).length, 2);
+    assert.strictEqual(run(ms, { enemyGradeList: ['e4'] }).length, 1);
+  });
+
+  it('scoreRankList は数値化して比較し、0/未定義は除外', function () {
+    var ms = [1, 2, 3, 0, undefined].map(function (r) { return makeMatch({ score_ranking: r }); });
+    assert.deepStrictEqual(run(ms, { scoreRankList: ['1', '2'] }).map(function (m) { return m.score_ranking; }), [1, 2]);
+  });
+
+  it('相方の熟練度・階級・順位で絞る', function () {
+    var ms = [
+      makeMatch({ partner_proficiency: 'gold2', partner_grade: 41, partner_score_ranking: 1 }),
+      makeMatch({ partner_proficiency: 'blue3', partner_grade: 25, partner_score_ranking: 4 }),
+      makeMatch({ partner_proficiency: 'master', partner_grade: 39, partner_score_ranking: 2 }),
+    ];
+    var pp = function (patch) { return run(ms, patch).map(function (m) { return m.partner_proficiency; }); };
+    assert.deepStrictEqual(pp({ partnerProficiencyList: ['gold2', 'blue3'] }), ['gold2', 'blue3']);
+    assert.deepStrictEqual(pp({ partnerGradeList: ['inf', 'e1'] }), ['gold2', 'master']);
+    assert.deepStrictEqual(pp({ partnerScoreRankList: ['4'] }), ['blue3']);
+    assert.deepStrictEqual(pp({ myProficiencyList: ['gold2'] }), [], '自機の条件は相方の値を見ない');
+    var opts = collectMsOptions(ms).partnerProficiencies;
+    assert.deepStrictEqual(opts.map(function (o) { return o.label; }), ['Master', '⭐17', '⭐3']);
+  });
+
+  it('欠落した旧試合は条件指定で除外され、未指定なら残る', function () {
+    var ms = [makeMatch({})];
+    assert.strictEqual(run(ms, {}).length, 1);
+    ['myProficiencyList', 'myGradeList', 'enemyGradeList', 'scoreRankList', 'partnerProficiencyList', 'partnerGradeList', 'partnerScoreRankList'].forEach(function (k) {
+      var p = {}; p[k] = [/Proficiency/.test(k) ? 'gold2' : /rank/i.test(k) ? '1' : 'inf'];
+      assert.strictEqual(run(ms, p).length, 0, k);
+    });
+  });
+
+  it('適用中の条件ラベルと hasActiveFilters', function () {
+    var f = Object.assign(emptyFilters(), {
+      myProficiencyList: ['gold2', 'master'], myGradeList: ['inf'], enemyGradeList: ['e1', 'ace'], scoreRankList: ['1', '2'],
+      partnerProficiencyList: ['blue0'], partnerGradeList: ['ace'], partnerScoreRankList: ['3'],
+    });
+    assert.deepStrictEqual(appliedFilterLabels(f), ['自機熟練度: ⭐17 ほか1', '僚機熟練度: ⭐0', '自分の順位: 1位 ほか1', '相方の順位: 3位',
+      '自分の階級: ∞', '相方の階級: Ace', '相手の階級: Extreme 1〜3 ほか1']);
+    assert.deepStrictEqual(appliedFilterLabels(emptyFilters()), []);
+    ['myProficiencyList', 'myGradeList', 'enemyGradeList', 'scoreRankList', 'partnerProficiencyList', 'partnerGradeList', 'partnerScoreRankList'].forEach(function (k) {
+      var g = {}; g[k] = ['1'];
+      assert.strictEqual(hasActiveFilters(Object.assign(emptyFilters(), g)), true, k);
+    });
   });
 });

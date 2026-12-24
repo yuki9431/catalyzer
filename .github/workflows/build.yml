@@ -3,15 +3,13 @@ name: Build
 on:
   push:
     branches: [main, develop]
-    # イメージ内容の同一性は下流の content key（後述）で判定し、内容が変わらない
-    # 変更は再ビルド・デプロイともに自動で no-op になる。ここでは人手の
-    # Pulumi.*.yaml・deploy.yml だけの変更でビルドを起動しない最小限の除外のみ行う。
+    # イメージに効かない infra/app と deploy.yml だけの変更ではビルドしない(それ以外は content key で no-op になる)
     paths-ignore:
-      - "infra/app/Pulumi.*.yaml"
+      - "infra/app/**"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
-# main は prod、それ以外（develop・手動実行した作業ブランチ）は stg に出す
+# main は prod、develop は stg に出す(environment stg は main・develop のみ)
 env:
   STACK: ${{ github.ref == 'refs/heads/main' && 'prod' || 'stg' }}
 
@@ -22,6 +20,10 @@ concurrency:
 jobs:
   check-deploy-label:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
     outputs:
       no-deploy: ${{ steps.check.outputs.no-deploy }}
     steps:
@@ -68,32 +70,30 @@ jobs:
     needs: check-deploy-label
     if: needs.check-deploy-label.outputs.no-deploy != 'true'
     runs-on: ubuntu-latest
+    # ビルドは全 ref で stg の身元で行い、prod の身元はデプロイだけが使う
+    environment: stg
     permissions:
       contents: write
       id-token: write
       actions: write
-    env:
-      # 起動時のバージョン確認HTTPリクエストを省略（CIでは通知不要）
-      PULUMI_SKIP_UPDATE_CHECK: "true"
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-
-      - name: Install dependencies
-        working-directory: infra/app
-        run: npm ci
+      # 公開 repo のジョブログにプロジェクト ID・番号を出さない。auth が環境変数に書き出す前に登録する
+      - name: Mask GCP identifiers
+        env:
+          SA: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+          WIF_PROVIDER: ${{ secrets.WIF_PROVIDER }}
+        run: '"$GITHUB_WORKSPACE/.github/scripts/mask-gcp-ids.sh"'
 
       - id: auth
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
           service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
 
-      - uses: google-github-actions/setup-gcloud@v3
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
       - name: Compute image content key
         id: key
@@ -126,33 +126,28 @@ jobs:
             # 未登録の secret は空文字になり、gcloud は空の SA を拒否せず既定 SA で黙ってビルドするため止める
             BUILD_SA="${{ secrets.BUILD_SERVICE_ACCOUNT }}"
             test -n "$BUILD_SA" || { echo "::error::BUILD_SERVICE_ACCOUNT が未設定"; exit 1; }
+            # staging 先を指定すると gcloud がバケット一覧(所有者確認)を要しない
             gcloud builds submit --config cloudbuild.yaml --substitutions=_IMAGE="$IMAGE_KEY" \
-              --service-account="$BUILD_SA"
+              --service-account="$BUILD_SA" \
+              --gcs-source-staging-dir="gs://${GOOGLE_CLOUD_PROJECT}_cloudbuild/source"
             # コミットSHAからも辿れるよう、同一イメージに追跡用タグを付与（失敗してもデプロイは止めず警告に留める）
             gcloud artifacts docker tags add "$IMAGE_KEY" "$IMAGE_SHA" \
               || echo "::warning::追跡用タグ付与に失敗: ${{ github.sha }}"
           fi
 
-      - name: Update Pulumi config with new image
-        working-directory: infra/app
+      - name: Update image tag
+        env:
+          KEY: ${{ steps.key.outputs.key }}
         run: |
-          pulumi login gs://${{ secrets.PULUMI_STATE_BUCKET }}
-          pulumi stack select "$STACK"
-          # --secret は毎回ランダムnonceで再暗号化し、同値でも state に差分を生む。
-          # 復号済みの現在値と一致するなら config set 自体を打たず、無駄な差分＝
-          # 無駄なデプロイを防ぐ。
-          current=$(pulumi config get exvs-app:image 2>/dev/null || echo "")
-          if [ "$current" = "${{ steps.key.outputs.image }}" ]; then
-            echo "image 変更なし（$current）— config set をスキップ"
-          else
-            pulumi config set exvs-app:image "${{ steps.key.outputs.image }}" --secret
-          fi
+          f="infra/app/${STACK}.tfvars"
+          sed -i -E "s/^image_tag = \".*\"$/image_tag = \"${KEY}\"/" "$f"
+          grep -qx "image_tag = \"${KEY}\"" "$f" || { echo "::error::$f の image_tag を書き換えられない"; exit 1; }
 
-      - name: Commit updated Pulumi config
+      - name: Commit updated image tag
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "infra/app/Pulumi.${STACK}.yaml"
+          git add "infra/app/${STACK}.tfvars"
           if git diff --cached --quiet; then
             echo "イメージ内容に変更なし — commit せず、デプロイはスキップされる"
             echo "CHANGED=false" >> "$GITHUB_ENV"
@@ -180,7 +175,7 @@ jobs:
       contents: write
       actions: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -195,6 +190,8 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          # checkout は origin/main を起動時の SHA に戻すので、build が積んだ image 更新コミットを取り直す
+          git fetch origin main
           git checkout develop
           BEFORE=$(git rev-parse HEAD)
           if ! git merge --no-edit origin/main; then
@@ -208,6 +205,6 @@ jobs:
           fi
           git push origin develop
           # GITHUB_TOKEN の push は build を起動しないため、イメージに効く変更があれば stg を明示的に再ビルドする
-          if [ "$NO_DEPLOY" != "true" ] && ! git diff --quiet "$BEFORE" HEAD -- . ':!infra/app/Pulumi.*.yaml' ':!.github/workflows/deploy.yml'; then
+          if [ "$NO_DEPLOY" != "true" ] && ! git diff --quiet "$BEFORE" HEAD -- . ':!infra/app' ':!.github/workflows/deploy.yml'; then
             gh workflow run build.yml --ref develop
           fi

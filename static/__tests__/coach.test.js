@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeActionPlan, evaluateGoal, isValidGoal } from '../analysis/coach.js';
+import { computeActionPlan, evaluateGoal, focusSince, isValidGoal } from '../analysis/coach.js';
 import { goalPattern, testPattern } from '../analysis/patterns.js';
 
 function makeMatch(overrides) {
@@ -67,6 +67,7 @@ describe('computeActionPlan', function () {
     assert.equal(death.title, '被撃墜を1回以内に抑える');
     assert.match(death.detail, /^2回以上撃墜された試合は20戦中6戦（勝率0%）。/);
     // 20戦12勝。2回撃墜の6戦がそれ以外(14戦12勝)並みに勝てれば約17.1勝
+    assert.deepEqual([death.total, death.bad_win_rate, death.good_win_rate], [20, 0, 86]);
     assert.equal(death.win_rate_from, 60);
     assert.equal(death.win_rate_to, 85.7);
     // 影響度は全体勝率の見込み上昇 % で、見込み勝率の上がり幅と一致する
@@ -476,5 +477,16 @@ describe('burst-endgame missions', function () {
     var ms = build(ovMatch).concat([makeMatch({ date: dateAt(20), actions: [] })]);
     var a = computeActionPlan(ms).actions.filter(function (x) { return x.key === 'ov_solo'; })[0];
     assert.match(a.detail, /20戦中10戦/);
+  });
+});
+
+describe('focusSince', function () {
+  it('最新の試合日時を返す（10戦を超えて貯まった試合も次の10戦に持ち越さない）', function () {
+    var ms = [{ date: '2026/11/01 10:00' }, { date: '2026/11/03 21:30' }, { date: '2026/11/02 12:00' }];
+    assert.equal(focusSince(ms), '2026/11/03 21:30');
+  });
+  it('試合が無ければ空文字（全試合が対象）', function () {
+    assert.equal(focusSince([]), '');
+    assert.equal(focusSince(null), '');
   });
 });

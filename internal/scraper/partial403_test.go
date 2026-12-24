@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +26,7 @@ type fakeSite struct {
 	deny403After int    // 詳細ページをこの件数まで返し、以降は 403(0 なら返し続ける)
 	denyPages    string // この param の日別試合一覧で 403 を返す("*" は全日)
 	rankpage     int    // 戦績トップの応答: 0 は通常、403 は拒否、302 はログイン画面へのリダイレクト
+	needCookie   string // 空でなければ、この名前の Cookie が無い戦績トップをログイン画面へ 302 する
 
 	mu       sync.Mutex
 	detailed int
@@ -38,6 +40,27 @@ func (f *fakeSite) RoundTrip(r *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
+func (f *fakeSite) lacksCookie(r *http.Request) bool {
+	if f.needCookie == "" {
+		return false
+	}
+	_, err := r.Cookie(f.needCookie)
+	return err != nil
+}
+
+// fakePicons は試合 i の人型アイコン数(偶数=シャッフル1、奇数=固定2)
+func fakePicons(i int) int { return 1 + i%2 }
+
+// fakeStreak は試合 i の公式の連勝数(1連勝は公式が表示しない)
+func fakeStreak(i int) int { return 1 + i%3 }
+
+func fakeStreakLabel(i int) string {
+	if fakeStreak(i) < 2 {
+		return ""
+	}
+	return fmt.Sprintf(`<p class="col-light fz-m fw-b">%d<span class="fz-xs fw-n">WINS</span></p>`, fakeStreak(i))
+}
+
 func detailURL(param string, i int) string {
 	return fmt.Sprintf("%s/match_detail?pi=%s-m%02d", fakeBase, param, i)
 }
@@ -48,7 +71,7 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/exvs2ib/login":
 		b.WriteString(`<ul><li class="item">news</li></ul>`)
-	case r.URL.Path == "/exvs2ib/results/classmatch/fight" && f.rankpage == http.StatusFound:
+	case r.URL.Path == "/exvs2ib/results/classmatch/fight" && (f.rankpage == http.StatusFound || f.lacksCookie(r)):
 		w.Header().Set("Location", "https://web.vsmobile.jp/exvs2ib/login")
 		w.WriteHeader(http.StatusFound)
 		return
@@ -71,7 +94,8 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Sscanf(r.URL.Query().Get("page"), "%d", &page)
 		b.WriteString("<ul>")
 		for i := (page - 1) * f.perPage; i < page*f.perPage && i < len(f.hours); i++ {
-			fmt.Fprintf(&b, `<li class="item"><a href="%s" class="right-arrow vs-detail win"><p class="datetime fz-ss">%s</p></a></li>`, detailURL(param, i), f.hours[i])
+			fmt.Fprintf(&b, `<li class="item"><a href="%s" class="right-arrow vs-detail win"><p class="datetime fz-ss">%s</p><div class="line-badge rank fz-ss">クラス<span class="picon-wrap">%s</span></div><div class="result-wrap"><div class="result-img win"></div>%s<div class="result-img lose"></div></div></a></li>`,
+				detailURL(param, i), f.hours[i], strings.Repeat(`<span class="picon"></span>`, fakePicons(i)), fakeStreakLabel(i))
 		}
 		b.WriteString("</ul>")
 		next := "javascript:void(0);"
@@ -271,5 +295,97 @@ func TestScraping_RankpageForbidden(t *testing.T) {
 	_, _, err := ScrapingWithOption("", "", time.Time{}, ScrapingOption{SavedJar: jar})
 	if !errors.Is(err, ErrAccessDenied) || IsSessionExpired(err) {
 		t.Fatalf("ErrAccessDenied(失効でない)を期待したが got: %v", err)
+	}
+}
+
+// 一覧で判別した対戦形式と連勝数が、詳細ページから作る4人全員に入る
+func TestScraping_ListInfoReachesAllPlayers(t *testing.T) {
+	t.Setenv("SCRAPER_THROTTLE_DELAY_MS", "0")
+	orig := http.DefaultTransport
+	site := newSite([]string{"2026/10/03"}, 4, 4, 4)
+	http.DefaultTransport = site
+	t.Cleanup(func() { http.DefaultTransport = orig })
+	jar, _ := cookiejar.New(nil)
+
+	want := map[string]string{}
+	wantStreak := map[string]int{}
+	for i := range site.hours {
+		mode := model.MatchModeShuffle
+		if fakePicons(i) == 2 {
+			mode = model.MatchModeFixed
+		}
+		want[model.MatchIDFromURL(detailURL("d0", i))] = mode
+		wantStreak[model.MatchIDFromURL(detailURL("d0", i))] = fakeStreak(i)
+	}
+	got, _, err := ScrapingWithOption("", "", time.Time{}, ScrapingOption{SavedJar: jar})
+	if err != nil || len(got) != len(site.hours)*4 {
+		t.Fatalf("取得: %d 件 err=%v", len(got), err)
+	}
+	for _, sc := range got {
+		if sc.MatchMode != want[sc.MatchID] {
+			t.Errorf("MatchID=%s PlayerNo=%d: MatchMode=%q, want %q", sc.MatchID, sc.PlayerNo, sc.MatchMode, want[sc.MatchID])
+		}
+		if sc.WinStreak != wantStreak[sc.MatchID] {
+			t.Errorf("MatchID=%s PlayerNo=%d: WinStreak=%d, want %d", sc.MatchID, sc.PlayerNo, sc.WinStreak, wantStreak[sc.MatchID])
+		}
+	}
+}
+
+func jarWithCookie(name string) http.CookieJar {
+	jar, _ := cookiejar.New(nil)
+	u, _ := url.Parse("https://web.vsmobile.jp/")
+	if name != "" {
+		jar.SetCookies(u, []*http.Cookie{{Name: name, Value: "v", Path: "/"}})
+	}
+	return jar
+}
+
+// 有効な jar では Relogin を呼ばず、失効なら1回だけ呼んで新しい jar でやり直し、戻り値もその jar
+func TestReloginOnlyWhenSavedJarExpired(t *testing.T) {
+	t.Setenv("SCRAPER_THROTTLE_DELAY_MS", "0")
+	orig := http.DefaultTransport
+	site := newSite([]string{"2026/10/03"}, 2, 2, 4)
+	site.needCookie = "sid"
+	http.DefaultTransport = site
+	t.Cleanup(func() { http.DefaultTransport = orig })
+
+	calls := 0
+	fresh := jarWithCookie("sid")
+	opt := ScrapingOption{Relogin: func() (http.CookieJar, error) { calls++; return fresh, nil }}
+
+	opt.SavedJar = jarWithCookie("sid")
+	if _, _, err := ScrapingWithOption("", "", time.Time{}, opt); err != nil || calls != 0 {
+		t.Fatalf("有効な jar: err=%v calls=%d", err, calls)
+	}
+	opt.SavedJar = jarWithCookie("")
+	got, jar, err := ScrapingWithOption("", "", time.Time{}, opt)
+	if err != nil || calls != 1 || len(got) == 0 {
+		t.Fatalf("失効: err=%v calls=%d n=%d", err, calls, len(got))
+	}
+	if jar != fresh {
+		t.Error("戻り値が新しい jar ではない")
+	}
+}
+
+// Relogin が ErrLoginFailed なら失効扱い、通信エラーなら失効ではない
+func TestReloginFailureClassification(t *testing.T) {
+	orig := http.DefaultTransport
+	site := newSite([]string{"2026/10/03"}, 1, 1, 4)
+	site.needCookie = "sid"
+	http.DefaultTransport = site
+	t.Cleanup(func() { http.DefaultTransport = orig })
+
+	run := func(rerr error) error {
+		_, _, err := ScrapingWithOption("", "", time.Time{}, ScrapingOption{
+			SavedJar: jarWithCookie(""),
+			Relogin:  func() (http.CookieJar, error) { return nil, rerr },
+		})
+		return err
+	}
+	if err := run(fmt.Errorf("拒否: %w", ErrLoginFailed)); !IsSessionExpired(err) {
+		t.Errorf("ErrLoginFailed なのに失効扱いでない: %v", err)
+	}
+	if err := run(errors.New("通信エラー")); err == nil || IsSessionExpired(err) {
+		t.Errorf("通信エラーが失効扱い: %v", err)
 	}
 }

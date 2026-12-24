@@ -480,6 +480,11 @@
     "Cost": 2000
   },
   {
+    "Name": "ガンダムエクシア",
+    "ImageURL": "https://resource.exvs2ib.vsmobile.jp/images/ffe246560197b94547690de1cef081d142b01e7dec36cb6874c816ac333feda9df79124514cf65b03364e17bcadafa2c4ea00582d05975855221fb0d3586139f.jpg",
+    "Cost": 2000
+  },
+  {
     "Name": "ガンダムエピオン",
     "ImageURL": "https://resource.exvs2ib.vsmobile.jp/images/59685b4d64fa06e16b76d65532d87361fed6aaf916d88f8a74aa781582ac4e0d23858df0203a3a559f1f004c35ce3a91f2c23abbc132d2d7718a0d56440633b3.jpg",
     "Cost": 3000
@@ -763,6 +768,11 @@
     "Name": "ゲドラフ",
     "ImageURL": "https://resource.exvs2ib.vsmobile.jp/images/782305d1641143a5e135dc2cae63525612861c57e8150e3cee4ee7f1602d419206042471ba68f85efd8002d4290420dbf213cb3dbb02838b93454c5a091ed282.jpg",
     "Cost": 2000
+  },
+  {
+    "Name": "ゲルググ・ウェルテクス・テスタロッサ",
+    "ImageURL": "https://resource.exvs2ib.vsmobile.jp/images/eb660177e9dcb5ded9c961859940b6cc669635e300a3cff4bcdf87510bfb342dc5bbe74dca947c7a8874843b71858e55fcc2031752b52e8aa24776031b21d582.jpg",
+    "Cost": 2500
   },
   {
     "Name": "コレンカプル",
@@ -1208,6 +1218,11 @@
     "Name": "マラサイ",
     "ImageURL": "https://resource.exvs2ib.vsmobile.jp/images/e099e616c6aa4da23f0336d9558f09ff081e46f9303ad3c5954b9fad2cdb5cf4cf4d873e7d6603ca223bdfb45b4cf5203d782ef7cfacc880b208448ebd581a07.jpg",
     "Cost": 2000
+  },
+  {
+    "Name": "ミカエリス",
+    "ImageURL": "https://resource.exvs2ib.vsmobile.jp/images/7f7c3107d13ec6c0310e442570eb2a34f2203f972b63747f7d3cae3591ede1346162279952941a77b2ac703675f4394c912f5724c08c65fbaa47c4bb149e416b.jpg",
+    "Cost": 2500
   },
   {
     "Name": "メッサーラ",

@@ -1,11 +1,17 @@
 package pipeline
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/cookiejar"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/yuki9431/catalyzer/internal/model"
+	"github.com/yuki9431/catalyzer/internal/passkey"
 	"github.com/yuki9431/catalyzer/internal/scraper"
 )
 
@@ -69,5 +75,253 @@ func TestShouldDeleteSession(t *testing.T) {
 				t.Errorf("shouldDeleteSession = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestScrapeErrorMessage(t *testing.T) {
+	expired := scrapeErrorMessage(scraper.ErrLoginFailed, true)
+	denied := scrapeErrorMessage(fmt.Errorf("x: %w", scraper.ErrAccessDenied), true)
+	if denied == expired {
+		t.Fatalf("セッション使用中の 403 が失効と同じ文言: %q", denied)
+	}
+	// app.js は「セッション」を含むエラーでログイン画面に戻す
+	if strings.Contains(denied, "セッション") {
+		t.Errorf("403 の文言に「セッション」を含む: %q", denied)
+	}
+	if !strings.Contains(denied, "時間をおいて") {
+		t.Errorf("403 の文言が再試行を促していない: %q", denied)
+	}
+	if got := scrapeErrorMessage(scraper.ErrAccessDenied, false); got != denied {
+		t.Errorf("403 の文言がセッション有無で違う: %q / %q", got, denied)
+	}
+	if !strings.Contains(expired, "セッション") {
+		t.Errorf("失効の文言: %q", expired)
+	}
+	// セッション使用中の 401 も失効なので、ログイン画面に戻る文言にする
+	if got := scrapeErrorMessage(fmt.Errorf("x: %w", scraper.ErrUnauthorized), true); got != expired {
+		t.Errorf("セッション使用中の 401 = %q, want %q", got, expired)
+	}
+	if got := scrapeErrorMessage(scraper.ErrLoginFailed, false); strings.Contains(got, "セッション") {
+		t.Errorf("パスワードのログイン失敗に「セッション」を含む: %q", got)
+	}
+}
+
+func TestFailScrapeOn403(t *testing.T) {
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	tests := []struct {
+		name         string
+		ctx          context.Context
+		err          error
+		usingSession bool
+		wantBlocked  bool
+		wantStatus   model.JobStatus
+	}{
+		{"セッション使用中の 403 はブロック", context.Background(), fmt.Errorf("x: %w", scraper.ErrAccessDenied), true, true, model.StatusError},
+		{"パスワードでの 403 はブロック", context.Background(), scraper.ErrAccessDenied, false, true, model.StatusError},
+		{"ログイン失敗はブロックしない", context.Background(), scraper.ErrLoginFailed, false, false, model.StatusError},
+		{"5xx はブロックしない", context.Background(), scraper.ErrServerError, true, false, model.StatusError},
+		{"キャンセル済みの 403 はブロックしない", canceled, scraper.ErrAccessDenied, true, false, model.StatusCancelled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			j := &Job{ID: "t", UserKey: "user1", ctx: tt.ctx}
+			var blocked []string
+			failScrape(j, tt.err, tt.usingSession, []On403Func{func(k string) { blocked = append(blocked, k) }})
+			if tt.wantBlocked {
+				if len(blocked) != 1 || blocked[0] != "user1" {
+					t.Errorf("on403 = %v, want [user1]", blocked)
+				}
+			} else if len(blocked) != 0 {
+				t.Errorf("on403 が呼ばれた: %v", blocked)
+			}
+			if j.Status != tt.wantStatus {
+				t.Errorf("Status = %v, want %v", j.Status, tt.wantStatus)
+			}
+		})
+	}
+}
+
+func TestRunStopsWhenRejectedAfterLogin(t *testing.T) {
+	jar, _ := cookiejar.New(nil)
+	j := NewJob()
+	j.UserKey = "gate-test"
+	j.SavedJar = jar
+	j.AfterLogin = func(string) (func(), string) { return nil, "拒否" }
+
+	Run(j, "", "")
+
+	snap := j.Snapshot()
+	if snap.Status != model.StatusError || snap.Error != "拒否" {
+		t.Fatalf("拒否の文言でエラーになるはず: status=%s error=%q", snap.Status, snap.Error)
+	}
+	if snap.PreliminaryReport != "" || snap.LoggedIn {
+		t.Errorf("拒否したジョブは速報もログイン済みも出さない")
+	}
+}
+
+func TestRunPasswordPathLogsInBeforeGate(t *testing.T) {
+	orig := newCookieJar
+	t.Cleanup(func() { newCookieJar = orig })
+	var order []string
+	gate := func(string) (func(), string) { order = append(order, "gate"); return nil, "拒否" }
+
+	newCookieJar = func(string, string) (http.CookieJar, error) {
+		order = append(order, "login")
+		return nil, fmt.Errorf("ログインに失敗: %w", scraper.ErrLoginFailed)
+	}
+	j := NewJob()
+	j.AfterLogin = gate
+	Run(j, "user@example.com", "wrong")
+	if snap := j.Snapshot(); len(order) != 1 || !strings.HasPrefix(snap.Error, "ログインに失敗しました") {
+		t.Fatalf("ログイン失敗では判定を呼ばずログイン失敗の文言: order=%v error=%q", order, snap.Error)
+	}
+
+	order = nil
+	newCookieJar = func(string, string) (http.CookieJar, error) {
+		order = append(order, "login")
+		return cookiejar.New(nil)
+	}
+	j = NewJob()
+	j.AfterLogin = gate
+	Run(j, "user@example.com", "pw")
+	if strings.Join(order, ",") != "login,gate" || j.Snapshot().Error != "拒否" {
+		t.Errorf("ログイン成功後に判定する: order=%v error=%q", order, j.Snapshot().Error)
+	}
+}
+
+type fakePasskeys struct {
+	regCalls, revokeCalls int
+	reloginUser           string
+	reloginCtxErr         error
+	result                passkey.Result
+}
+
+func (f *fakePasskeys) Register(context.Context, string, http.CookieJar) passkey.Result {
+	f.regCalls++
+	return f.result
+}
+
+func (f *fakePasskeys) Relogin(ctx context.Context, userKey string) (http.CookieJar, error) {
+	f.reloginUser = userKey
+	f.reloginCtxErr = ctx.Err()
+	return cookiejar.New(nil)
+}
+
+func (f *fakePasskeys) Revoke(context.Context, string, http.CookieJar) (passkey.RevokeResult, error) {
+	f.revokeCalls++
+	return passkey.RevokeRemoved, nil
+}
+
+// フックを差し替える。http.DefaultTransport は触らないが package 変数なので並列にしない
+func stubPasskeyRun(t *testing.T, fp *fakePasskeys, scrape func(opt scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error)) {
+	t.Helper()
+	origP, origS, origC := passkeys, scrapeWithOption, newCookieJar
+	t.Cleanup(func() { passkeys, scrapeWithOption, newCookieJar = origP, origS, origC })
+	passkeys = fp
+	newCookieJar = func(string, string) (http.CookieJar, error) { return cookiejar.New(nil) }
+	scrapeWithOption = func(_, _ string, _ time.Time, opt scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
+		return scrape(opt)
+	}
+}
+
+func TestRunRegistersPasskeyOnlyWithConsent(t *testing.T) {
+	fp := &fakePasskeys{result: passkey.Registered}
+	stubPasskeyRun(t, fp, func(scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
+		return nil, nil, errors.New("stop")
+	})
+
+	j := NewJob()
+	Run(j, "u@example.com", "pw")
+	if fp.regCalls != 0 || j.Snapshot().PasskeyResult != "" {
+		t.Errorf("同意が無いのに登録: calls=%d", fp.regCalls)
+	}
+
+	j = NewJob()
+	j.RegisterPasskey = true
+	Run(j, "u@example.com", "pw")
+	if fp.regCalls != 1 || j.Snapshot().PasskeyResult != "registered" {
+		t.Errorf("同意ありで登録されない: calls=%d result=%q", fp.regCalls, j.Snapshot().PasskeyResult)
+	}
+	if fp.revokeCalls != 0 {
+		t.Errorf("エラー終了で解除した: %d", fp.revokeCalls)
+	}
+
+	jar, _ := cookiejar.New(nil)
+	j = NewJob()
+	j.RegisterPasskey = true
+	j.SavedJar = jar
+	Run(j, "u@example.com", "")
+	if fp.regCalls != 1 {
+		t.Errorf("SavedJar では登録しない: calls=%d", fp.regCalls)
+	}
+}
+
+func TestRunRevokesPasskeyWhenCancelledAfterRegister(t *testing.T) {
+	fp := &fakePasskeys{result: passkey.Registered}
+	j := NewJob()
+	j.RegisterPasskey = true
+	stubPasskeyRun(t, fp, func(scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
+		CancelJob(j.ID)
+		return nil, nil, scraper.ErrCanceled
+	})
+	Run(j, "u@example.com", "pw")
+	if j.Snapshot().Status != model.StatusCancelled || fp.revokeCalls != 1 {
+		t.Errorf("status=%s revokeCalls=%d", j.Snapshot().Status, fp.revokeCalls)
+	}
+}
+
+// スクレイピング成功後(Status は done/error のまま)にキャンセルされても解除する
+func TestRegisterPasskeyRevokesWhenCancelledAfterScrape(t *testing.T) {
+	for _, cancel := range []bool{true, false} {
+		fp := &fakePasskeys{result: passkey.Registered}
+		orig := passkeys
+		passkeys = fp
+		j := NewJob()
+		done := registerPasskey(j, nil)
+		jobsMu.Lock()
+		j.Status = model.StatusDone
+		jobsMu.Unlock()
+		if cancel {
+			CancelJob(j.ID)
+		}
+		done()
+		passkeys = orig
+		if want := map[bool]int{true: 1, false: 0}[cancel]; fp.revokeCalls != want {
+			t.Errorf("cancel=%v revokeCalls=%d want %d", cancel, fp.revokeCalls, want)
+		}
+	}
+}
+
+func TestRunPassesReloginForSavedJar(t *testing.T) {
+	fp := &fakePasskeys{}
+	var opt scraper.ScrapingOption
+	var reloginErr error
+	stubPasskeyRun(t, fp, func(o scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
+		opt = o
+		if o.Relogin == nil {
+			return nil, nil, errors.New("stop")
+		}
+		// 実行中(ctx が生きている間)に呼ぶ
+		_, reloginErr = o.Relogin()
+		return nil, nil, errors.New("stop")
+	})
+	jar, _ := cookiejar.New(nil)
+	j := NewJob()
+	j.SavedJar = jar
+	j.UserKey = "uk"
+	Run(j, "", "")
+	if opt.Relogin == nil {
+		t.Fatal("Relogin が渡っていない")
+	}
+	if reloginErr != nil || fp.reloginUser != "uk" || fp.reloginCtxErr != nil {
+		t.Errorf("err=%v user=%q ctxErr=%v", reloginErr, fp.reloginUser, fp.reloginCtxErr)
+	}
+
+	opt = scraper.ScrapingOption{}
+	j = NewJob()
+	Run(j, "u@example.com", "pw")
+	if opt.Relogin != nil {
+		t.Error("パスワードログインでは Relogin を渡さない")
 	}
 }

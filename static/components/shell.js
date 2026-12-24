@@ -1,9 +1,11 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from '../htm-preact-standalone.js';
-import { Panel } from './ui.js';
+import { Dropdown, Panel } from './ui.js';
 import { RowList, Notice, ToggleGroup } from './parts.js';
 import { describeStatus, errorMessage } from '../lib/autorefresh.js';
+import { passkeyRow, passkeyStatus, revokeNotice } from '../lib/passkey.js';
 import { PULL_IDLE, pullStep, pullReady, BAR_SHOWN, nextBar } from '../lib/topbar.js';
 import { TAB_SEEN_KEY, markSeen, tabBadges } from '../lib/tabseen.js';
+import { EXPORT_PERIODS, keepMs, reportFileName } from '../analysis/report-export.js';
 import { buildShareText, SVG_X, SVG_BSKY, SVG_LINE, SVG_COPY, SVG_CHECK } from '../lib/format.js';
 
 // --- 画面切替(下部タブバー) ---
@@ -12,25 +14,37 @@ export var VIEW_KEY = 'catalyzer_view';
 export var TAB_ITEMS = [
   { key: 'home', label: 'ホーム' },
   { key: 'report', label: 'レポート' },
-  { key: 'search', label: '試合検索' },
-  { key: 'classrecord', label: '総合戦歴' },
+  { key: 'search', label: '試合一覧' },
+  { key: 'notes', label: 'メモ' },
   { key: 'more', label: 'その他' },
 ];
 
+// その他の下の画面(下部タブには出さず、親タブを選択中として扱う)
+var SUB_VIEWS = { classrecord: 'more' };
+
+export function tabOf(view) {
+  return Object.prototype.hasOwnProperty.call(SUB_VIEWS, view) ? SUB_VIEWS[view] : view;
+}
+
+// 表示中のタブ(下の画面を開いているときは親タブ)には付けない
+export function tabDot(badges, key, view) {
+  return !!badges && key !== tabOf(view) && !!badges[key];
+}
+
 // アイコンは描画ごとに新しい vnode を返す(vnode の使い回しを避ける)
-var TAB_ICONS = {
+export var TAB_ICONS = {
   home: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6" /></svg>`; },
   report: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>`; },
-  search: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>`; },
-  classrecord: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" /></svg>`; },
+  search: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1.2" /><circle cx="4.5" cy="12" r="1.2" /><circle cx="4.5" cy="18" r="1.2" /></svg>`; },
+  notes: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18l-4 1zM14 7l3 3" /></svg>`; },
   more: function () { return html`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>`; },
 };
 
-// 保存値が TAB_ITEMS の key ならそれ、他(未保存・未知・例外)は起動時と同じ home
+// 保存値が TAB_ITEMS か SUB_VIEWS の key ならそれ、他(未保存・未知・例外)は起動時と同じ home
 export function readView() {
   try {
     var v = localStorage.getItem(VIEW_KEY);
-    return TAB_ITEMS.some(function (t) { return t.key === v; }) ? v : 'home';
+    return TAB_ITEMS.some(function (t) { return t.key === v; }) || Object.prototype.hasOwnProperty.call(SUB_VIEWS, v) ? v : 'home';
   } catch (e) {
     return 'home';
   }
@@ -80,14 +94,19 @@ export function useTabBadges(userKey, signals, view) {
 function TabBar({ view, onNavigate, badges }) {
   return html`<nav class="tabbar" aria-label="画面切替" data-ui="tabbar">
     ${TAB_ITEMS.map(function (t) {
-      var dot = badges && badges[t.key];
-      return html`<button type="button" class="tabbar-item" data-ui="tabbar-item" aria-current=${view === t.key ? 'page' : undefined}
+      var dot = tabDot(badges, t.key, view);
+      return html`<button type="button" class="tabbar-item" data-ui="tabbar-item" aria-current=${tabOf(view) === t.key ? 'page' : undefined}
         onClick=${function () { onNavigate(t.key); }}><span class="tabbar-icon">${TAB_ICONS[t.key]()}${dot && html`<span class="tabbar-dot" data-ui="tabbar-dot"></span>`}</span>${t.label}${dot && html`<span class="visually-hidden">(更新あり)</span>`}</button>`;
     })}
   </nav>`;
 }
 
 // --- 共有 ---
+
+// 非セキュアな接続では navigator.clipboard 自体が無い
+function copyText(text) {
+  return navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('clipboard unavailable'));
+}
 
 function CopyButton({ text }) {
   var ref = useState('');
@@ -97,9 +116,7 @@ function CopyButton({ text }) {
     setTimeout(function () { setResult(''); }, 2000);
   }
   function handleCopy() {
-    // 非セキュアな接続では navigator.clipboard 自体が無い
-    var p = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('clipboard unavailable'));
-    p.then(function () { show('copied'); }, function () { show('failed'); });
+    copyText(text).then(function () { show('copied'); }, function () { show('failed'); });
   }
   var copied = result === 'copied';
   var label = copied ? 'コピー済み' : result === 'failed' ? '失敗' : 'コピー';
@@ -193,9 +210,100 @@ function AutoRefreshSettings({ autoRefresh }) {
   </div>`;
 }
 
+// --- 設定: パスキー ---
+// passkey = { load(), remove(), epoch() }(app.js から props で注入。epoch はセッション確立ごとに増え、変わると load し直す)。使えない・読み込み中は何も描かない(基準画像を変えない)
+function PasskeySettings({ passkey }) {
+  var stRef = useState(null), st = stRef[0], setSt = stRef[1];
+  var noteRef = useState(null), note = noteRef[0], setNote = noteRef[1];
+  var busyRef = useState(false), busy = busyRef[0], setBusy = busyRef[1];
+  var alive = useRef(true);
+  useEffect(function () { return function () { alive.current = false; }; }, []);
+  // セッションの確立(初回分析の完了)で取り直す。速報中は Cookie が無く未登録に見えるため
+  var epoch = passkey && passkey.epoch ? passkey.epoch() : 0;
+  useEffect(function () {
+    if (!passkey) return undefined;
+    var live = true;
+    passkey.load().then(function (res) {
+      var next = passkeyStatus(res);
+      if (live && alive.current && next) setSt(next);
+    });
+    return function () { live = false; };
+  }, [epoch]);
+  if (!passkey || !st) return null;
+
+  function revoke() {
+    setBusy(true);
+    passkey.remove().then(function (res) {
+      if (!alive.current) return;
+      setBusy(false);
+      if (res.status === 200 && res.body) {
+        setSt({ available: true, registered: false });
+        setNote(revokeNotice(res.body.result));
+      } else {
+        setNote(revokeNotice(res.body && res.body.result) || { tone: 'error', message: 'パスキーを解除できませんでした。時間をおいてやり直してください。' });
+      }
+    });
+  }
+
+  var row = passkeyRow(st.registered);
+  return html`<div class="auto-refresh" data-ui="passkey-settings">
+    <${RowList} rows=${[row]} />
+    ${row.canRevoke && html`<button type="button" class="more-btn-sub" disabled=${busy} onClick=${revoke}>パスキーを解除</button>`}
+    ${note && html`<${Notice} tone=${note.tone}>${note.message}</${Notice}>`}
+  </div>`;
+}
+
+// --- AI に渡すレポート ---
+
+function saveText(filename, text) {
+  var url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Safari は click 直後に revoke すると保存に失敗することがある
+  setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+}
+
+var EXPORT_SUB = { '': 'Markdown をクリップボードにコピーします', copied: 'コピーしました。AI のチャットに貼り付けてください', failed: 'コピーできませんでした。ダウンロードをお試しください', empty: 'この期間・機体の試合がありません' };
+
+function ReportExport({ report }) {
+  var ref = useState('');
+  var status = ref[0], setStatus = ref[1];
+  var pRef = useState('all'), period = pRef[0], setPeriod = pRef[1];
+  var mRef = useState(''), setMs = mRef[1];
+  var msOptions = report.msOptions(period);
+  var ms = keepMs(msOptions, mRef[0]);
+  // 選んだ機体がその期間に無ければ選択ごと外す(期間を戻しても復活させない)
+  function choosePeriod(p) { setPeriod(p); setMs(keepMs(report.msOptions(p), mRef[0])); }
+  function show(r) {
+    setStatus(r);
+    setTimeout(function () { setStatus(''); }, 3000);
+  }
+  // 生成は押したときだけ行う(描画のたびに全集計を回さない)。clipboard の操作起点を保つため同期で作る
+  function run(key) {
+    var text = report.build({ period: period, ms: ms });
+    if (!text) { show('empty'); return; }
+    if (key === 'download') { saveText(reportFileName(new Date()), text); return; }
+    copyText(text).then(function () { show('copied'); }, function () { show('failed'); });
+  }
+  var rows = [
+    { key: 'copy', main: 'レポートをコピー', sub: EXPORT_SUB[status] },
+    { key: 'download', main: 'レポートをダウンロード', sub: status === 'empty' ? EXPORT_SUB.empty : 'Markdown ファイル(.md)で保存します' },
+  ];
+  return html`<div data-ui="report-export">
+    <p class="more-lead">選んだ期間・機体の集計を AI エージェントが読める形にまとめます。プレイヤー名は含めません。</p>
+    <div class="more-field" data-ui="report-export-period"><span>期間</span><${Dropdown} value=${period} options=${EXPORT_PERIODS} noClear onChange=${choosePeriod} /></div>
+    <div class="more-field" data-ui="report-export-ms"><span>機体</span><${Dropdown} value=${ms} options=${msOptions} placeholder="全機体" onChange=${setMs} /></div>
+    <${RowList} rows=${rows} onSelect=${run} />
+  </div>`;
+}
+
 // --- その他画面 ---
 
-export function MoreView({ shareData, onLogout, onRebuildCache, onReanalyze, autoRefresh }) {
+export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, passkey, onClassRecord }) {
   var ref = useState(false);
   var confirming = ref[0], setConfirming = ref[1];
   var hasShare = !!(shareData && shareData.length);
@@ -211,16 +319,24 @@ export function MoreView({ shareData, onLogout, onRebuildCache, onReanalyze, aut
     { key: 'refetch', main: '試合データを取得し直す', sub: 'サーバーから全件を再取得します', expand: confirmPanel || null },
     { key: 'vsmobile', main: 'ガンダムモバイルを開く', sub: '外部サイト', href: 'https://web.vsmobile.jp/exvs2ib/' },
   ];
+  var classRows = [{ key: 'classrecord', main: '総合戦歴', sub: 'ガンダムモバイルの通算戦績と通算記録' }];
   var accountRows = [{ key: 'logout', main: 'ログアウト', sub: '保存したログイン情報と端末内の試合データを削除します', tone: 'danger' }];
   return html`<div data-ui="more">
     <div class="more-brand" data-ui="more-brand"><img src="logo.svg" alt="catalyzer" /></div>
+    <${Panel} title="戦績">
+      <div data-ui="more-classrecord"><${RowList} rows=${classRows} onSelect=${function () { onClassRecord(); }} /></div>
+    </${Panel}>
     ${hasShare && html`<${Panel} title="結果を共有">
       <p class="more-lead">最多使用の機体と敵機との相性を文章にして共有します。</p>
       <${ShareArea} shareData=${shareData} />
     </${Panel}>`}
+    ${report && html`<${Panel} title="レポート出力">
+      <${ReportExport} report=${report} />
+    </${Panel}>`}
     <${Panel} title="設定">
       <${ThemeSettings} />
       <${AutoRefreshSettings} autoRefresh=${autoRefresh} />
+      <${PasskeySettings} passkey=${passkey} />
     </${Panel}>
     <${Panel} title="データ">
       <${RowList} rows=${dataRows} onSelect=${function (k) { if (k === 'reanalyze') onReanalyze(); else if (k === 'refetch') setConfirming(!confirming); }} />

@@ -1,9 +1,8 @@
 IMAGE_NAME := exvs-analyzer
 PORT ?= 8080
 
-.PHONY: build run restart stop test test-js ui-preview ui-check ui-baseline extract-grades \
-	pulumi-shared-install pulumi-shared-init pulumi-shared-preview pulumi-shared-shell \
-	pulumi-app-install pulumi-app-init pulumi-app-preview pulumi-app-shell
+.PHONY: build run restart stop test test-js ui-preview ui-check ui-baseline extract-grades update-geoip-apnic \
+	tofu-shared-plan tofu-shared-apply tofu-app-plan tofu-app-apply
 
 ## Docker イメージをビルド（キャッシュなし）
 build:
@@ -26,23 +25,26 @@ stop:
 
 ## Go テストを実行
 test:
-	docker run --rm -v "$(CURDIR)":/app -w /app golang:1.26-alpine go test ./internal/...
+	docker run --rm -v "$(CURDIR)":/app -w /app golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968 go test ./internal/...
 
-## フロントエンド（JS）テストを実行
+## JS テストを実行（フロントエンド・ui-check・CI スクリプト。CI スクリプトのテストは bash と jq が要る）
 test-js:
-	node --test 'static/__tests__/*.test.js' 'tools/ui-check/*.test.js'
+	node --test 'static/__tests__/*.test.js' 'tools/ui-check/*.test.js' '.github/scripts/*.test.js'
 
 ## サンプルデータのUIプレビューを起動（http://127.0.0.1:8090/__preview/）
 ui-preview:
 	node tools/ui-check/server.js
 
-## 全画面をヘッドレスChromeで撮影し基準画像と比較（要: Google Chrome）
+## 全画面をヘッドレスChromeで撮影し検査（要: Google Chrome。基準画像との比較は PR の CI で行う）
 ui-check:
 	node tools/ui-check/check.js
 
-## 基準画像を現在の描画で更新
+## CI(PR の ui-baseline ラベル)が撮った基準画像を取り込む（例: make ui-baseline RUN=<run-id>。gh run download は上書きしないので一時ディレクトリを経由する）
 ui-baseline:
-	node tools/ui-check/check.js --update
+	@test -n "$(RUN)" || { echo "RUN=<run-id> を指定する"; exit 1; }
+	rm -rf tmp/ui-baseline
+	gh run download $(RUN) -n ui-baseline -D tmp/ui-baseline
+	cp tmp/ui-baseline/* tools/ui-check/baseline/
 
 ## Firestoreから未登録グレードURLを抽出
 extract-grades:
@@ -51,78 +53,36 @@ extract-grades:
 		-e GCP_PROJECT=$$(gcloud config get-value project 2>/dev/null) \
 		-e FIRESTORE_DATABASE \
 		-e GOOGLE_APPLICATION_CREDENTIALS=/root/.config/gcloud/application_default_credentials.json \
-		golang:1.26-alpine go run ./cmd/extract-grades
+		golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968 go run ./cmd/extract-grades
 
-PULUMI_IMAGE := pulumi/pulumi:latest
-PULUMI_STATE_BUCKET ?= exvs2ib-analyzer-pulumi-state
-STACK ?= prod
+## 国別アクセス制限の補完リスト(APNIC の JP 割当)を取り直す
+update-geoip-apnic:
+	docker run --rm -v "$(CURDIR)":/app -w /app \
+		golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968 go run ./cmd/update-geoip-apnic
 
-# shared用（スタック固定: dev）
-PULUMI_SHARED_LOGIN = pulumi login gs://$(PULUMI_STATE_BUCKET) && pulumi stack select shared
-PULUMI_SHARED_RUN = docker run --rm --entrypoint "" \
-	-v "$(CURDIR)/infra/shared":/infra \
-	-v "$(HOME)/.config/gcloud":/root/.config/gcloud \
-	-w /infra \
-	-e CLOUDSDK_CORE_PROJECT=$$(gcloud config get-value project 2>/dev/null) \
-	-e GOOGLE_APPLICATION_CREDENTIALS=/root/.config/gcloud/application_default_credentials.json \
-	$(PULUMI_IMAGE)
+# OpenTofu。state_bucket と image_uri は TF_VAR_* で渡す(手元は infra/.envrc)。project は gcloud の設定から入れる
+TOFU_ENV = TF_VAR_project=$${TF_VAR_project:-$$(gcloud config get-value project 2>/dev/null)}
+TOFU_SHARED = $(TOFU_ENV) tofu -chdir=infra/shared
+TOFU_APP = $(TOFU_ENV) tofu -chdir=infra/app
+# STACK は明示必須(既定値で prod に当てない)
+APP_VARS = -var-file=$(if $(filter prod stg,$(STACK)),$(STACK),$(error STACK=prod か STACK=stg を指定する)).tfvars
 
-# app用（STACK変数で環境切り替え: prod / stg）
-PULUMI_APP_LOGIN = pulumi login gs://$(PULUMI_STATE_BUCKET) && pulumi stack select $(STACK)
-PULUMI_APP_RUN = docker run --rm --entrypoint "" \
-	-v "$(CURDIR)/infra/app":/infra \
-	-v "$(HOME)/.config/gcloud":/root/.config/gcloud \
-	-w /infra \
-	-e CLOUDSDK_CORE_PROJECT=$$(gcloud config get-value project 2>/dev/null) \
-	-e GOOGLE_APPLICATION_CREDENTIALS=/root/.config/gcloud/application_default_credentials.json \
-	$(PULUMI_IMAGE)
+## shared: plan（refresh 付き）
+tofu-shared-plan:
+	$(TOFU_SHARED) init -input=false -reconfigure
+	$(TOFU_SHARED) plan -input=false
 
-## === shared（環境非依存リソース） ===
+## shared: apply（手動で実行する）
+tofu-shared-apply:
+	$(TOFU_SHARED) init -input=false -reconfigure
+	$(TOFU_SHARED) apply
 
-## shared: 依存パッケージをインストール
-pulumi-shared-install:
-	$(PULUMI_SHARED_RUN) npm install
+## app: plan（refresh 付き。STACK=prod|stg が必須）
+tofu-app-plan:
+	$(TOFU_APP) init -input=false -reconfigure $(APP_VARS)
+	$(TOFU_APP) plan -input=false $(APP_VARS)
 
-## shared: バックエンドにログイン＆スタック初期化
-pulumi-shared-init:
-	$(PULUMI_SHARED_RUN) sh -c "pulumi login gs://$(PULUMI_STATE_BUCKET) && pulumi stack init shared || pulumi stack select shared"
-
-## shared: インフラ変更のプレビュー
-pulumi-shared-preview:
-	$(PULUMI_SHARED_RUN) sh -c "$(PULUMI_SHARED_LOGIN) && pulumi preview"
-
-## shared: シェルで入る（pulumi up はここで実行）
-pulumi-shared-shell:
-	docker run --rm -it --entrypoint "" \
-		-v "$(CURDIR)/infra/shared":/infra \
-		-v "$(HOME)/.config/gcloud":/root/.config/gcloud \
-		-w /infra \
-		-e CLOUDSDK_CORE_PROJECT=$$(gcloud config get-value project 2>/dev/null) \
-		-e GOOGLE_APPLICATION_CREDENTIALS=/root/.config/gcloud/application_default_credentials.json \
-		$(PULUMI_IMAGE) \
-		sh -c "$(PULUMI_SHARED_LOGIN) && sh"
-
-## === app（環境ごとにデプロイ: STACK=prod|stg） ===
-
-## app: 依存パッケージをインストール
-pulumi-app-install:
-	$(PULUMI_APP_RUN) npm install
-
-## app: バックエンドにログイン＆スタック初期化
-pulumi-app-init:
-	$(PULUMI_APP_RUN) sh -c "pulumi login gs://$(PULUMI_STATE_BUCKET) && pulumi stack init $(STACK) || pulumi stack select $(STACK)"
-
-## app: インフラ変更のプレビュー（STACK=prod|stg）
-pulumi-app-preview:
-	$(PULUMI_APP_RUN) sh -c "$(PULUMI_APP_LOGIN) && pulumi preview"
-
-## app: シェルで入る（pulumi up はここで実行。STACK=prod|stg）
-pulumi-app-shell:
-	docker run --rm -it --entrypoint "" \
-		-v "$(CURDIR)/infra/app":/infra \
-		-v "$(HOME)/.config/gcloud":/root/.config/gcloud \
-		-w /infra \
-		-e CLOUDSDK_CORE_PROJECT=$$(gcloud config get-value project 2>/dev/null) \
-		-e GOOGLE_APPLICATION_CREDENTIALS=/root/.config/gcloud/application_default_credentials.json \
-		$(PULUMI_IMAGE) \
-		sh -c "$(PULUMI_APP_LOGIN) && sh"
+## app: apply（通常は deploy が行う。手元で当てるときは最新を pull してから。古い tfvars だと image が戻る）
+tofu-app-apply:
+	$(TOFU_APP) init -input=false -reconfigure $(APP_VARS)
+	$(TOFU_APP) apply $(APP_VARS)

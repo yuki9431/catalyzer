@@ -13,10 +13,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// sessionTTL はセッションドキュメントの有効期間。Cookie の MaxAge（server.sessionMaxAge = 30日）
-// と揃える。SaveSession が expire_at に now+sessionTTL を書き、Firestore の TTL ポリシー
-// （infra/shared/firestore.ts の sessions.expire_at）が期限到来後に浮いたドキュメントを
-// 自動削除する。TTL の削除時刻はフィールド値そのものなので ServerTimestamp は使えない。
+// sessionTTL は expire_at(TTL ポリシーの削除時刻。ServerTimestamp は使えない)に書く寿命。Cookie の MaxAge と揃える
 const sessionTTL = 30 * 24 * time.Hour
 
 // ErrSessionNotFound は対象セッションが存在しない(ログアウト済み)ことを表す。
@@ -129,10 +126,48 @@ func UpdateSessionJar(ctx context.Context, token string, encryptedJar []byte) er
 	return nil
 }
 
+// RefreshSession は既存セッションの jar と期限を更新する。ドキュメントが無ければ ErrSessionNotFound を返し作り直さない。
+func RefreshSession(token string, encryptedJar []byte) error {
+	c := getClient()
+	if c == nil {
+		return fmt.Errorf("firestore client not initialized")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+	defer cancel()
+
+	_, err := c.Collection("sessions").Doc(token).Update(ctx, []firestore.Update{
+		{Path: "jar", Value: base64.StdEncoding.EncodeToString(encryptedJar)},
+		{Path: "updated_at", Value: firestore.ServerTimestamp},
+		{Path: "expire_at", Value: time.Now().Add(sessionTTL)},
+	})
+	if err != nil {
+		return sessionUpdateError(err)
+	}
+	return nil
+}
+
+// ExtendSession は期限だけを now+sessionTTL に延ばす。ドキュメントが無ければ ErrSessionNotFound を返し作り直さない。
+func ExtendSession(token string) error {
+	c := getClient()
+	if c == nil {
+		return fmt.Errorf("firestore client not initialized")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+	defer cancel()
+
+	_, err := c.Collection("sessions").Doc(token).Update(ctx, []firestore.Update{
+		{Path: "expire_at", Value: time.Now().Add(sessionTTL)},
+	})
+	if err != nil {
+		return sessionUpdateError(err)
+	}
+	return nil
+}
+
 // sessionUpdateError は生エラーが doc パス(token)を含むので、sentinel か code だけに落とす。
 func sessionUpdateError(err error) error {
 	if status.Code(err) == codes.NotFound {
 		return ErrSessionNotFound
 	}
-	return fmt.Errorf("update session jar: %s", status.Code(err))
+	return fmt.Errorf("update session: %s", status.Code(err))
 }

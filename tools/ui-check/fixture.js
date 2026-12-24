@@ -35,7 +35,7 @@ function actions(r, deaths, bursts, end) {
 function overlimit(list, k, end, fire, standby) {
   if (k === 0) return;
   list.push({ action: 'ov', action_start_sec: standby, action_end_sec: k === 2 ? fire : end });
-  if (k === 2) list.push({ action: 'exbst-ov', action_start_sec: fire, action_end_sec: 0 });
+  if (k === 2) list.push({ action: 'exbst-ov', action_start_sec: fire, action_end_sec: Math.min(fire + 10, end) });
   list.sort(function (a, b) { return a.action_start_sec - b.action_start_sec; });
 }
 
@@ -51,6 +51,29 @@ function opponent(r, m, prefix, name, ms) {
   m[prefix + '_ex_dmg'] = r.int(0, 600);
   m[prefix + '_proficiency'] = r.pick(['gold1', 'silver3', 'master']);
   m[prefix + '_score_ranking'] = r.int(1, 4);
+}
+
+// 階級(通し番号。∞=41)は乱数を消費せず試合番号で決める。形式不明と11試合に1つは階級なし
+var OPP_GRADES = [[41, 41], [41, 39], [39, 38], [37, 35], [34, 31], [28, 24], [41, 41], [15, 12], [8, 5]];
+var PARTNER_GRADES = [41, 41, 39, 36, 33, 25];
+function grades(m, i) {
+  if (!m.mode || i % 11 === 10) return;
+  var o = OPP_GRADES[Math.floor(i / 2) % OPP_GRADES.length];
+  m.grade = 41;
+  m.partner_grade = PARTNER_GRADES[i % PARTNER_GRADES.length];
+  m.opponent1_grade = o[0];
+  m.opponent2_grade = o[1];
+}
+
+// 新しい2日分だけ公式の連勝数を持たせる。それより前は取得前の試合として画面側の推定に任せる
+function officialStreaks(matches) {
+  var from = DAYS[DAYS.length - 2];
+  var prev = 0;
+  matches.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (m) {
+    if (m.date < from) return;
+    prev = m.win ? (prev > 0 && prev < 10 ? prev + 1 : 1) : 0;
+    if (m.win) m.win_streak = prev;
+  });
 }
 
 export function generateMatches() {
@@ -76,9 +99,12 @@ export function generateMatches() {
       partner_score: r.int(300, 1200), partner_kills: r.int(0, 5), partner_deaths: pDeaths,
       partner_dmg_given: r.int(500, 2000) * 10, partner_dmg_taken: r.int(500, 1800) * 10, partner_ex_dmg: r.int(0, 700),
       bursts: bursts, partner_bursts: pBursts,
-      proficiency: 'gold2', partner_proficiency: 'silver1',
+      // 乱数を消費せず試合番号で決める(検索の熟練度の並び順を画面で確かめる)
+      proficiency: ['gold2', 'master', 'silver3', 'bronze1', 'legend'][i % 5], partner_proficiency: 'silver1',
       score_ranking: r.int(1, 4), partner_score_ranking: r.int(1, 4),
       arcade: 'テスト店舗',
+      // 乱数を消費せず試合番号で決める。7試合に1つは形式不明(取得前のデータ)
+      mode: i % 7 === 6 ? undefined : i % 3 === 0 ? 'fixed' : 'shuffle',
       game_end_sec: end,
       match_id: ('0000000' + Math.floor(r() * 4294967296).toString(16)).slice(-8) + ('0000000' + i.toString(16)).slice(-8),
     };
@@ -93,8 +119,10 @@ export function generateMatches() {
     m.opponent2_actions = actions(r, m.opponent2_deaths, m.opponent2_bursts, end);
     var oppFire = end - 10 - Math.floor(i / 9) % 2 * 20;
     overlimit(m.opponent1_actions, Math.floor(i / 3) % 3, end, oppFire, oppFire - 25);
+    grades(m, i);
     matches.push(m);
   }
+  officialStreaks(matches);
   return matches;
 }
 
@@ -123,6 +151,19 @@ export function classRecord() {
       { label: '最大連勝数', value: 9, unit: '連勝' },
     ],
   };
+}
+
+// 架空のメモ6件(先頭 pins 件がピン留め。既定1件)。敵機は先頭の試合の相手(ストームレイダー・ヴァルキュリア)と、相性タブの苦手な敵機(ガルーダ零)。僚機は1件だけで、先頭の試合の僚機(ガルーダ零)。日時は固定
+export function notes(pins) {
+  var n = pins === undefined ? 1 : pins;
+  return [
+    { id: 'preview-note-1', text: '着地を見てから射撃を合わせる。', enemies: ['ストームレイダー'], my_ms: '', partner_ms: '', date: '', pinned: 0 < n, created_at: '2026-06-14T12:00:00Z', updated_at: '2026-06-15T12:00:00Z' },
+    { id: 'preview-note-2', text: '覚醒を吐かせてから前に出る。\n先落ちは避ける。', enemies: ['ストームレイダー'], my_ms: 'ストームレイダー', partner_ms: '', date: '', pinned: 1 < n, created_at: '2026-06-13T12:00:00Z', updated_at: '2026-06-14T12:00:00Z' },
+    { id: 'preview-note-3', text: '格闘の間合いに入らない。', enemies: ['ヴァルキュリア', 'ガルーダ零'], my_ms: '', partner_ms: '', date: '2026-06-15', pinned: 2 < n, created_at: '2026-06-12T12:00:00Z', updated_at: '2026-06-13T12:00:00Z' },
+    { id: 'preview-note-4', text: '夜は連敗しやすい。早めに切り上げる。', enemies: [], my_ms: '', partner_ms: '', date: '2026-06-15', pinned: 3 < n, created_at: '2026-06-11T12:00:00Z', updated_at: '2026-06-12T12:00:00Z' },
+    { id: 'preview-note-5', text: '開幕は前に出すぎない。', enemies: [], my_ms: '', partner_ms: 'ガルーダ零', date: '', pinned: 4 < n, created_at: '2026-06-10T12:00:00Z', updated_at: '2026-06-11T12:00:00Z' },
+    { id: 'preview-note-6', text: '距離を詰められたら無理に追わない。', enemies: ['ガルーダ零'], my_ms: '', partner_ms: '', date: '', pinned: 5 < n, created_at: '2026-06-09T12:00:00Z', updated_at: '2026-06-10T12:00:00Z' },
+  ];
 }
 
 export function msSvg(n) {

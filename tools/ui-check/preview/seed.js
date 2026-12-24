@@ -24,6 +24,8 @@ if (focusN > 0) {
     goal: goal, title: '与ダメ12500以上を取る', condition: '与ダメ12500以上', since: sorted[sorted.length - focusN - 1].date, win_rate_from: 50, win_rate_to: 58,
   } } }));
 }
+// ?legacy=1 は全試合の対戦形式と連勝数を消し、それらの記録前に取り込んだデータだけの状態を再現する(形式不明なら階級も無い)
+if (new URLSearchParams(location.search).get('legacy') === '1') matches.forEach(function (m) { delete m.mode; delete m.win_streak; delete m.grade; delete m.partner_grade; delete m.opponent1_grade; delete m.opponent2_grade; });
 await saveMatchesToDB(USER_KEY, matches, SCHEMA_VERSION);
 localStorage.setItem('catalyzer_user_key', USER_KEY);
 localStorage.setItem('catalyzer_class_record', JSON.stringify({ user_key: USER_KEY, record: classRecord() }));
@@ -34,7 +36,13 @@ if (location.search.includes('session=valid')) {
   localStorage.setItem('catalyzer_has_session', '1');
   document.cookie = 'preview_session=valid; path=/';
 }
+// ?pins=N はメモのピン留め件数を N 件にする(Cookie でモックの GET /notes が返す)
+var pinsP = new URLSearchParams(location.search).get('pins');
+if (pinsP !== null) document.cookie = 'preview_pins=' + Number(pinsP) + '; path=/';
+// ?passkey=registered はパスキー登録済みの状態にする(Cookie でモックの GET /passkey が返す)
+var passkeyP = new URLSearchParams(location.search).get('passkey');
+if (passkeyP === 'registered') document.cookie = 'preview_passkey=registered; path=/';
 // ?seen=N は各タブを試合数 N の時点で見たことにし、更新の点を再現する
 var seenN = Number(new URLSearchParams(location.search).get('seen'));
-if (seenN > 0) localStorage.setItem('catalyzer_tab_seen', JSON.stringify({ user_key: USER_KEY, seen: { home: seenN, report: seenN, search: seenN, classrecord: 1100 } }));
+if (seenN > 0) localStorage.setItem('catalyzer_tab_seen', JSON.stringify({ user_key: USER_KEY, seen: { home: seenN, report: seenN, search: seenN } }));
 location.replace('/');

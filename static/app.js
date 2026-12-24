@@ -4,12 +4,13 @@ import { FOCUS_KEY } from './components/report/action-plan.js';
 import { CLASS_RECORD_KEY, Report, Skeleton } from './components/report/report.js';
 import { VIEW_KEY } from './components/shell.js';
 import { TAB_SEEN_KEY } from './lib/tabseen.js';
-import { diffAfterParam, shouldPull } from './lib/autorefresh.js';
+import { diffAfterParam, shouldPull, createPeriodicPull } from './lib/autorefresh.js';
 import { Notice } from './components/parts.js';
 import { progressView } from './lib/progress.js';
 import { createRunLock } from './lib/runlock.js';
 import { navigationType, isStandalone, shouldReanalyzeOnReload } from './lib/launch.js';
 import { userKeyOf } from './lib/userkey.js';
+import { registerNotice, logoutRevokeNotice } from './lib/passkey.js';
 // 起動時は常にホーム。再分析での再マウントは保存した画面に戻す
 try { localStorage.setItem(VIEW_KEY, 'home'); } catch (e) {}
 
@@ -50,8 +51,8 @@ var activeJobId = null;
 var analysis = createRunLock();
 function analysisBusy() { return analysis.busy() || activeJobId !== null; }
 
-// 自動更新(サーバーが定期取得した試合)の取り込み。起動時と画面が前面に戻ったときに差分だけ取り、直近の取り込みから20秒は飛ばす
-var lastPullAt = 0; // 取り込みを試みた時刻(間隔制御用)
+// 自動更新(サーバーが定期取得した試合)の取り込み。起動時・前面復帰時と表示中の一定間隔で差分だけ取り、直近の touch 付きの取り込みから20秒は飛ばす
+var lastPullAt = 0; // touch 付きの取り込みを試みた時刻(間隔制御用)
 var lastImportedAt = 0; // 差分を保存できた時刻(画面表示用)
 var pulling = false;
 
@@ -264,39 +265,57 @@ async function reanalyzeWithSession(auto) {
   }
 }
 
-async function logout() {
-  // 実行中の分析ジョブがあればスクレイピングを中断し、ポーリングを停止する
-  var jid = activeJobId;
-  activeJobId = null;
-  analysis.release();
-  // キャンセルは撃ちっぱなし（await しない）。/cancel が詰まってもセッション削除・UIリセットを止めない
-  if (jid) {
-    try { fetch('/cancel/' + jid, { method: 'POST' }).catch(function () {}); } catch (e) {}
-  }
-  // await より先に消し、並行する取り込み・再構築の書き戻しを rebuildStale で止める
-  localStorage.removeItem('catalyzer_user_key');
-  localStorage.removeItem('catalyzer_has_session');
-  try {
-    await fetch('/session', { method: 'DELETE' });
-  } catch (e) {}
-  try { await clearAllMatches(); } catch (e) {}
-  clearUserState();
+var loggingOut = false;
 
-  clearProgress();
-  document.getElementById('status').style.display = 'none';
-  var rep = document.getElementById('report');
-  if (rep) { render(null, rep); rep.style.display = 'none'; }
-  var lf = document.getElementById('loginForm');
-  if (lf) lf.style.display = 'block';
-  var t = document.getElementById('pageTitle');
-  if (t) t.style.display = '';
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+async function logout() {
+  // 解除待ちの間の二重押しを防ぎ、処理中を見せる
+  if (loggingOut) return;
+  loggingOut = true;
+  var statusEl = document.getElementById('status'), statusTextEl = document.getElementById('statusText');
+  if (statusEl && statusTextEl) { statusTextEl.textContent = 'ログアウトしています...'; statusEl.style.display = 'block'; }
+  try {
+    // 実行中の分析ジョブがあればスクレイピングを中断し、ポーリングを停止する
+    var jid = activeJobId;
+    activeJobId = null;
+    analysis.release();
+    // キャンセルは撃ちっぱなし（await しない）。/cancel が詰まってもセッション削除・UIリセットを止めない
+    if (jid) {
+      try { fetch('/cancel/' + jid, { method: 'POST' }).catch(function () {}); } catch (e) {}
+    }
+    // await より先に消し、並行する取り込み・再構築の書き戻しを rebuildStale で止める
+    localStorage.removeItem('catalyzer_user_key');
+    localStorage.removeItem('catalyzer_has_session');
+    var revoked = null;
+    var delStatus = 0, delBody = null;
+    try {
+      var delRes = await fetch('/session', { method: 'DELETE' });
+      delStatus = delRes.status;
+      delBody = await delRes.json();
+    } catch (e) {}
+    revoked = logoutRevokeNotice(delStatus, delBody);
+    try { await clearAllMatches(); } catch (e) {}
+    clearUserState();
+
+    clearProgress();
+    document.getElementById('status').style.display = 'none';
+    var rep = document.getElementById('report');
+    if (rep) { render(null, rep); rep.style.display = 'none'; }
+    var lf = document.getElementById('loginForm');
+    if (lf) lf.style.display = 'block';
+    var t = document.getElementById('pageTitle');
+    if (t) t.style.display = '';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // ログアウトでは解除できなかった・結果が取れなかったときだけ知らせる
+    if (revoked && revoked.tone === 'warn') showNotice('warn', revoked.message);
+  } finally {
+    loggingOut = false;
+  }
 }
 
-// 自動更新の設定 API。通信失敗は status 0。合言葉は本文だけで送り、URL・ログ・storage に載せない
-async function autoRefreshCall(method, body) {
+// 設定・メモ API の共通呼び出し。通信失敗は status 0。本文(合言葉・メモ)は body だけで送り、URL・ログ・storage に載せない
+async function apiCall(method, path, body) {
   try {
-    var res = await fetch('/auto-refresh', {
+    var res = await fetch(path, {
       method: method,
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body ? JSON.stringify(body) : undefined,
@@ -311,12 +330,29 @@ async function autoRefreshCall(method, body) {
 
 var AUTO_REFRESH_ACTIONS = {
   lastImportedAt: function () { return lastImportedAt; },
-  load: function () { return autoRefreshCall('GET'); },
-  set: function (enabled, passphrase) { return autoRefreshCall('POST', enabled ? { enabled: true, passphrase: passphrase } : { enabled: false }); },
+  load: function () { return apiCall('GET', '/auto-refresh'); },
+  set: function (enabled, passphrase) { return apiCall('POST', '/auto-refresh', enabled ? { enabled: true, passphrase: passphrase } : { enabled: false }); },
+};
+
+// パスキーの登録状態と解除。解除の通知は呼び出し側(設定画面)が revokeNotice で作る
+var sessionEpoch = 0;
+var PASSKEY_ACTIONS = {
+  epoch: function () { return sessionEpoch; },
+  load: function () { return apiCall('GET', '/passkey'); },
+  remove: function () { return apiCall('DELETE', '/passkey'); },
+};
+
+// メモ API はセッション Cookie で本人を特定するので、ログイン状態を保持していないと使えない
+var NOTES_ACTIONS = {
+  available: function () { try { return !!localStorage.getItem('catalyzer_has_session'); } catch (e) { return false; } },
+  list: function () { return apiCall('GET', '/notes'); },
+  create: function (req) { return apiCall('POST', '/notes', req); },
+  update: function (id, req) { return apiCall('PUT', '/notes/' + encodeURIComponent(id), req); },
+  remove: function (id) { return apiCall('DELETE', '/notes/' + encodeURIComponent(id)); },
 };
 
 // report/ は app.js を import できない(循環)ため、操作は props で渡す
-var REPORT_ACTIONS = { onReanalyze: reAnalyze, canReanalyze: function () { return !analysisBusy(); }, pullEnabled: STANDALONE, onLogout: logout, onRebuildCache: rebuildCache, autoRefresh: AUTO_REFRESH_ACTIONS };
+var REPORT_ACTIONS = { onReanalyze: reAnalyze, canReanalyze: function () { return !analysisBusy(); }, pullEnabled: STANDALONE, onLogout: logout, onRebuildCache: rebuildCache, autoRefresh: AUTO_REFRESH_ACTIONS, passkey: PASSKEY_ACTIONS, notes: NOTES_ACTIONS };
 
 function showSkeleton() {
   var reportEl = document.getElementById('report');
@@ -443,11 +479,14 @@ async function rebuildCache() {
     return;
   }
 
+  // 分析と並行して取得・IndexedDB 書き込みをしない(#486)。ロックを取るので再構築中は分析も始まらない
+  if (analysisBusy()) { showRebuildError('分析が終わってから実行してください。'); return; }
+
   hideNotice();
   var rebuilt = false;
   rebuildingCache = true;
   try {
-    rebuilt = await rebuildCacheFromServer(userKey);
+    await analysis.run(async function () { rebuilt = await rebuildCacheFromServer(userKey); });
   } catch (e) {
   } finally {
     rebuildingCache = false;
@@ -517,7 +556,7 @@ async function analyze() {
     var res = await fetch('/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: username, password: password, remember: remember }),
+      body: JSON.stringify({ username: username, password: password, remember: remember, passkey: passkeyChecked() }),
     });
 
     var data = await res.json();
@@ -567,13 +606,18 @@ async function analyze() {
           await saveMatchesToDB(resultData.user_key, resultData.matches, resultData.schema_version);
         }
         clearRebuildError();
+        // Cookie はこの応答で発行される。epoch を描画より先に進め、設定画面が登録状態を取り直せるようにする
+        if (resultData.session_saved) sessionEpoch++;
         renderReport({ matches: resultData.matches, class_record: resultData.class_record, tag_partners: resultData.tag_partners }, resultData.user_key);
         st.rendered = true;
         if (resultData.session_saved) {
           try { localStorage.setItem('catalyzer_has_session', '1'); } catch (e) {}
         }
+        var pkNotice = registerNotice(resultData.passkey);
         if (resultData.partial) {
           showNotice('warn', 'ガンダムモバイルからアクセスが制限されたため、一部のデータのみで分析しています。時間をおいて再度実行すると続きから取得します。', { label: '再分析', onClick: reAnalyze });
+        } else if (pkNotice) {
+          showNotice(pkNotice.tone, pkNotice.message);
         }
         break;
       }
@@ -608,6 +652,29 @@ if (loginForm) {
   // 資格情報はブラウザに保存しない(入力の補完はパスワードマネージャーに任せる)。以前のバージョンが残した平文を消す(#490)
   try { sessionStorage.removeItem('catalyzer_cred'); } catch (e) {}
 }
+
+// パスキー登録の同意欄。サーバーが使えるときだけ出し、ログイン状態の保持を外すと無効にする
+function passkeyChecked() {
+  var el = document.getElementById('passkey');
+  return !!(el && !el.disabled && el.checked);
+}
+
+function syncPasskeyConsent() {
+  var rem = document.getElementById('remember'), pk = document.getElementById('passkey');
+  if (!rem || !pk) return;
+  pk.disabled = !rem.checked;
+  if (!rem.checked) pk.checked = false;
+}
+
+(function initPasskeyConsent() {
+  var rem = document.getElementById('remember'), group = document.getElementById('passkeyGroup');
+  if (!rem || !group) return;
+  rem.addEventListener('change', syncPasskeyConsent);
+  syncPasskeyConsent();
+  apiCall('GET', '/passkey').then(function (res) {
+    if (res.status === 200 && res.body && res.body.available) group.style.display = '';
+  });
+})();
 
 // ページロード時: IndexedDBにmatchesがあれば即時表示
 (async function initSession() {
@@ -679,19 +746,23 @@ function currentUserKey() {
   try { return localStorage.getItem('catalyzer_user_key'); } catch (e) { return null; }
 }
 
-async function pullAutoRefresh() {
+// touch はサーバー側の自動更新の継続時間を延ばす。表示中の定期取得は延ばさない(#487)
+async function pullAutoRefresh(opts) {
+  var touch = !opts || opts.touch !== false;
   var userKey = currentUserKey();
   var hasSession = false;
   try { hasSession = !!localStorage.getItem('catalyzer_has_session'); } catch (e) {}
   if (!userKey || !hasSession) return;
-  if (!shouldPull({ now: Date.now(), lastPullAt: lastPullAt, activeJobId: activeJobId, pulling: pulling })) return;
+  if (!shouldPull({ now: Date.now(), lastPullAt: lastPullAt, busy: analysisBusy(), pulling: pulling })) return;
   pulling = true;
-  lastPullAt = Date.now();
+  // touch なしの取得で間引くと、直後の前面復帰で touch が抜ける
+  if (touch) lastPullAt = Date.now();
   try {
-    // touch でサーバー側の自動更新の継続時間を延ばす。401 はセッションが無いので差分取得もしない
-    var touch = await fetch('/auto-refresh/touch', { method: 'POST' });
-    // ここに来るのはセッションを保持していた人だけなので、401 は失効
-    if (touch.status === 401) { returnToLogin(); return; }
+    // ここに来るのはセッションを保持していた人だけなので、401 は失効。差分取得もしない
+    if (touch) {
+      var touchRes = await fetch('/auto-refresh/touch', { method: 'POST' });
+      if (touchRes.status === 401) { returnToLogin(); return; }
+    }
     var after = diffAfterParam(await loadMatchesFromDB(userKey));
     if (!after) return;
     var res = await fetch('/matches?after=' + encodeURIComponent(after));
@@ -712,9 +783,15 @@ async function pullAutoRefresh() {
   }
 }
 
+var periodicPull = createPeriodicPull({
+  isVisible: function () { return document.visibilityState === 'visible'; },
+  setInterval: function (fn, ms) { return setInterval(fn, ms); },
+  clearInterval: function (id) { clearInterval(id); },
+  pull: pullAutoRefresh,
+});
+periodicPull.sync();
+
 document.addEventListener('visibilitychange', function () {
+  periodicPull.sync();
   if (document.visibilityState === 'visible') pullAutoRefresh();
 });
-
-// preview.html用: windowにrenderReportを公開
-window.renderReport = renderReport;

@@ -112,6 +112,65 @@ type matchEntry struct {
 	wins      []bool
 	detailURL string
 	shopName  string // プレイ店舗名（dailyLinkから引き継ぎ）
+	mode      string // model.MatchModeShuffle / MatchModeFixed（判別できなければ空）
+	streak    int    // 公式の連勝数。勝ちは1以上、負け・不明は0
+}
+
+// matchModeOf は一覧の試合行のクラスバッジの人型アイコン数から対戦形式を判別する（1=シャッフル、2=固定）
+func matchModeOf(item *goquery.Selection) string {
+	switch item.Find("span.picon-wrap > span.picon").Length() {
+	case 1:
+		return model.MatchModeShuffle
+	case 2:
+		return model.MatchModeFixed
+	}
+	return ""
+}
+
+var streakRe = regexp.MustCompile(`(\d+)\s*WINS`)
+
+// winStreakOf は一覧の試合行の「N WINS」から連勝数を読む。表示の無い勝ちは1、読めなければ0(不明。フロントが推定する)
+func winStreakOf(item *goquery.Selection, win bool) int {
+	if !win {
+		return 0
+	}
+	wrap := item.Find("div.result-wrap").First()
+	if wrap.Length() == 0 {
+		return 0
+	}
+	// 表示の無い勝ちは結果欄に文字が無い。文字があるのに読めなければ不明にする(誤った1は取り直せない)
+	text := wrap.Text()
+	if strings.TrimSpace(text) == "" {
+		return 1
+	}
+	if m := streakRe.FindStringSubmatch(text); m != nil {
+		if n, err := strconv.Atoi(m[1]); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 0
+}
+
+// warnUnknownListInfo は対戦形式・連勝数を判別できない試合を日ごとに警告する。差分取得では後から取り直せないため検知を残す
+func warnUnknownListInfo(date string, entries []matchEntry) {
+	unknown, won, unknownStreak := 0, 0, 0
+	for _, e := range entries {
+		if e.mode == "" {
+			unknown++
+		}
+		if e.wins[0] {
+			won++
+			if e.streak == 0 {
+				unknownStreak++
+			}
+		}
+	}
+	if unknown > 0 {
+		log.Printf("[WARN] collectMatchEntries: 対戦形式を判別できない試合 date=%s %d/%d件", date, unknown, len(entries))
+	}
+	if unknownStreak > 0 {
+		log.Printf("[WARN] collectMatchEntries: 連勝数を判別できない勝ち date=%s %d/%d件", date, unknownStreak, won)
+	}
 }
 
 // stripQueryParam はURLからクエリパラメータを除去する
@@ -145,6 +204,7 @@ type ScrapingOption struct {
 	OnLoginSuccess func()                         // ログイン成功直後に1度だけ呼ばれる
 	SavedJar       http.CookieJar                 // 保存済みCookieJar。非nilの場合はログインをスキップ
 	Context        context.Context                // 呼び出し元のContext。キャンセルでスクレイピングを中断する。nilならBackground
+	Relogin        func() (http.CookieJar, error) // SavedJar の失効時に1回だけ呼ぶ。ErrLoginFailed を含むエラーは再入力が要ることを示す
 }
 
 // Scraping はスクレイピング処理を実行し、DatedScoresとログイン済みCookieJarを返す
@@ -200,6 +260,14 @@ func ScrapingWithOption(username, password string, since time.Time, opt Scraping
 
 	// Phase 1: rankpageから日別ページURLを収集
 	dailyLinks, err := collectDailyLinks(jar, since)
+	if err != nil && opt.SavedJar != nil && opt.Relogin != nil && IsSessionExpired(err) {
+		newJar, rerr := opt.Relogin()
+		if rerr != nil {
+			return nil, nil, fmt.Errorf("保存セッション失効後の再ログイン: %w", rerr)
+		}
+		jar = newJar
+		dailyLinks, err = collectDailyLinks(jar, since)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -450,7 +518,8 @@ func collectMatchEntries(jar http.CookieJar, dl dailyLink, since time.Time) ([]m
 		}
 
 		var wins []bool
-		if e.ChildAttr("a", "class") == "right-arrow vs-detail win" {
+		win := e.ChildAttr("a", "class") == "right-arrow vs-detail win"
+		if win {
 			wins = []bool{true, true, false, false}
 		} else {
 			wins = []bool{false, false, true, true}
@@ -468,6 +537,8 @@ func collectMatchEntries(jar http.CookieJar, dl dailyLink, since time.Time) ([]m
 			wins:      wins,
 			detailURL: link,
 			shopName:  dl.shopName,
+			mode:      matchModeOf(e.DOM),
+			streak:    winStreakOf(e.DOM, win),
 		})
 	})
 
@@ -486,6 +557,7 @@ func collectMatchEntries(jar http.CookieJar, dl dailyLink, since time.Time) ([]m
 	})
 
 	_ = c.Visit(dl.url)
+	warnUnknownListInfo(dl.date, entries)
 	// 1ページ目の上が最新。古い試合から詳細を取る(#456)
 	slices.Reverse(entries)
 	return entries, httpErr
@@ -704,15 +776,19 @@ func fetchSingleDetail(ctx context.Context, jar http.CookieJar, e matchEntry) (m
 	var scores model.DatedScores
 	doc.Find("div.panel_area").Each(func(_ int, s *goquery.Selection) {
 		// 解析できないpanel_areaで、既に取れた有効なスコアを潰さない
-		if parsed := parseDetailPage(s, e.date, e.hour, e.wins, e.shopName, matchID); parsed != nil {
+		if parsed := parseDetailPage(s, e.date, e.hour, e.wins, e.shopName, matchID, e.mode); parsed != nil {
 			scores = parsed
 		}
 	})
+	// 連勝数は自陣(勝った側)のもの。4人で共有して試合ドキュメントに載せる
+	for i := range scores {
+		scores[i].WinStreak = e.streak
+	}
 	return scores, nil
 }
 
 // parseDetailPage は試合詳細ページからスコアを抽出する
-func parseDetailPage(s *goquery.Selection, date, hour string, wins []bool, shopName, matchID string) model.DatedScores {
+func parseDetailPage(s *goquery.Selection, date, hour string, wins []bool, shopName, matchID, mode string) model.DatedScores {
 	var scores model.DatedScores
 
 	// スコアタブ(panel3)からの既存データ
@@ -818,9 +894,10 @@ func parseDetailPage(s *goquery.Selection, date, hour string, wins []bool, shopN
 		}
 
 		result := model.DatedScore{
-			PlayerNo: i + 1,
-			Datetime: datetime,
-			MatchID:  matchID,
+			PlayerNo:  i + 1,
+			Datetime:  datetime,
+			MatchID:   matchID,
+			MatchMode: mode,
 			PlayerScore: model.PlayerScore{
 				City:            city,
 				Name:            name,

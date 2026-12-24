@@ -1,4 +1,4 @@
-import { isTimeUp } from '../lib/match.js';
+import { TIMEUP_SEC, isTimeUp, modeLabel } from '../lib/match.js';
 
 // --- 分析関数 ---
 // 試合データの配列を受け取り、各種統計・分析結果を返す純粋な計算関数群。
@@ -70,6 +70,12 @@ export function jsGetBurstEvents(actions) {
 }
 
 // --- Exported Analysis Functions ---
+
+// 対戦形式で絞る。'all' 以外では形式不明の試合を除く
+export function filterByMode(matches, mode) {
+  if (!modeLabel(mode)) return matches;
+  return matches.filter(function (m) { return m.mode === mode; });
+}
 
 export function filterByPlayDays(matches, days) {
   if (!matches.length) return [];
@@ -167,7 +173,7 @@ export function computeDailyTrend(matches) {
     var wr = jsWinRate(ms);
     var d = new Date(ms[0].date.replace(' ', 'T'));
     var dow = (d.getDay() + 6) % 7;
-    return { date: label(dayKey), sort_key: Number(dayKey.replace(/-/g, '')), dow_name: DOW_NAMES[dow], matches: ms.length, win_rate: round1(wr), dmg_efficiency: round3(jsDmgEfficiency(ms)), mark: wr >= 70 ? 'good' : wr <= 45 ? 'bad' : '' };
+    return { date: label(dayKey), sort_key: Number(dayKey.replace(/-/g, '')), dow_name: DOW_NAMES[dow], matches: ms.length, win_rate: round1(wr), dmg_efficiency: round3(jsDmgEfficiency(ms)), mark: wr >= 70 ? 'good' : wr <= 40 ? 'bad' : '' };
   });
   var tips = [];
   var badDays = sortedKeys.filter(function (ds) { return jsWinRate(daily[ds]) <= 40 && daily[ds].length >= 5; }).map(label);
@@ -328,6 +334,58 @@ export function computeEnemyMatchup(matches, minMatches) {
   }
 
   return { strong: strong, weak: weak, even: even, tips: tips };
+}
+
+// 階級の段。通し番号はサーバーの gradelist.BuildRankMap(Pilot 10=1 … Extreme 1=40、∞=41)
+export var OPPONENT_GRADE_BANDS = [
+  { key: 'inf', label: '∞', min: 41 },
+  { key: 'e1', label: 'Extreme 1〜3', min: 38 },
+  { key: 'e4', label: 'Extreme 4〜6', min: 35 },
+  { key: 'e7', label: 'Extreme 7〜10', min: 31 },
+  { key: 'ace', label: 'Ace', min: 21 },
+  { key: 'valiant', label: 'Valiant', min: 11 },
+  { key: 'pilot', label: 'Pilot', min: 1 },
+];
+// 相方は切り替えボタンが画面幅に収まるよう粗く分ける
+var PARTNER_GRADE_BANDS = [
+  { key: 'inf', label: '∞', min: 41 },
+  { key: 'e1', label: 'E1〜3', min: 38 },
+  { key: 'e4', label: 'E4〜10', min: 31 },
+  { key: 'low', label: 'Ace以下', min: 1 },
+];
+
+export function gradeBand(bands, rank) {
+  if (!rank) return null;
+  for (var i = 0; i < bands.length; i++) { if (rank >= bands[i].min) return bands[i].key; }
+  return null;
+}
+
+// 相手2人の平均(切り捨て)の段。∞は2人とも∞のときだけになる。どちらかが不明なら null
+export function opponentGradeBand(m) {
+  if (!m.opponent1_grade || !m.opponent2_grade) return null;
+  return gradeBand(OPPONENT_GRADE_BANDS, Math.floor((m.opponent1_grade + m.opponent2_grade) / 2));
+}
+
+function gradeRows(matches) {
+  return OPPONENT_GRADE_BANDS.map(function (b) {
+    var ms = matches.filter(function (m) { return opponentGradeBand(m) === b.key; });
+    return { key: b.key, label: b.label, matches: ms.length, win_rate: round1(jsWinRate(ms)) };
+  }).filter(function (r) { return r.matches > 0; });
+}
+
+// 相手の階級別の勝率。by_partner.all は相方の階級を問わない。相手の階級が不明な試合は unknown に数えるだけ
+export function computeOpponentGrade(matches) {
+  var known = matches.filter(function (m) { return opponentGradeBand(m) !== null; });
+  if (!known.length) return null;
+  var byPartner = { all: gradeRows(known) };
+  var partners = [];
+  PARTNER_GRADE_BANDS.forEach(function (b) {
+    var ms = known.filter(function (m) { return gradeBand(PARTNER_GRADE_BANDS, m.partner_grade) === b.key; });
+    if (!ms.length) return;
+    byPartner[b.key] = gradeRows(ms);
+    partners.push({ key: b.key, label: b.label, matches: ms.length });
+  });
+  return { by_partner: byPartner, partners: partners, unknown: matches.length - known.length };
 }
 
 export function computePartner(matches, minMatches) {
@@ -544,10 +602,11 @@ export function computeSeason(matches) {
     }
     var endMonth = startMonth < 12 ? startMonth + 1 : 1;
     var endYear = startMonth < 12 ? sYear : sYear + 1;
-    if (startMonth === 12) {
-      return sYear + '年' + startMonth + '月-' + endYear + '年' + endMonth + '月';
-    }
-    return sYear + '年' + startMonth + '-' + endMonth + '月';
+    var name = startMonth === 12
+      ? sYear + '年' + startMonth + '月-' + endYear + '年' + endMonth + '月'
+      : sYear + '年' + startMonth + '-' + endMonth + '月';
+    // 月をゼロ埋めしない名前の文字列ソートは 10月が 2月より前に来るので数値キーで並べる
+    return { name: name, sort: sYear * 100 + startMonth };
   }
 
   function getSeasonHalf(dateStr) {
@@ -557,19 +616,24 @@ export function computeSeason(matches) {
 
   var seasonData = {};
   var seasonHalf = {};
+  var seasonSort = {};
 
   matches.forEach(function (d) {
-    var s = getSeason(d.date);
+    var season = getSeason(d.date);
+    var s = season.name;
     var h = getSeasonHalf(d.date);
     if (!seasonData[s]) seasonData[s] = [];
     seasonData[s].push(d);
+    if (seasonSort[s] === undefined) seasonSort[s] = season.sort;
     if (!seasonHalf[s]) seasonHalf[s] = {};
     if (!seasonHalf[s][h]) seasonHalf[s][h] = [];
     seasonHalf[s][h].push(d);
   });
 
   var results = [];
-  Object.keys(seasonData).sort().forEach(function (seasonName) {
+  Object.keys(seasonData).sort(function (a, b) {
+    return seasonSort[a] - seasonSort[b];
+  }).forEach(function (seasonName) {
     var data = seasonData[seasonName];
     var firstHalf = (seasonHalf[seasonName] && seasonHalf[seasonName]['前半']) || [];
     var secondHalf = (seasonHalf[seasonName] && seasonHalf[seasonName]['後半']) || [];
@@ -859,6 +923,7 @@ export function computeConsecutiveFall(matches) {
 export function computeBurstTiming(matches) {
   var categories = {};
   var total = 0;
+  var late = [];
   matches.forEach(function (d) {
     if (!d.actions || !d.actions.length) return;
     var bursts = jsGetBurstEvents(d.actions).slice()
@@ -882,6 +947,7 @@ export function computeBurstTiming(matches) {
         categories[label].push(d);
       }
     });
+    if (!seen['1機目']) late.push(d);
   });
   if (total === 0) return null;
   var order = ['1機目', '2機目', '3機目'];
@@ -895,12 +961,12 @@ export function computeBurstTiming(matches) {
     };
   });
   var tips = [];
+  // 表の各段は1試合が複数段に入るので、助言は初覚醒の時期で重ならない2群に分けて比べる
   var pre = categories['1機目'];
-  var post = categories['2機目'];
-  if (pre && post && pre.length >= 3 && post.length >= 3) {
-    var diff = jsWinRate(pre) - jsWinRate(post);
+  if (pre && pre.length >= 3 && late.length >= 3) {
+    var diff = jsWinRate(pre) - jsWinRate(late);
     if (diff >= 5) {
-      tips.push('1機目に覚醒できた試合の勝率は、2機目に覚醒した試合より **' + Math.round(diff) + '%** 高い');
+      tips.push('1機目に覚醒できた試合の勝率は、初覚醒が2機目以降の試合より **' + Math.round(diff) + '%** 高い');
     }
   }
   return {
@@ -1002,7 +1068,7 @@ export function computeGameDuration(matches) {
   });
   var byDuration = Object.keys(bins).map(Number).sort(function (a, b) { return a - b; }).map(function (start) {
     var ms = bins[start];
-    return { label: start + '〜' + (start + DURATION_STEP_SEC - 1) + '秒', matches: ms.length, win_rate: round1(jsWinRate(ms)) };
+    return { label: start + '〜' + (Math.min(start + DURATION_STEP_SEC, TIMEUP_SEC) - 1) + '秒', matches: ms.length, win_rate: round1(jsWinRate(ms)) };
   });
   if (timeUp.length) byDuration.push({ label: 'タイムアップ', matches: timeUp.length, win_rate: round1(jsWinRate(timeUp)) });
   var avgSec = function (win) {
@@ -1025,6 +1091,8 @@ export function computeFixedPartners(matches, tagPartners) {
   var NO_NAME_TAG = 'NO_NAME_TAG';
   var fixedMatches = {};   // key -> matches[]
   matches.forEach(function (d) {
+    // タッグ登録済みの相手とシャッフルで偶然組んだ試合は固定に数えない（形式不明の試合は従来どおり）
+    if (d.mode === 'shuffle') return;
     if (!Object.prototype.hasOwnProperty.call(teamOf, d.partner_name)) return;
     var team = teamOf[d.partner_name];
     var named = team && team !== NO_NAME_TAG;

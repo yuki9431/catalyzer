@@ -1,5 +1,5 @@
 import { html, useEffect, useState } from '../../htm-preact-standalone.js';
-import { evaluateGoal, isValidGoal } from '../../analysis/coach.js';
+import { evaluateGoal, focusSince, isValidGoal } from '../../analysis/coach.js';
 import { pct } from '../../lib/format.js';
 import { Panel } from '../ui.js';
 
@@ -77,13 +77,13 @@ function FocusCard({ focus, matches, selectedMs, onClear, onContinue, onShowMatc
     <div class="focus-caption">${marks.length ? '✓ 達成 / ✗ 未達成。試合ごとに左から埋まります' : '次の試合から、試合ごとに左から埋まります'}</div>
     ${missed > 0 && html`<${MatchesLink} ui="focus-review" label="✗ の試合を見返す" count=${missed} onClick=${review} />`}
     <div class="focus-actions">
-      ${complete && html`<button class="focus-btn" onClick=${function () { onContinue(last.date); }}>もう${FOCUS_SLOTS}戦続ける</button>`}
+      ${complete && html`<button class="focus-btn" onClick=${function () { onContinue(); }}>もう${FOCUS_SLOTS}戦続ける</button>`}
       <button class="focus-btn ghost" onClick=${onClear}>ミッションを選び直す</button>
     </div>
   </div>`;
 }
 
-export function ActionPlanPanel({ plan, selectedMs, matches, userKey, onShowMatches }) {
+export function ActionPlanPanel({ plan, selectedMs, modeFiltered, matches, userKey, onShowMatches }) {
   var scope = userKey + '|' + (selectedMs || '');
   var focusRef = useState(function () { return { scope: scope, value: loadFocus(userKey, selectedMs) }; });
   var focusState = focusRef[0], setFocusState = focusRef[1];
@@ -101,20 +101,18 @@ export function ActionPlanPanel({ plan, selectedMs, matches, userKey, onShowMatc
     setFocusState({ scope: scope, value: f });
   }
   function choose(a) {
-    var since = '';
-    (matches || []).forEach(function (m) { if (m.date > since) since = m.date; });
-    setFocus({ goal: a.goal, title: a.title, condition: a.condition, since: since, win_rate_from: a.win_rate_from, win_rate_to: a.win_rate_to });
+    setFocus({ goal: a.goal, title: a.title, condition: a.condition, since: focusSince(matches), win_rate_from: a.win_rate_from, win_rate_to: a.win_rate_to });
   }
   var title = '勝率アップミッション';
   if (focus) {
     return html`<${Panel} title=${title}>
       <${FocusCard} focus=${focus} matches=${matches} selectedMs=${selectedMs} onClear=${function () { setFocus(null); }}
-        onContinue=${function (since) { setFocus(Object.assign({}, focus, { since: since })); }} onShowMatches=${onShowMatches} />
+        onContinue=${function () { setFocus(Object.assign({}, focus, { since: focusSince(matches) })); }} onShowMatches=${onShowMatches} />
     <//>`;
   }
   if (plan.insufficient) {
     return html`<${Panel} title=${title}>
-      <p class="action-empty">診断には${plan.min_matches}試合以上が必要です（現在${plan.matches}試合）。期間を広げてください。</p>
+      <p class="action-empty">診断には${plan.min_matches}試合以上が必要です（現在${plan.matches}試合）。${selectedMs ? '機体の選択を外すと試合が増えます。' : modeFiltered ? '対戦形式を全形式に戻すと試合が増えます。' : '試合を取り込むと診断できます。'}</p>
     <//>`;
   }
   var recent = plan.recent;

@@ -77,3 +77,23 @@ func TestMatchDocID(t *testing.T) {
 		t.Errorf("legacy(MatchID空)のdoc IDはsuffixなしのはず: got %q, want %q", legacyID, wantLegacy)
 	}
 }
+
+func TestBuildMatchDoc_KeepsMatchMode(t *testing.T) {
+	ds := scoresFor(time.Date(2026, 10, 31, 17, 52, 0, 0, time.UTC), "mid")
+	for i := range ds {
+		ds[i].MatchMode = model.MatchModeFixed
+	}
+	if got := buildMatchDoc(ds).MatchMode; got != model.MatchModeFixed {
+		t.Errorf("matchDoc.MatchMode = %q, want %q", got, model.MatchModeFixed)
+	}
+}
+
+func TestBuildMatchDoc_KeepsWinStreak(t *testing.T) {
+	ds := scoresFor(time.Date(2026, 6, 20, 21, 46, 0, 0, time.UTC), "mid")
+	for i := range ds {
+		ds[i].WinStreak = 3
+	}
+	if got := buildMatchDoc(ds).WinStreak; got != 3 {
+		t.Errorf("matchDoc.WinStreak = %d, want 3", got)
+	}
+}

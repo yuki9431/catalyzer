@@ -41,6 +41,9 @@ function candidate(key, bad, good, total, build, weight) {
   var c = build({ badWr: Math.round(badWr), goodWr: Math.round(goodWr), count: total + '戦中' + bad.length + '戦' });
   c.key = key;
   c.unachieved = bad.length;
+  c.total = total;
+  c.bad_win_rate = Math.round(badWr);
+  c.good_win_rate = Math.round(goodWr);
   if (!c.goal) c.goal = { key: key };
   c.gain_wins = bad.length * gap / 100 * (weight || 1);
   return c;
@@ -338,6 +341,13 @@ export function computeActionPlan(matches) {
 // 保存値などから復元した goal が判定に必要な項目を備えているか
 export function isValidGoal(goal) {
   return goalPattern(goal) !== null;
+}
+
+// ミッションの判定の起点。挑戦開始・続行の時点の最新試合より後だけを数え、貯まった試合を持ち越さない
+export function focusSince(matches) {
+  var since = '';
+  (matches || []).forEach(function (m) { if (m.date > since) since = m.date; });
+  return since;
 }
 
 // 選択したミッション（goal）の達成状況を古い順に最大 limit 件で返す: { total, achieved, streak（末尾からの連続達成）, marks: [{date, ok}] }

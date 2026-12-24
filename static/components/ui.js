@@ -1,6 +1,7 @@
 import { html, useState, useMemo, useRef, useEffect } from '../htm-preact-standalone.js';
 import { boldText, cellValue, cellDisplay, sortNumber } from '../lib/format.js';
 import { usePopover, useDismiss, Popover } from './popover.js';
+import { foldSearch } from '../lib/text.js';
 
 export function Tips({ tips }) {
   if (!tips || !tips.length) return null;
@@ -187,11 +188,11 @@ export function Dropdown({ value, options, onChange, placeholder, noClear, mode 
   function pick(v) { onChange(v); close(); }
 
   var showSearch = options.length > DROPDOWN_SEARCH_THRESHOLD;
-  var q = query.trim().toLowerCase();
-  var filtered = q ? options.filter(function (o) { return String(o.label).toLowerCase().indexOf(q) >= 0; }) : options;
+  var q = foldSearch(query).trim();
+  var filtered = q ? options.filter(function (o) { return foldSearch(o.label).indexOf(q) >= 0; }) : options;
 
   return html`<div class="panel-select-wrap" ref=${pop.rootRef}>
-    <button type="button" class="panel-select-trigger" data-ui="select-trigger" aria-expanded=${isOpen} ref=${pop.triggerRef}
+    <button type="button" class="panel-select-trigger" data-ui="select-trigger" aria-haspopup="listbox" aria-expanded=${isOpen} ref=${pop.triggerRef}
       onClick=${pop.toggle}>
       <span class="panel-select-label">${label}</span>
       <span class="period-arrow">${isOpen ? '▲' : '▼'}</span>
@@ -233,11 +234,11 @@ export function MultiSelect({ values, options, onChange, placeholder, mode }) {
   var chipOf = function (v) { var o = options.find(function (o) { return o.value === v; }); return o ? (o.chip || o.label) : v; };
   var triggerLabel = sel.length ? sel.map(chipOf).join('、') : (placeholder || '-');
   var showSearch = options.length > DROPDOWN_SEARCH_THRESHOLD;
-  var q = query.trim().toLowerCase();
-  var filtered = q ? options.filter(function (o) { return String(o.label).toLowerCase().indexOf(q) >= 0; }) : options;
+  var q = foldSearch(query).trim();
+  var filtered = q ? options.filter(function (o) { return foldSearch(o.label).indexOf(q) >= 0; }) : options;
 
   return html`<div class="panel-select-wrap" ref=${pop.rootRef}>
-    <button type="button" class="panel-select-trigger" data-ui="select-trigger" aria-expanded=${isOpen} ref=${pop.triggerRef}
+    <button type="button" class="panel-select-trigger" data-ui="select-trigger" aria-haspopup="listbox" aria-expanded=${isOpen} ref=${pop.triggerRef}
       onClick=${pop.toggle}>
       <span class="panel-select-label">${triggerLabel}</span>
       <span class="period-arrow">${isOpen ? '▲' : '▼'}</span>
@@ -265,9 +266,9 @@ export function Autocomplete({ value, onChange, options, placeholder }) {
   var ref = useRef(null);
   useDismiss(open, ref, function () { setOpen(false); });
 
-  var q = (value || '').trim().toLowerCase();
+  var q = foldSearch(value).trim();
   var matches = q
-    ? (options || []).filter(function (o) { return String(o).toLowerCase().indexOf(q) >= 0; }).slice(0, 30)
+    ? (options || []).filter(function (o) { return foldSearch(o).indexOf(q) >= 0; }).slice(0, 30)
     : [];
   var showMenu = open && q && matches.length > 0;
 
