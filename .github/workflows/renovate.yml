@@ -2,7 +2,7 @@ name: Renovate
 
 on:
   schedule:
-    # 毎時。7日待ちの解除は実行のたびに行われる
+    # 毎時。7日待ちの解除と CI 通過後の自動マージは実行のたびに行われる
     - cron: "23 * * * *"
   workflow_dispatch:
 
