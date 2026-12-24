@@ -8,24 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  check-labels:
-    runs-on: ubuntu-latest
-    outputs:
-      skip-ci: ${{ steps.labels.outputs.skip-ci }}
-    steps:
-      - name: Check PR labels
-        id: labels
-        run: |
-          LABELS='${{ toJSON(github.event.pull_request.labels.*.name) }}'
-          if echo "$LABELS" | grep -q '"skip-ci"'; then
-            echo "skip-ci=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip-ci=false" >> "$GITHUB_OUTPUT"
-          fi
-
   build:
-    needs: check-labels
-    if: needs.check-labels.outputs.skip-ci != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,8 +17,6 @@ jobs:
         run: docker build -t exvs-analyzer .
 
   lint-go:
-    needs: check-labels
-    if: needs.check-labels.outputs.skip-ci != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,7 +26,7 @@ jobs:
           go-version: "1.27"
 
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: latest
 
@@ -59,8 +40,6 @@ jobs:
         run: go build ./cmd/server
 
   test-js:
-    needs: check-labels
-    if: needs.check-labels.outputs.skip-ci != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,6 +50,18 @@ jobs:
 
       - name: JS test
         run: node --test 'static/__tests__/*.test.js' 'tools/ui-check/*.test.js' '.github/scripts/*.test.js'
+
+  claude-md-size:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: CLAUDE.md size
+        run: node --test .github/scripts/claude-md-size.test.js
 
   validate-mslist:
     runs-on: ubuntu-latest

@@ -59,6 +59,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref }}
+          # 未ビルドの先端から遡ってイメージを探す(image-tag.sh)
+          fetch-depth: 20
           persist-credentials: false
 
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
@@ -74,10 +76,12 @@ jobs:
         run: '"$GITHUB_WORKSPACE/.github/scripts/mask-gcp-ids.sh"'
 
       - id: auth
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
           service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
       # refresh で実物を読み直してから当てる(失敗した更新で state がずれても次の deploy で拾う。#608)
       - name: Deploy with OpenTofu
@@ -85,4 +89,5 @@ jobs:
           TF_VAR_project: ${{ steps.auth.outputs.project_id }}
         run: |
           tofu -chdir=infra/app init -input=false -lockfile=readonly -var-file="${STACK}.tfvars"
-          tofu -chdir=infra/app apply -auto-approve -input=false -lock-timeout=5m -var-file="${STACK}.tfvars"
+          tag=$(.github/scripts/image-tag.sh resolve "$STACK")
+          tofu -chdir=infra/app apply -auto-approve -input=false -lock-timeout=5m -var-file="${STACK}.tfvars" -var="image_tag=$tag"

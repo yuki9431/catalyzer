@@ -21,6 +21,8 @@ import {
   computeConsecutiveFall,
   computeBurstTiming,
   computeBurstType,
+  computeBurstCross,
+  computeBurstEndDeath,
   computeOverlimit,
   computeGameDuration,
   computeFixedPartners,
@@ -1100,6 +1102,71 @@ describe('partnerKpi', function () {
     assert.equal(r.count, 1);
     assert.equal(r.top.ms, 'ザク');
     assert.equal(r.bestWinRate.ms, 'ザク');
+  });
+});
+
+// --- computeBurstCross / computeBurstEndDeath ---
+
+function burstAt(start, end) { return { action: 'exbst-f', action_start_sec: start, action_end_sec: end }; }
+function deathAt(sec) { return { action: 'death', action_start_sec: sec, action_end_sec: 0 }; }
+
+describe('computeBurstCross', function () {
+  it('splits matches by whether my burst overlaps the partner burst; touching is not overlapping', function () {
+    var r = computeBurstCross([
+      makeMatch({ win: true, actions: [burstAt(50, 60), burstAt(120, 130)], partner_actions: [burstAt(129.99, 140)] }),
+      makeMatch({ win: false, actions: [burstAt(50, 60)], partner_actions: [burstAt(60, 70)] }),
+      makeMatch({ win: true, actions: [burstAt(50, 60)], partner_actions: [burstAt(100, 110)] }),
+    ]);
+    assert.equal(r.total, 3);
+    assert.deepEqual(r.by_cross.map(function (s) { return [s.key, s.matches, s.win_rate]; }), [['crossed', 1, 100], ['apart', 2, 50]]);
+  });
+
+  it('leaves out matches where either side never burst', function () {
+    assert.equal(computeBurstCross([
+      makeMatch({ actions: [burstAt(50, 60)], partner_actions: [deathAt(55)] }),
+      makeMatch({ actions: undefined, partner_actions: [burstAt(50, 60)] }),
+    ]), null);
+  });
+});
+
+describe('computeBurstEndDeath', function () {
+  function keyOf(actions, end) { return computeBurstEndDeath([makeMatch({ actions: actions, game_end_sec: end })]).by_death[0].key; }
+
+  it('counts a death after the burst ended, up to exactly 10 seconds', function () {
+    assert.equal(keyOf([burstAt(50, 60.1), deathAt(60.11)]), 'after');
+    assert.equal(keyOf([burstAt(50, 60.1), deathAt(70.1)]), 'after');
+    assert.equal(keyOf([burstAt(50, 60.1), deathAt(70.11)]), 'none');
+  });
+
+  it('separates deaths during a burst, including the moment it ended and a second burst', function () {
+    assert.equal(keyOf([burstAt(50, 60), deathAt(55)]), 'during');
+    assert.equal(keyOf([burstAt(50, 60), deathAt(60)]), 'during');
+    assert.equal(keyOf([burstAt(50, 60), burstAt(65, 75), deathAt(68)]), 'during');
+  });
+
+  it('does not treat a burst cut short by a death as expired', function () {
+    assert.equal(keyOf([burstAt(50, 60), deathAt(60), deathAt(68)]), 'during');
+  });
+
+  it('treats the finishing death within 1 second of the truncated game end as during the burst', function () {
+    assert.equal(keyOf([burstAt(135, 143), deathAt(143.4)], 143), 'during');
+    assert.equal(keyOf([burstAt(135, 143), deathAt(143.4)], 150), 'after');
+  });
+
+  it('puts a match with both kinds in after', function () {
+    assert.equal(keyOf([burstAt(50, 60), deathAt(65), burstAt(120, 130), deathAt(125)]), 'after');
+  });
+
+  it('reports win rate per group and ignores matches without a usable burst of mine', function () {
+    var r = computeBurstEndDeath([
+      makeMatch({ win: false, actions: [burstAt(50, 60), deathAt(65)] }),
+      makeMatch({ win: true, actions: [burstAt(50, 60)] }),
+      makeMatch({ win: true, actions: [deathAt(65)], partner_actions: [burstAt(50, 60)] }),
+      makeMatch({ win: true, actions: [burstAt(50, 0)] }),
+    ]);
+    assert.equal(r.total, 2);
+    assert.deepEqual(r.by_death.map(function (s) { return [s.key, s.matches, s.win_rate]; }), [['after', 1, 0], ['none', 1, 100]]);
+    assert.equal(computeBurstEndDeath([makeMatch({ actions: undefined })]), null);
   });
 });
 

@@ -2,7 +2,7 @@ name: Renovate
 
 on:
   schedule:
-    # 毎時。3日待ちの解除と CI 通過後の自動マージは実行のたびに行われる
+    # 毎時。7日待ちの解除と CI 通過後の自動マージは実行のたびに行われる
     - cron: "23 * * * *"
   workflow_dispatch:
 
@@ -21,10 +21,10 @@ jobs:
     environment: renovate
     timeout-minutes: 30
     env:
-      RENOVATE_IMAGE: renovate/renovate:45.30.2@sha256:7215aa08c5882b90594b9925917f2e602139596b09c519674b35b3fd7749a1e7
+      RENOVATE_IMAGE: renovate/renovate:45.44.5@sha256:cd8c4b60e1fd612ad9d571919d31b55c8c628c1535fb3bd3801a8a105cf25d51
     steps:
       - id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
@@ -41,7 +41,7 @@ jobs:
           echo "username=${SLUG}[bot]" >> "$GITHUB_OUTPUT"
           echo "author=${SLUG}[bot] <${id}+${SLUG}[bot]@users.noreply.github.com>" >> "$GITHUB_OUTPUT"
 
-      - uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
+      - uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
         with:
           token: ${{ steps.app-token.outputs.token }}
           renovate-image: ${{ env.RENOVATE_IMAGE }}

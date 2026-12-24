@@ -66,14 +66,15 @@ jobs:
             echo "no-deploy=false" >> "$GITHUB_OUTPUT"
           fi
 
-  build:
+  # ci.yml の必須チェック build と名前を分ける(リリース PR の head には両方のチェックが付く)
+  image:
     needs: check-deploy-label
     if: needs.check-deploy-label.outputs.no-deploy != 'true'
     runs-on: ubuntu-latest
     # ビルドは全 ref で stg の身元で行い、prod の身元はデプロイだけが使う
     environment: stg
     permissions:
-      contents: write
+      contents: read
       id-token: write
       actions: write
 
@@ -88,7 +89,7 @@ jobs:
         run: '"$GITHUB_WORKSPACE/.github/scripts/mask-gcp-ids.sh"'
 
       - id: auth
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
           service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
@@ -98,20 +99,7 @@ jobs:
       - name: Compute image content key
         id: key
         run: |
-          # Dockerfile が COPY するソース + Dockerfile / .dockerignore の git object hash
-          # からイメージ内容を一意に表すキーを算出する。Dockerfile が唯一の真実源。
-          srcs=$(grep -E '^COPY ' Dockerfile | grep -v -- '--from=' \
-                 | sed -E 's/^COPY +//; s/[[:space:]]+[^[:space:]]+$//')
-          inputs=""
-          for s in $srcs; do
-            h=$(git rev-parse --verify --quiet "HEAD:${s%/}") \
-              || { echo "::error::content key: '$s' が git に存在しない（Dockerfile と不整合）"; exit 1; }
-            inputs="${inputs}${h}"$'\n'
-          done
-          inputs="${inputs}$(git rev-parse HEAD:Dockerfile)"$'\n'
-          inputs="${inputs}$(git rev-parse --verify --quiet HEAD:.dockerignore || echo '-')"$'\n'
-          KEY=$(printf '%s' "$inputs" | sha256sum | cut -c1-16)
-          test -n "$KEY"
+          KEY=$(.github/scripts/image-tag.sh key)
           echo "key=$KEY" >> "$GITHUB_OUTPUT"
           echo "image=${{ secrets.IMAGE_URI }}:$KEY" >> "$GITHUB_OUTPUT"
           echo "Content key: $KEY"
@@ -126,85 +114,22 @@ jobs:
             # 未登録の secret は空文字になり、gcloud は空の SA を拒否せず既定 SA で黙ってビルドするため止める
             BUILD_SA="${{ secrets.BUILD_SERVICE_ACCOUNT }}"
             test -n "$BUILD_SA" || { echo "::error::BUILD_SERVICE_ACCOUNT が未設定"; exit 1; }
+            # タグは上書きできないので、main と develop が同時に同じ内容をビルドすると後着が失敗する。イメージがあれば続ける
             # staging 先を指定すると gcloud がバケット一覧(所有者確認)を要しない
             gcloud builds submit --config cloudbuild.yaml --substitutions=_IMAGE="$IMAGE_KEY" \
               --service-account="$BUILD_SA" \
-              --gcs-source-staging-dir="gs://${GOOGLE_CLOUD_PROJECT}_cloudbuild/source"
+              --gcs-source-staging-dir="gs://${GOOGLE_CLOUD_PROJECT}_cloudbuild/source" \
+              || gcloud artifacts docker images describe "$IMAGE_KEY" >/dev/null \
+              || { echo "::error::イメージのビルドに失敗"; exit 1; }
             # コミットSHAからも辿れるよう、同一イメージに追跡用タグを付与（失敗してもデプロイは止めず警告に留める）
             gcloud artifacts docker tags add "$IMAGE_KEY" "$IMAGE_SHA" \
               || echo "::warning::追跡用タグ付与に失敗: ${{ github.sha }}"
           fi
 
-      - name: Update image tag
-        env:
-          KEY: ${{ steps.key.outputs.key }}
-        run: |
-          f="infra/app/${STACK}.tfvars"
-          sed -i -E "s/^image_tag = \".*\"$/image_tag = \"${KEY}\"/" "$f"
-          grep -qx "image_tag = \"${KEY}\"" "$f" || { echo "::error::$f の image_tag を書き換えられない"; exit 1; }
-
-      - name: Commit updated image tag
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "infra/app/${STACK}.tfvars"
-          if git diff --cached --quiet; then
-            echo "イメージ内容に変更なし — commit せず、デプロイはスキップされる"
-            echo "CHANGED=false" >> "$GITHUB_ENV"
-          else
-            git commit -m "ci: update ${STACK} image to ${{ steps.key.outputs.key }}"
-            git push
-            echo "CHANGED=true" >> "$GITHUB_ENV"
-          fi
-
       - name: Trigger deploy workflow
-        if: env.CHANGED == 'true'
         run: |
           gh workflow run deploy.yml \
             --ref "${{ github.ref_name }}" \
             -f environment="$STACK"
         env:
           GH_TOKEN: ${{ github.token }}
-
-  # main への直接変更（MSリスト自動更新・hotfix・prod イメージ更新コミット）を develop に戻す
-  sync-develop:
-    needs: [check-deploy-label, build]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.check-deploy-label.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Merge main into develop
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NO_DEPLOY: ${{ needs.check-deploy-label.outputs.no-deploy }}
-        run: |
-          if ! git ls-remote --exit-code --heads origin develop >/dev/null; then
-            echo "::notice::develop ブランチが無いため同期をスキップ"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          # checkout は origin/main を起動時の SHA に戻すので、build が積んだ image 更新コミットを取り直す
-          git fetch origin main
-          git checkout develop
-          BEFORE=$(git rev-parse HEAD)
-          if ! git merge --no-edit origin/main; then
-            git merge --abort || true
-            echo "::error::main → develop の自動マージが衝突。手動で解消すること"
-            exit 1
-          fi
-          if [ "$(git rev-parse HEAD)" = "$BEFORE" ]; then
-            echo "develop は main を取り込み済み"
-            exit 0
-          fi
-          git push origin develop
-          # GITHUB_TOKEN の push は build を起動しないため、イメージに効く変更があれば stg を明示的に再ビルドする
-          if [ "$NO_DEPLOY" != "true" ] && ! git diff --quiet "$BEFORE" HEAD -- . ':!infra/app' ':!.github/workflows/deploy.yml'; then
-            gh workflow run build.yml --ref develop
-          fi

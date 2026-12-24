@@ -22,6 +22,8 @@
 
 ### 覚醒
 - 覚醒回数・覚醒タイプ別傾向・覚醒タイミング
+- クロスバーストと勝率（自機と僚機の両方が覚醒した試合を、覚醒の時間が重なったかで分けた勝率）
+- 覚醒が切れた直後の被撃墜と勝率（覚醒が切れてから10秒以内に被撃墜/覚醒中に被撃墜/どちらもなしで分けた勝率）
 - OLスタンバイの順番と勝率（自分と相手の両方がOLスタンバイになった試合を、相手より先/後に分けた勝率）
 
 ### 相性
@@ -171,12 +173,20 @@
 │   └── app/                       # 環境別リソース（prod/stg。deploy.yml が apply）
 │       ├── main.tf                # 環境差（locals.envs）・自動更新の設定
 │       ├── run.tf                 # Cloud Run・ドメインマッピング・自動更新の Job と Scheduler
-│       └── prod.tfvars, stg.tfvars # env と image_tag
+│       └── prod.tfvars, stg.tfvars # env
+├── docs/
+│   ├── code-map.md                # ファイルごとの役割と制約・エンドポイント一覧
+│   ├── ci.md                      # CI/CD・UI oracle・コンテナイメージ
+│   ├── tech-notes.md              # スクレイピング・自動更新・セッションの詳細
+│   └── design/                    # 設計書
 ├── .github/
 │   ├── scripts/
 │   │   ├── tofu-plan-summary.sh   # tofu planの要約（PRコメント用。識別子を出さない）
 │   │   ├── mask-gcp-ids.sh        # ジョブログのプロジェクトID・番号をマスク
-│   │   └── scripts.test.js        # 上記2スクリプトのテスト
+│   │   ├── image-tag.sh           # イメージのタグをソースとstateから求める
+│   │   ├── changed.sh             # PRが指定パスを変えたかの判定（必須チェック用）
+│   │   ├── scripts.test.js        # 上記スクリプトのテスト
+│   │   └── claude-md-size.test.js # CLAUDE.md の文字数の上限を検査
 │   └── workflows/
 │       ├── ci.yml                 # CI（Docker build, golangci-lint, Go test -race, JS test）
 │       ├── build.yml              # ビルド&デプロイ（developマージ→stg、mainマージ→prod）
@@ -184,9 +194,9 @@
 │       ├── infra-ci.yml           # インフラCI（tofu fmt・tofu plan）
 │       ├── renovate.yml           # Renovate（毎時。自前の GitHub App で実行）
 │       └── update-mslist.yml      # MSリスト自動更新
-├── renovate.json5                 # Renovate設定（依存更新。公開3日後にPR、minor/patchは自動マージ）
+├── renovate.json5                 # Renovate設定（依存更新。公開7日後にPR、minor/patchは自動マージ）
 ├── .golangci.yml                  # golangci-lint設定
-├── .coderabbit.yaml               # CodeRabbit設定（PRの自動AIレビュー。規約はCLAUDE.mdを読む）
+├── .coderabbit.yaml               # CodeRabbit設定（手動で呼ぶAIレビュー。規約はCLAUDE.mdを読む）
 ├── Makefile                       # ビルド・起動・インフラコマンド
 ├── Dockerfile                     # マルチステージビルド
 ├── go.mod
@@ -243,7 +253,7 @@ make test-js
 
 # UIプレビュー（サンプルデータ。http://127.0.0.1:8090/__preview/）
 make ui-preview
-# 画面確認(make ui-check)はローカルで回さず PR の CI で行う(基準の更新は PR に ui-baseline ラベルを付け、make ui-baseline RUN=<run-id> で取り込む)
+# 画面確認(make ui-check)はローカルで回さず PR の CI で行う(撮った画像は artifact の ui-check-actual)
 # Chrome が既定パス(macOS の Google Chrome)に無い場合は CHROME_PATH で指定する
 
 # Firestoreから未登録グレードURLを抽出

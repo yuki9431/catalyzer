@@ -1,7 +1,7 @@
 IMAGE_NAME := exvs-analyzer
 PORT ?= 8080
 
-.PHONY: build run restart stop test test-js ui-preview ui-check ui-baseline extract-grades update-geoip-apnic \
+.PHONY: build run restart stop test test-js ui-preview ui-check extract-grades update-geoip-apnic \
 	tofu-shared-plan tofu-shared-apply tofu-app-plan tofu-app-apply
 
 ## Docker イメージをビルド（キャッシュなし）
@@ -35,16 +35,9 @@ test-js:
 ui-preview:
 	node tools/ui-check/server.js
 
-## 全画面をヘッドレスChromeで撮影し検査（要: Google Chrome。基準画像との比較は PR の CI で行う）
+## 全画面をヘッドレスChromeで撮影し検査（要: Google Chrome）
 ui-check:
 	node tools/ui-check/check.js
-
-## CI(PR の ui-baseline ラベル)が撮った基準画像を取り込む（例: make ui-baseline RUN=<run-id>。gh run download は上書きしないので一時ディレクトリを経由する）
-ui-baseline:
-	@test -n "$(RUN)" || { echo "RUN=<run-id> を指定する"; exit 1; }
-	rm -rf tmp/ui-baseline
-	gh run download $(RUN) -n ui-baseline -D tmp/ui-baseline
-	cp tmp/ui-baseline/* tools/ui-check/baseline/
 
 ## Firestoreから未登録グレードURLを抽出
 extract-grades:
@@ -64,6 +57,8 @@ update-geoip-apnic:
 TOFU_ENV = TF_VAR_project=$${TF_VAR_project:-$$(gcloud config get-value project 2>/dev/null)}
 TOFU_SHARED = $(TOFU_ENV) tofu -chdir=infra/shared
 TOFU_APP = $(TOFU_ENV) tofu -chdir=infra/app
+# 手元の plan・apply ではイメージを変えない(稼働中のタグを state から読む)
+IMAGE_TAG = $(TOFU_ENV) .github/scripts/image-tag.sh deployed $(STACK)
 # STACK は明示必須(既定値で prod に当てない)
 APP_VARS = -var-file=$(if $(filter prod stg,$(STACK)),$(STACK),$(error STACK=prod か STACK=stg を指定する)).tfvars
 
@@ -80,9 +75,9 @@ tofu-shared-apply:
 ## app: plan（refresh 付き。STACK=prod|stg が必須）
 tofu-app-plan:
 	$(TOFU_APP) init -input=false -reconfigure $(APP_VARS)
-	$(TOFU_APP) plan -input=false $(APP_VARS)
+	tag=$$($(IMAGE_TAG)) && $(TOFU_APP) plan -input=false $(APP_VARS) -var="image_tag=$$tag"
 
-## app: apply（通常は deploy が行う。手元で当てるときは最新を pull してから。古い tfvars だと image が戻る）
+## app: apply（通常は deploy が行う。手元で当てるときは最新を pull してから）
 tofu-app-apply:
 	$(TOFU_APP) init -input=false -reconfigure $(APP_VARS)
-	$(TOFU_APP) apply $(APP_VARS)
+	tag=$$($(IMAGE_TAG)) && $(TOFU_APP) apply $(APP_VARS) -var="image_tag=$$tag"

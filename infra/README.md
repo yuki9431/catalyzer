@@ -15,7 +15,7 @@ infra/
 └── app/               ← 環境ごとのリソース。deploy.yml が apply する
     ├── main.tf        ← backend・変数・環境差(locals.envs)・自動更新の設定
     ├── run.tf         ← Cloud Run サービス・公開 IAM・ドメインマッピング・CNAME・自動更新の Job と Scheduler
-    └── {prod,stg}.tfvars ← env と image_tag(image_tag は build.yml が書き換える)
+    └── {prod,stg}.tfvars ← env(image_tag は使わない。-var で上書きする)
 ```
 
 state は GCS バケットの `tofu/shared`・`tofu/app/<env>` に置き、KMS 鍵(`keyRings/pulumi-secrets/cryptoKeys/pulumi-state`)で state と plan を暗号化する。
@@ -55,8 +55,8 @@ read -rs P && printf '%s' "$P" | gcloud secrets versions add official-site-passw
 | タイミング | ワークフロー | 内容 |
 |-----------|-------------|------|
 | PR作成/更新 | `infra-ci.yml` | `tofu fmt -check` と shared + app (prod/stg) の `tofu plan`（refresh・lock なし）。PR コメントは件数とアドレスだけ |
-| develop / main への push | `build.yml` | イメージをビルドし、`infra/app/<env>.tfvars` の `image_tag` を書き換えて deploy を呼ぶ |
-| `infra/app/**` の push・dispatch | `deploy.yml` | `tofu apply`(refresh 付き)。develop → stg、main → prod |
+| develop / main への push | `build.yml` | イメージをビルドして deploy を呼ぶ |
+| `infra/app/**` の push・dispatch | `deploy.yml` | `tofu apply`(refresh 付き)。develop → stg、main → prod。イメージのタグは `.github/scripts/image-tag.sh` が求める |
 
 ## GitHub Secrets
 
@@ -65,8 +65,8 @@ read -rs P && printf '%s' "$P" | gcloud secrets versions add official-site-passw
 | `TF_STATE_BUCKET` | OpenTofu の state を置く GCS バケット名 |
 | `IMAGE_URI` | コンテナイメージURIベース（Infra CI は environment を使わないので repo の secret に置く） |
 | `WIF_PROVIDER` | Workload Identity Provider |
-| `BUILD_SERVICE_ACCOUNT` | Cloud Build の実行 SA(`catalyzer-build`。build.yml) |
-| `GH_PAT` | MS リスト更新の PR 作成・マージ用トークン(update-mslist.yml) |
+| `BUILD_SERVICE_ACCOUNT` | environment `stg` の secret。Cloud Build の実行 SA(`catalyzer-build`。build.yml)。値はメールアドレスではなく完全リソース名(`projects/.../serviceAccounts/...`) |
+| `GH_PAT` | environment `mslist` の secret。MS リスト更新の PR 作成・マージ用トークン(update-mslist.yml)。この repo だけの fine-grained PAT(Contents・Pull requests は write、Commit statuses は read)で有効期限付き |
 | `WIF_PR_SERVICE_ACCOUNT` | PR の plan 用 SA(`gha-pr`)。repo の secret |
 | `WIF_SERVICE_ACCOUNT` | environment の secret。`stg` は `gha-stg`(ビルドと stg デプロイ)、`prod` は `github-actions`(prod デプロイ)、`mslist` は `gha-mslist`(MSリスト更新の Cloud Build 起動)。environment `prod` は main、`stg` は main・develop(build は main でも stg の身元を使う)、`mslist` は develop のみ |
 | `RENOVATE_APP_PRIVATE_KEY` | environment `renovate`(develop のみ)の secret。Renovate 用 GitHub App の秘密鍵。Client ID は同じ environment の変数 `RENOVATE_APP_CLIENT_ID` |
