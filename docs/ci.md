@@ -1,0 +1,25 @@
+# CI/CD と画面確認
+
+ワークフロー・デプロイ・依存更新・UI oracle を触るときに読む。
+
+## GitHub Actions
+
+- **ブランチ運用**（既定ブランチは `develop`）: 作業ブランチ → `develop`（マージで stg に自動デプロイ）→ `main`（マージで prod に自動デプロイ）。develop→main はマージコミットで行う（squash・rebase しない）。緊急修正は main 向けPRも可（マージ後 build.yml が main を develop に自動マージ。衝突時は手動解消）。ただし build.yml の paths-ignore（`infra/app/**`・`deploy.yml`）だけを main で変えた場合は同期されないので develop に手動で反映する
+- CI: `ci.yml`（main/develop 向けPRのみ。Docker build, golangci-lint, go test -race + coverage, JS test。ラベル `skip-ci` でスキップ。CLAUDE.md の文字数検査 `claude-md-size` と MSリストの検証は `skip-ci` でも動く）
+- Build: `build.yml`（develop/mainへのpush時。develop→stg、main→prod。イメージビルド&プッシュ（content key が同じなら stg で検証済みイメージを再利用）→ 対象環境の `infra/app/<env>.tfvars` の `image_tag` を書き換え → コミット → deploy.yml 呼び出し。main の後は main を develop に自動マージ。ラベル `no-deploy` でスキップ（develop への同期は行うが stg 再ビルドはしない）。手動実行は main なら prod、develop は stg。environment `stg` は main・develop だけなので作業ブランチからは実行できない）
+- Deploy: `deploy.yml`（`infra/app/**` の変更の push（develop→stg、main→prod）or build.yml からの `workflow_dispatch` → `tofu apply -var-file=<env>.tfvars`。refresh 付きで実物を読み直してから適用する（手元の plan・apply も同じ）。prod の手動実行は main から、stg は main・develop からのみ）
+- UI Check: `ui-check.yml`（main/develop 向けPRで `static/**`・`tools/ui-check/**`・`ui-check.yml` を変えたとき。ubuntu-26.04 で全画面の撮影と基準画像の比較。`skip-ci` では止まらない。失敗時は撮った画像を artifact に上げる。`ui-baseline` ラベルで基準を撮り直し artifact に上げる。CI は push しない）
+- AIレビュー: PR 前の `review-loop`（Claude の reviewer）を主とする。CodeRabbit は、認証・セッション・パスキー・IAM に触る PR か、テストと生成物を除く差分が500行を超える PR でだけ `@coderabbitai review` とコメントして呼ぶ。画像・基準画像・`data/` の生成データ・同梱ライブラリ・`go.sum`・`infra/app/*.tfvars` は読まない）
+- Infra CI: `infra-ci.yml`（infra/配下・`.github/scripts/`・自身の変更時に `tofu fmt -check` と shared + app(prod/stg)の `tofu plan`（PR 用の身元は全リソースを読めないので `-refresh=false`、state に書けないので `-lock=false`）。PR コメントは `.github/scripts/tofu-plan-summary.sh` が出す変更件数とリソースのアドレスだけ（公開 repo に識別子を出さない）。infra-ci・build・deploy のジョブログは `.github/scripts/mask-gcp-ids.sh` でプロジェクト ID・番号をマスク。両スクリプトのテストは `.github/scripts/scripts.test.js`）
+- MSリスト更新: `update-mslist.yml`（毎日03:00-06:00 JST、ランダムスリープ。公式サイトは日本以外の IP を拒否するため、取得は東京の Cloud Build（実行 SA `mslist-build`、ログイン情報は Secret Manager）で行い、結果をバケット経由で受け取る。変更時に main 向けPRを自動作成・マージし prod に反映）
+- 依存更新: Renovate（`renovate.json5`）。`renovate.yml` が毎時、自前の GitHub App のトークンで実行する（秘密鍵は environment `renovate`。develop のみ。設定手順は infra/README.md）。公開から3日経った版だけ develop 向けに PR を作る（セキュリティ修正も3日待つ）。minor/patch とイメージの digest は CI 緑で Renovate 自身が develop に自動マージし、major と OpenTofu の provider・Renovate 本体のイメージは手動マージ（prod へは develop→main の PR で人が出す）。待ち中・保留中の更新は Dependency Dashboard の issue に並ぶ
+- **サードパーティアクションを追加・変更する際は、GitHubリポジトリのリリースページで最新メジャーバージョンを確認すること。** 古いバージョンを指定するとNode.js非推奨警告やエラーが発生する（過去に複数回発生）。
+
+## UI oracle
+
+- **画面確認（UI oracle）**: `make ui-check`（全画面をダーク・ライトの2テーマで、実Chromeで開いて撮影し、console エラーと14px 未満の文字・主要タップ領域の44px 未満・画面内に見えない要素(`inview`)・画面内に見えるべきでない要素(`outview`)・在ってはいけない要素(`absent`)・スクロール中の固定高さ(`fixedMax`)・行が1段に収まるか(`oneRow`)を検出。UI を変えたら必須。画像の比較はしないので、色や余白の崩れは CI が artifact `ui-check-actual` に上げる画像で見る。**ローカルでは実行しない**。画面確認は PR の CI に任せ、失敗したら CI のログと artifact の画像で直す（画面定義を足したら `tools/ui-check/screens.test.js` は test-js で手元でも通す）。Chrome が既定パス(macOS の Google Chrome)に無い場合は `CHROME_PATH` で指定する）
+
+## コンテナイメージ
+
+- マルチステージDockerfile: `golang:<Go のパッチ版>-alpine<Alpine の版>` でビルド、`alpine:<パッチ版>` で実行(版は Dockerfile が正。Renovate が更新する)
+- コンテナイメージは `<タグ>@sha256:<digest>` で固定する。digest は Renovate が付けて更新する（`docker:pinDigests`）。golang・alpine はパッチ版までタグに書き、同じタグの digest 更新は取り込まない（修正は版の更新で入る。Alpine のマイナーは接尾辞が変わるため手で上げる）。Makefile・workflow に新しいイメージを足したら `renovate.json5` の regex manager に名前を足す
