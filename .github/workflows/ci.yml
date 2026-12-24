@@ -8,24 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  check-labels:
-    runs-on: ubuntu-latest
-    outputs:
-      skip-ci: ${{ steps.labels.outputs.skip-ci }}
-    steps:
-      - name: Check PR labels
-        id: labels
-        run: |
-          LABELS='${{ toJSON(github.event.pull_request.labels.*.name) }}'
-          if echo "$LABELS" | grep -q '"skip-ci"'; then
-            echo "skip-ci=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip-ci=false" >> "$GITHUB_OUTPUT"
-          fi
-
   build:
-    needs: check-labels
-    if: needs.check-labels.outputs.skip-ci != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,8 +17,6 @@ jobs:
         run: docker build -t exvs-analyzer .
 
   lint-go:
-    needs: check-labels
-    if: needs.check-labels.outputs.skip-ci != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,8 +40,6 @@ jobs:
         run: go build ./cmd/server
 
   test-js:
-    needs: check-labels
-    if: needs.check-labels.outputs.skip-ci != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,7 +51,6 @@ jobs:
       - name: JS test
         run: node --test 'static/__tests__/*.test.js' 'tools/ui-check/*.test.js' '.github/scripts/*.test.js'
 
-  # 文書だけの PR には skip-ci が付くため、ラベルに関係なく検査する
   claude-md-size:
     runs-on: ubuntu-latest
     steps:

@@ -57,6 +57,8 @@ update-geoip-apnic:
 TOFU_ENV = TF_VAR_project=$${TF_VAR_project:-$$(gcloud config get-value project 2>/dev/null)}
 TOFU_SHARED = $(TOFU_ENV) tofu -chdir=infra/shared
 TOFU_APP = $(TOFU_ENV) tofu -chdir=infra/app
+# イメージのタグは git に書かず、ソースと state から求める
+IMAGE_TAG = $(TOFU_ENV) .github/scripts/image-tag.sh resolve $(STACK)
 # STACK は明示必須(既定値で prod に当てない)
 APP_VARS = -var-file=$(if $(filter prod stg,$(STACK)),$(STACK),$(error STACK=prod か STACK=stg を指定する)).tfvars
 
@@ -73,9 +75,9 @@ tofu-shared-apply:
 ## app: plan（refresh 付き。STACK=prod|stg が必須）
 tofu-app-plan:
 	$(TOFU_APP) init -input=false -reconfigure $(APP_VARS)
-	$(TOFU_APP) plan -input=false $(APP_VARS)
+	tag=$$($(IMAGE_TAG)) && $(TOFU_APP) plan -input=false $(APP_VARS) -var="image_tag=$$tag"
 
-## app: apply（通常は deploy が行う。手元で当てるときは最新を pull してから。古い tfvars だと image が戻る）
+## app: apply（通常は deploy が行う。手元で当てるときは最新を pull してから。古いソースだと image が戻る）
 tofu-app-apply:
 	$(TOFU_APP) init -input=false -reconfigure $(APP_VARS)
-	$(TOFU_APP) apply $(APP_VARS)
+	tag=$$($(IMAGE_TAG)) && $(TOFU_APP) apply $(APP_VARS) -var="image_tag=$$tag"

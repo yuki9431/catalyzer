@@ -3,10 +3,6 @@ name: Infra CI
 on:
   pull_request:
     branches: [main, develop]
-    paths:
-      - "infra/**"
-      - ".github/workflows/infra-ci.yml"
-      - ".github/scripts/**"
 
 jobs:
   plan:
@@ -21,21 +17,30 @@ jobs:
       TF_IN_AUTOMATION: "true"
 
     steps:
-      - name: Check required secrets
-        id: check-secrets
-        run: |
-          if [ -z "$TF_VAR_state_bucket" ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::warning::TF_STATE_BUCKET is not set. Skipping plan."
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.check-secrets.outputs.skip != 'true'
         with:
           # PR のコードが .git/config のトークンを読めないようにする
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect infra changes
+        id: changed
+        run: .github/scripts/changed.sh infra .github/scripts .github/workflows/infra-ci.yml >> "$GITHUB_OUTPUT"
+
+      - name: Check required secrets
+        id: check-secrets
+        env:
+          CHANGED: ${{ steps.changed.outputs.value }}
+        run: |
+          if [ "$CHANGED" = false ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "infra の変更なし"
+          elif [ -z "$TF_VAR_state_bucket" ]; then
+            echo "::error::TF_STATE_BUCKET が未設定で plan を実行できない"
+            exit 1
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         if: steps.check-secrets.outputs.skip != 'true'
@@ -83,7 +88,8 @@ jobs:
           TF_VAR_project: ${{ steps.auth.outputs.project_id }}
         run: |
           tofu -chdir=infra/app init -input=false -lockfile=readonly -reconfigure -var-file=prod.tfvars
-          .github/scripts/tofu-plan-summary.sh "app (prod)" infra/app -var-file=prod.tfvars
+          tag=$(.github/scripts/image-tag.sh deployed prod)
+          .github/scripts/tofu-plan-summary.sh "app (prod)" infra/app -var-file=prod.tfvars -var="image_tag=$tag"
 
       - name: Plan (app/stg)
         if: steps.check-secrets.outputs.skip != 'true' && !cancelled()
@@ -91,7 +97,8 @@ jobs:
           TF_VAR_project: ${{ steps.auth.outputs.project_id }}
         run: |
           tofu -chdir=infra/app init -input=false -lockfile=readonly -reconfigure -var-file=stg.tfvars
-          .github/scripts/tofu-plan-summary.sh "app (stg)" infra/app -var-file=stg.tfvars
+          tag=$(.github/scripts/image-tag.sh deployed stg)
+          .github/scripts/tofu-plan-summary.sh "app (stg)" infra/app -var-file=stg.tfvars -var="image_tag=$tag"
 
       - name: Comment plan on PR
         if: steps.check-secrets.outputs.skip != 'true' && always()

@@ -173,7 +173,7 @@
 │   └── app/                       # 環境別リソース（prod/stg。deploy.yml が apply）
 │       ├── main.tf                # 環境差（locals.envs）・自動更新の設定
 │       ├── run.tf                 # Cloud Run・ドメインマッピング・自動更新の Job と Scheduler
-│       └── prod.tfvars, stg.tfvars # env と image_tag
+│       └── prod.tfvars, stg.tfvars # env
 ├── docs/
 │   ├── code-map.md                # ファイルごとの役割と制約・エンドポイント一覧
 │   ├── ci.md                      # CI/CD・UI oracle・コンテナイメージ
@@ -183,7 +183,9 @@
 │   ├── scripts/
 │   │   ├── tofu-plan-summary.sh   # tofu planの要約（PRコメント用。識別子を出さない）
 │   │   ├── mask-gcp-ids.sh        # ジョブログのプロジェクトID・番号をマスク
-│   │   ├── scripts.test.js        # 上記2スクリプトのテスト
+│   │   ├── image-tag.sh           # イメージのタグをソースとstateから求める
+│   │   ├── changed.sh             # PRが指定パスを変えたかの判定（必須チェック用）
+│   │   ├── scripts.test.js        # 上記スクリプトのテスト
 │   │   └── claude-md-size.test.js # CLAUDE.md の文字数の上限を検査
 │   └── workflows/
 │       ├── ci.yml                 # CI（Docker build, golangci-lint, Go test -race, JS test）

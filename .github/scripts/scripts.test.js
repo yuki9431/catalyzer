@@ -145,3 +145,173 @@ describe('mask-gcp-ids.sh', () => {
     assert.match(r.stdout, /未設定/);
   });
 });
+
+function git(cwd, ...args) {
+  var r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(args.join(' ') + ': ' + r.stdout + r.stderr);
+  return r.stdout.trim();
+}
+function write(root, files) {
+  for (var [f, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+    fs.writeFileSync(path.join(root, f), body);
+  }
+}
+function tmpRepo(files) {
+  var root = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-'));
+  git(root, 'init', '-q', '-b', 'main');
+  write(root, files);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'base');
+  return root;
+}
+
+describe('image-tag.sh', () => {
+  var SRC = { Dockerfile: 'FROM a AS b\nCOPY go.mod go.sum ./\nCOPY src/ src/\nCOPY --from=b /x .\n', 'go.mod': 'm', 'go.sum': 's', 'src/a.go': '1', 'README.md': 'r' };
+  var RUNNING = '0123456789abcdef';
+  function state(image) {
+    return JSON.stringify({ values: { root_module: { resources: [
+      { type: 'google_dns_record_set', values: { name: SECRET } },
+      { type: 'google_cloud_run_v2_service', values: { template: [{ containers: [{ image }] }] } },
+    ] } } });
+  }
+  // later: 後に積むコミットごとの変更
+  function tag(files, args, fake = {}, later = []) {
+    var root = tmpRepo(files);
+    later.forEach((over) => { write(root, over); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'next'); });
+    var bin = fs.mkdtempSync(path.join(os.tmpdir(), 'bin-'));
+    fs.writeFileSync(path.join(bin, 'gcloud'), '#!/usr/bin/env bash\necho "$*" >>"$FAKE_GCLOUD_ARGS"\n[ -n "$FAKE_ONLY" ] && [[ "$*" == *":$FAKE_ONLY" ]] && exit 0\nprintf "%s" "$FAKE_ERR" >&2\nexit "${FAKE_CODE:-0}"\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'tofu'), '#!/usr/bin/env bash\n[ "$TF_VAR_env $*" = "stg -chdir=infra/app show -json" ] || exit 97\nprintf "%s" "$FAKE_STATE"\n', { mode: 0o755 });
+    var log = path.join(bin, 'args');
+    var r = spawnSync(path.join(DIR, 'image-tag.sh'), args, {
+      cwd: root, encoding: 'utf8',
+      env: { ...process.env, PATH: bin + ':' + process.env.PATH, TF_VAR_image_uri: 'reg/img', FAKE_GCLOUD_ARGS: log, FAKE_STATE: state('reg:5000/img:' + RUNNING), ...fake },
+    });
+    var gcloud = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(bin, { recursive: true, force: true });
+    return { code: r.status, out: r.stdout.trim(), err: r.stderr, gcloud };
+  }
+
+  it('key は COPY するソースと Dockerfile・.dockerignore だけで変わる', () => {
+    var base = tag(SRC, ['key']).out;
+    assert.match(base, /^[0-9a-f]{16}$/);
+    assert.strictEqual(tag({ ...SRC, 'README.md': 'x' }, ['key']).out, base);
+    for (var over of [{ 'src/a.go': '2' }, { 'go.sum': 'x' }, { Dockerfile: SRC.Dockerfile + '#\n' }, { '.dockerignore': 'x' }]) {
+      assert.notStrictEqual(tag({ ...SRC, ...over }, ['key']).out, base, Object.keys(over)[0]);
+    }
+  });
+
+  it('COPY するソースが git に無ければ失敗する', () => {
+    var r = tag({ ...SRC, Dockerfile: SRC.Dockerfile + 'COPY none/ none/\n' }, ['key']);
+    assert.strictEqual(r.code, 1);
+    assert.strictEqual(r.out, '');
+    assert.match(r.err, /'none\/' が git に存在しない/);
+  });
+
+  it('resolve は先端のイメージがあればそのタグを返す', () => {
+    var key = tag(SRC, ['key']).out;
+    var r = tag(SRC, ['resolve', 'stg']);
+    assert.strictEqual(r.out, key);
+    assert.match(r.gcloud, new RegExp('describe reg/img:' + key + '$', 'm'));
+  });
+
+  it('resolve はイメージが未ビルドなら稼働中のタグを保つ', () => {
+    var r = tag(SRC, ['resolve', 'stg'], { FAKE_CODE: '1', FAKE_ERR: 'ERROR: (gcloud) Image not found.' });
+    assert.strictEqual(r.code, 0);
+    assert.strictEqual(r.out, RUNNING);
+    assert.match(r.err, /::warning::/);
+  });
+
+  it('resolve は未ビルドの先端を飛ばし、イメージがある直近のソースのタグを返す', () => {
+    var built = tag({ ...SRC, 'src/a.go': '22' }, ['key']).out;
+    var r = tag(SRC, ['resolve', 'stg'], { FAKE_ONLY: built, FAKE_CODE: '1', FAKE_ERR: 'Image not found.' },
+      [{ 'src/a.go': '22' }, { 'src/a.go': '333' }, { 'README.md': 'x' }]);
+    assert.strictEqual(r.out, built);
+    assert.strictEqual(r.gcloud.trim().split('\n').length, 2);
+  });
+
+  it('Dockerfile が無ければ失敗する', () => {
+    var { Dockerfile, ...rest } = SRC;
+    for (var args of [['key'], ['resolve', 'stg']]) {
+      var r = tag(rest, args);
+      assert.strictEqual(r.code, 1);
+      assert.strictEqual(r.out, '');
+    }
+  });
+
+  it('resolve は権限不足などの失敗を未ビルドとみなさない', () => {
+    var r = tag(SRC, ['resolve', 'stg'], { FAKE_CODE: '1', FAKE_ERR: 'PERMISSION_DENIED' });
+    assert.strictEqual(r.code, 1);
+    assert.strictEqual(r.out, '');
+  });
+
+  it('deployed は state を読めない・形式が想定外なら失敗し、中身を出さない', () => {
+    assert.strictEqual(tag(SRC, ['deployed', 'stg']).out, RUNNING);
+    for (var bad of ['', '{}', SECRET, state('reg/img:latest')]) {
+      var r = tag(SRC, ['deployed', 'stg'], { FAKE_STATE: bad });
+      assert.strictEqual(r.code, 1, bad);
+      assert.strictEqual(r.out, '');
+      assert.ok(!r.err.includes(SECRET));
+    }
+  });
+});
+
+describe('changed.sh', () => {
+  function changed(edit, ...args) {
+    var root = tmpRepo({ 'static/a.js': '1', 'static/keep.js': 'keep', 'docs/a.md': '1' });
+    git(root, 'checkout', '-qb', 'pr');
+    edit(root);
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'pr');
+    git(root, 'checkout', '-q', 'main');
+    write(root, { 'static/base.js': 'base だけの変更' });
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'base moved');
+    git(root, 'merge', '-q', '--no-ff', '--no-edit', 'pr');
+    var r = spawnSync(path.join(DIR, 'changed.sh'), args, { cwd: root, encoding: 'utf8' });
+    fs.rmSync(root, { recursive: true, force: true });
+    return r.stdout.trim();
+  }
+
+  it('PR の変更・削除・外への移動を検出し、マージ先だけの変更は数えない', () => {
+    assert.strictEqual(changed((r) => write(r, { 'static/a.js': '2' }), 'static'), 'value=true');
+    assert.strictEqual(changed((r) => fs.rmSync(path.join(r, 'static/a.js')), 'static'), 'value=true');
+    assert.strictEqual(changed((r) => git(r, 'mv', 'static/a.js', 'docs/a.js'), 'static'), 'value=true');
+    assert.strictEqual(changed((r) => write(r, { 'docs/a.md': '2' }), 'static', 'tools'), 'value=false');
+  });
+
+  it('親コミットが無ければ成功にしない', () => {
+    var root = tmpRepo({ a: '1' });
+    var r = spawnSync(path.join(DIR, 'changed.sh'), ['a'], { cwd: root, encoding: 'utf8' });
+    fs.rmSync(root, { recursive: true, force: true });
+    assert.notStrictEqual(r.status, 0);
+    assert.strictEqual(r.stdout, '');
+  });
+});
+
+describe('必須チェックのジョブ', () => {
+  var dir = path.join(DIR, '..', 'workflows');
+  function jobs(f) {
+    var body = fs.readFileSync(path.join(dir, f), 'utf8').split(/^jobs:\n/m)[1];
+    return Array.from(body.matchAll(/^ {2}([\w-]+):$/gm), (m) => m[1]);
+  }
+  var REQUIRED = { 'ci.yml': ['build', 'lint-go', 'test-js'], 'ui-check.yml': ['check'], 'infra-ci.yml': ['plan'] };
+
+  it('全 PR で動き、ジョブ単位で飛ばさない(skipped は成功扱いになる)', () => {
+    for (var [f, names] of Object.entries(REQUIRED)) {
+      var src = fs.readFileSync(path.join(dir, f), 'utf8');
+      assert.ok(!/^ {4}paths(-ignore)?:/m.test(src), f);
+      for (var name of names) {
+        var job = src.split(new RegExp('^ {2}' + name + ':\\n', 'm'))[1].split(/^ {2}\S/m)[0];
+        assert.ok(!/^ {4}(if|needs):/m.test(job), f + ' ' + name);
+      }
+    }
+  });
+
+  it('他のワークフローのジョブ名と重ならない', () => {
+    var required = Object.values(REQUIRED).flat();
+    var all = fs.readdirSync(dir).flatMap(jobs);
+    required.forEach((name) => assert.strictEqual(all.filter((n) => n === name).length, 1, name));
+  });
+});

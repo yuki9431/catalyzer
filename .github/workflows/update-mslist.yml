@@ -106,8 +106,7 @@ jobs:
           fi
 
       # GITHUB_TOKEN で作ったPRはワークフローを起動しないため、PR作成とマージはPATで行う
-      - name: Create PR
-        id: create-pr
+      - name: Create PRs and merge
         if: steps.existing-pr.outputs.skip == 'false' && steps.diff.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
@@ -118,35 +117,35 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/ms_list.json data/national_ms_stats.json
           git commit -m "chore: MSリストを自動更新（全国統計含む）"
-          git push origin "$BRANCH"
-          # 機体データは develop を経ずに本番へ出す（main マージで prod が自動デプロイされ、develop へは build.yml が同期する）
-          PR_URL=$(gh pr create \
-            --base main \
-            --title "chore: MSリストを自動更新（全国統計含む）" \
-            --body "GitHub Actionsによる自動更新です。CIのバリデーション通過後に自動マージされます。")
-          echo "pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
 
-      - name: Wait for checks and merge
-        if: steps.create-pr.outputs.pr_url
-        env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
-          PR_URL: ${{ steps.create-pr.outputs.pr_url }}
-        run: |
-          # CIチェックが登録されるまでポーリング（最大5分）
-          CI_DETECTED=false
-          for i in $(seq 1 30); do
-            if gh pr checks "$PR_URL" 2>/dev/null | grep -q .; then
-              echo "CI checks detected"
-              CI_DETECTED=true
-              break
+          # 機体データは develop を経ずに本番へ出す。main に入れた後、同じコミットを develop にも PR で入れて main の変更を戻す
+          for base in main develop; do
+            head="$BRANCH"
+            [ "$base" = main ] || head="${BRANCH}-to-${base}"
+            git push origin "HEAD:refs/heads/$head"
+            url=$(gh pr create \
+              --base "$base" \
+              --head "$head" \
+              --title "chore: MSリストを自動更新（全国統計含む）" \
+              --body "GitHub Actionsによる自動更新です。CIのバリデーション通過後に自動マージされます。")
+            echo "== $url"
+
+            # CIチェックが登録されるまでポーリング（最大5分）
+            CI_DETECTED=false
+            for i in $(seq 1 30); do
+              if gh pr checks "$url" 2>/dev/null | grep -q .; then
+                echo "CI checks detected"
+                CI_DETECTED=true
+                break
+              fi
+              echo "Waiting for CI checks to be registered... ($i/30)"
+              sleep 10
+            done
+            if [ "$CI_DETECTED" = "false" ]; then
+              echo "::error::CI checks not detected after 5 minutes"
+              exit 1
             fi
-            echo "Waiting for CI checks to be registered... ($i/30)"
-            sleep 10
+            # CIチェックの完了を待つ
+            gh pr checks "$url" --watch --fail-fast
+            gh pr merge --merge "$url"
           done
-          if [ "$CI_DETECTED" = "false" ]; then
-            echo "::error::CI checks not detected after 5 minutes"
-            exit 1
-          fi
-          # CIチェックの完了を待つ
-          gh pr checks "$PR_URL" --watch --fail-fast
-          gh pr merge --merge "$PR_URL"
