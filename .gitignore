@@ -5,6 +5,9 @@
 *.so
 *.dylib
 
+# go build ./cmd/server の出力
+/server
+
 # Test binary, built with `go test -c`
 *.test
 
