@@ -68,8 +68,8 @@ export function launchChrome(chromePath, userDataDir) {
       },
     };
     // 起動確認: Browser.getVersion が返れば pipe 接続成立
-    conn.send('Browser.getVersion', {}, null, 15000).then(function (v) {
-      resolve({ conn: conn, kill: kill, version: v.product });
+    conn.send('Browser.getVersion', {}, null, 15000).then(function () {
+      resolve({ conn: conn, kill: kill });
     }, function (e) { kill(); reject(e instanceof InfraError ? e : new InfraError(e.message)); });
   });
 }

@@ -245,7 +245,7 @@ make test-js
 
 # UIプレビュー（サンプルデータ。http://127.0.0.1:8090/__preview/）
 make ui-preview
-# 画面確認(make ui-check)はローカルで回さず PR の CI で行う(基準の更新は PR に ui-baseline ラベルを付け、make ui-baseline RUN=<run-id> で取り込む)
+# 画面確認(make ui-check)はローカルで回さず PR の CI で行う(撮った画像は artifact の ui-check-actual)
 # Chrome が既定パス(macOS の Google Chrome)に無い場合は CHROME_PATH で指定する
 
 # Firestoreから未登録グレードURLを抽出
