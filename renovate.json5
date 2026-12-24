@@ -84,6 +84,11 @@
       schedule: ['* 0-2 * * 1'],
     },
     {
+      // App の秘密鍵・トークンを受け取るアクションは、汚染が見つかるまでの時間を長めに取る
+      matchDepNames: ['actions/create-github-app-token', 'renovatebot/github-action'],
+      minimumReleaseAge: '30 days',
+    },
+    {
       // App のトークンを持って動く本体は、7日待ちが効かない分を人のマージで止める
       matchDepNames: ['renovate/renovate'],
       automerge: false,
