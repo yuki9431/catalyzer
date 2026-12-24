@@ -17,7 +17,6 @@ reviews:
     - "!**/*.webp"
     - "!**/*.ico"
     - "!**/*.svg"
-    - "!tools/ui-check/baseline/**"
     - "!data/*.json"
     - "!data/*.csv"
     - "!static/htm-preact-standalone.js"

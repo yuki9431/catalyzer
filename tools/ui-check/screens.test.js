@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { SCREENS, THEMES } from './screens.js';
+import { SCREENS } from './screens.js';
 import { PULL } from '../../static/lib/topbar.js';
 
 // クラス名セレクタ(`.foo`・`div.foo`)を検出する(属性値内は除く)。data-ui・id・タグ・ARIA だけで探す規約
@@ -58,11 +58,9 @@ describe('screens', () => {
     assert.deepStrictEqual(parts, app);
   });
 
-  it('基準画像が SCREENS × THEMES の <id>-<theme>.png と過不足なく一致する', () => {
-    var want = [];
-    SCREENS.forEach(function (s) { THEMES.forEach(function (t) { want.push(s.id + '-' + t + '.png'); }); });
-    var have = fs.readdirSync(new URL('./baseline/', import.meta.url)).filter(function (f) { return f.endsWith('.png'); });
-    assert.deepStrictEqual(have.sort(), want.sort());
+  it('画面 id が重複しない', () => {
+    var ids = SCREENS.map(function (s) { return s.id; });
+    assert.deepStrictEqual(ids.filter(function (id, i) { return ids.indexOf(id) !== i; }), []);
   });
 
   it('mobile-more は 4 項目を巡回し、総合戦歴の往復の後、再読み込みでホームに戻ることを確かめ、その他を開いてタップ領域を検査する', () => {
