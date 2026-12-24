@@ -127,6 +127,10 @@ describe('last_cost_burst', function () {
     assert.equal(partnerEntry([burst(20, 33.51)]), false);
     assert.equal(partnerEntry([burst(20, 33.5)]), true);
     assert.equal(partnerEntry([burst(20, 31)]), true);
+    // 覚醒の発動で終わった ex 区間は、終わりが試合終了時刻と同じでも延ばさない
+    var m = makeMatch({ game_end_sec: 100, actions: [ex(90, 100), burst(100, 100.6), death(100.6)], partner_actions: [death(100.2)] });
+    assert.equal(testPattern({ key: 'last_cost_burst' }, m), true);
+    assert.deepEqual(patternHits({ key: 'last_cost_burst' }, m), m.partner_actions);
     // 入った後に発動した覚醒は短くても数える
     assert.equal(partnerEntry([burst(31, 32)]), false);
   });

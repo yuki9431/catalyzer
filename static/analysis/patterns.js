@@ -60,10 +60,12 @@ function exAround(m, d) {
     return e.action === 'ex' && cs(e.action_start_sec) < cs(d.action_start_sec) && cs(d.action_start_sec) <= exEnd(m, e);
   });
 }
-// ex 区間の終わり（センチ秒）。試合終了時刻は秒で切り捨てられ、試合を終わらせた撃墜は1秒以内に後ろへずれる
+// ex 区間の終わり（センチ秒）。試合終了時刻は秒で切り捨てられ、試合を終わらせた撃墜は1秒以内に後ろへずれる。覚醒の発動で終わった区間は延ばさない
 function exEnd(m, e) {
   var end = cs(e.action_end_sec);
-  return m.game_end_sec && end === cs(m.game_end_sec) ? end + 100 : end;
+  var cutByGameEnd = m.game_end_sec && end === cs(m.game_end_sec)
+    && !burstsOf(m.actions).some(function (b) { return cs(b.action_start_sec) === end; });
+  return cutByGameEnd ? end + 100 : end;
 }
 
 function limitDeath(m) {
