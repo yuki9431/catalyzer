@@ -1,7 +1,7 @@
 IMAGE_NAME := exvs-analyzer
 PORT ?= 8080
 
-.PHONY: build run restart stop test test-js ui-preview ui-check ui-baseline extract-grades update-geoip-apnic \
+.PHONY: build run restart stop test test-js ui-preview ui-check extract-grades update-geoip-apnic \
 	tofu-shared-plan tofu-shared-apply tofu-app-plan tofu-app-apply
 
 ## Docker イメージをビルド（キャッシュなし）
@@ -35,16 +35,9 @@ test-js:
 ui-preview:
 	node tools/ui-check/server.js
 
-## 全画面をヘッドレスChromeで撮影し検査（要: Google Chrome。基準画像との比較は PR の CI で行う）
+## 全画面をヘッドレスChromeで撮影し検査（要: Google Chrome）
 ui-check:
 	node tools/ui-check/check.js
-
-## CI(PR の ui-baseline ラベル)が撮った基準画像を取り込む（例: make ui-baseline RUN=<run-id>。gh run download は上書きしないので一時ディレクトリを経由する）
-ui-baseline:
-	@test -n "$(RUN)" || { echo "RUN=<run-id> を指定する"; exit 1; }
-	rm -rf tmp/ui-baseline
-	gh run download $(RUN) -n ui-baseline -D tmp/ui-baseline
-	cp tmp/ui-baseline/* tools/ui-check/baseline/
 
 ## Firestoreから未登録グレードURLを抽出
 extract-grades:

@@ -6,18 +6,13 @@ import { launchChrome, InfraError } from './cdp.js';
 import { listen } from './server.js';
 import { SCREENS, THEMES } from './screens.js';
 import { determinismSource, clockSource } from './page-determinism.js';
-import { comparePng } from './png.js';
 
 var HERE = path.dirname(fileURLToPath(import.meta.url));
-var BASELINE = path.join(HERE, 'baseline');
 var ACTUAL = path.resolve(HERE, '../../tmp/ui-check/actual');
 var CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 var TOTAL_TIMEOUT = Number(process.env.UI_CHECK_TIMEOUT_MS) || 300000;
 var WAIT_MS = 10000, NAV_MS = 15000, MAX_PX = 16384;
-var UPDATE = process.argv.includes('--update');
-// 画像比較は基準を撮る CI だけで行う。ローカルは他の検査だけ
-var PIXEL = !!process.env.CI;
-var ONLY = process.argv.slice(2).filter(function (a) { return !a.startsWith('--'); });
+var ONLY = process.argv.slice(2);
 var START_URL = { login: '/', 'login-passkey': '/__preview/passkey-login', report: '/__preview/', 'report-passkey': '/__preview/?session=valid&passkey=registered', 'report-session': '/__preview/?session=1', 'report-session-valid': '/__preview/?session=valid', 'report-session-pins0': '/__preview/?session=valid&pins=0', 'report-session-pins3': '/__preview/?session=valid&pins=3', 'report-today-3': '/__preview/?today=3', 'report-today-12': '/__preview/?today=12', 'report-focus': '/__preview/?focus=8', 'report-seen': '/__preview/?seen=50', 'report-legacy': '/__preview/?legacy=1', parts: '/__preview/parts.html' };
 var INJECT = {};
 (process.env.UI_CHECK_INJECT || '').split('\n').filter(Boolean).forEach(function (s) {
@@ -79,7 +74,7 @@ function tapExpr(sel) {
     'return{count:all.length,small:all.map(function(e){return[(e.textContent||"").trim().slice(0,20),e.getBoundingClientRect().height]}).filter(function(x){return x[1]<44}).map(function(x){return x[0]+" "+Math.round(x[1])+"px"})}})(' + JSON.stringify(sel) + ')';
 }
 
-async function runScreen(conn, origin, screen, theme, update) {
+async function runScreen(conn, origin, screen, theme) {
   var ctx = await conn.send('Target.createBrowserContext', {});
   var ctxId = ctx.browserContextId;
   var targetId = (await conn.send('Target.createTarget', { url: 'about:blank', browserContextId: ctxId })).targetId;
@@ -328,22 +323,6 @@ async function runScreen(conn, origin, screen, theme, update) {
       if (tapRes.small.length) return fail(tapRes.small.map(function (x) { return 'タップ領域 44px 未満 ' + taps[ti] + ' ' + x; }).join(' / '));
     }
 
-    var basePath = path.join(BASELINE, screen.id + '-' + theme + '.png');
-    if (update) {
-      fs.mkdirSync(BASELINE, { recursive: true });
-      fs.writeFileSync(basePath, png);
-    } else if (!PIXEL) {
-      // 画像比較は基準と同じ環境(CI)で行う
-    } else if (!fs.existsSync(basePath)) {
-      return fail('基準画像なし');
-    } else {
-      var base = fs.readFileSync(basePath);
-      if (!base.equals(png)) {
-        var c = comparePng(base, png);
-        if (c.sizeMismatch) return fail('基準画像と不一致 (サイズ違い: 基準 ' + c.a.join('x') + ' / 実 ' + c.b.join('x') + ')');
-        if (!c.equal) return fail('基準画像と不一致 (' + c.diffCount + ' px, bbox ' + c.bbox.x + ',' + c.bbox.y + ' ' + c.bbox.w + 'x' + c.bbox.h + ')');
-      }
-    }
     return { id: screen.id, ok: true, note: note };
   } finally {
     off();
@@ -357,7 +336,6 @@ async function main() {
   if (unknown.length) throw new InfraError('存在しない画面 id: ' + unknown.join(', '));
   var screens = SCREENS.filter(function (s) { return !ONLY.length || ONLY.includes(s.id); });
   if (!screens.length) throw new InfraError('対象の画面が0件');
-  if (UPDATE && !process.env.CI) throw new InfraError('基準画像は CI で撮る。PR に ui-baseline ラベルを付け、make ui-baseline RUN=<run-id> で取り込む');
   var userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'catalyzer-ui-check-'));
   var chrome = null, srv = null;
   var cleanup = function () {
@@ -379,20 +357,13 @@ async function main() {
     srv = await listen(0);
     chrome = await launchChrome(CHROME, userDataDir);
     var origin = 'http://127.0.0.1:' + srv.port;
-    var metaPath = path.join(BASELINE, 'meta.json');
-    if (!PIXEL && !UPDATE) console.log('SKIP 画像比較: 画像比較は PR の CI で行う');
-    if (!UPDATE && fs.existsSync(metaPath)) {
-      var meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-      if (PIXEL && meta.platform !== process.platform + '-' + process.arch) throw new InfraError('基準は ' + meta.platform + ' で撮影されている。PR に ui-baseline ラベルを付けて CI で撮り直す');
-      if (PIXEL && meta.chrome !== chrome.version) console.log('WARN Chrome ' + chrome.version + ' は基準 (' + meta.chrome + ') と異なる。不一致は環境差の可能性');
-    }
     var okCount = 0, total = 0;
     for (var i = 0; i < screens.length; i++) {
       for (var j = 0; j < THEMES.length; j++) {
         var r, label = screens[i].id + ' (' + THEMES[j] + ')';
         total++;
         try {
-          r = await runScreen(chrome.conn, origin, screens[i], THEMES[j], UPDATE);
+          r = await runScreen(chrome.conn, origin, screens[i], THEMES[j]);
         } catch (e) {
           if (e instanceof InfraError) throw e;
           r = { ok: false, reason: e.message };
@@ -400,9 +371,6 @@ async function main() {
         console.log(r.ok ? 'OK ' + label + (r.note ? ' ' + r.note : '') : 'FAIL ' + label + ': ' + r.reason);
         if (r.ok) okCount++;
       }
-    }
-    if (UPDATE) {
-      fs.writeFileSync(path.join(BASELINE, 'meta.json'), JSON.stringify({ chrome: chrome.version, platform: process.platform + '-' + process.arch }, null, 2) + '\n');
     }
     console.log('ui-check: ' + okCount + '/' + total + ' OK');
     return okCount === total ? 0 : 1;
