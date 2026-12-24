@@ -175,10 +175,10 @@ describe('image-tag.sh', () => {
       { type: 'google_cloud_run_v2_service', values: { template: [{ containers: [{ image }] }] } },
     ] } } });
   }
-  // later: 後に積むコミットごとの変更
+  // later: 後に積むコミットごとの変更(関数なら履歴を直接作る)
   function tag(files, args, fake = {}, later = []) {
     var root = tmpRepo(files);
-    later.forEach((over) => { write(root, over); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'next'); });
+    later.forEach((over) => { if (typeof over === 'function') return over(root); write(root, over); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'next'); });
     var bin = fs.mkdtempSync(path.join(os.tmpdir(), 'bin-'));
     fs.writeFileSync(path.join(bin, 'gcloud'), '#!/usr/bin/env bash\necho "$*" >>"$FAKE_GCLOUD_ARGS"\n[ -n "$FAKE_ONLY" ] && [[ "$*" == *":$FAKE_ONLY" ]] && exit 0\nprintf "%s" "$FAKE_ERR" >&2\nexit "${FAKE_CODE:-0}"\n', { mode: 0o755 });
     fs.writeFileSync(path.join(bin, 'tofu'), '#!/usr/bin/env bash\n[ "$TF_VAR_env $*" = "stg -chdir=infra/app show -json" ] || exit 97\nprintf "%s" "$FAKE_STATE"\n', { mode: 0o755 });
@@ -229,6 +229,18 @@ describe('image-tag.sh', () => {
       [{ 'src/a.go': '22' }, { 'src/a.go': '333' }, { 'README.md': 'x' }]);
     assert.strictEqual(r.out, built);
     assert.strictEqual(r.gcloud.trim().split('\n').length, 2);
+  });
+
+  it('resolve は PR ブランチの途中のコミットを見ない', () => {
+    var mid = tag({ ...SRC, 'src/a.go': '22' }, ['key']).out;
+    var merge = (root) => {
+      git(root, 'checkout', '-qb', 'pr');
+      for (var body of ['22', '333']) { write(root, { 'src/a.go': body }); git(root, 'commit', '-qam', body); }
+      git(root, 'checkout', '-q', 'main');
+      git(root, 'merge', '-q', '--no-ff', '--no-edit', 'pr');
+    };
+    var r = tag(SRC, ['resolve', 'stg'], { FAKE_ONLY: mid, FAKE_CODE: '1', FAKE_ERR: 'Image not found.' }, [merge]);
+    assert.strictEqual(r.out, RUNNING);
   });
 
   it('Dockerfile が無ければ失敗する', () => {
