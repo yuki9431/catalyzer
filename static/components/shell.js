@@ -211,7 +211,7 @@ function AutoRefreshSettings({ autoRefresh }) {
 }
 
 // --- 設定: パスキー ---
-// passkey = { load(), remove(), epoch() }(app.js から props で注入。epoch はセッション確立ごとに増え、変わると load し直す)。使えない・読み込み中は何も描かない(基準画像を変えない)
+// passkey = { load(), remove(), epoch() }(app.js から props で注入。epoch はセッション確立ごとに増え、変わると load し直す)。使えない・読み込み中は何も描かない
 function PasskeySettings({ passkey }) {
   var stRef = useState(null), st = stRef[0], setSt = stRef[1];
   var noteRef = useState(null), note = noteRef[0], setNote = noteRef[1];
