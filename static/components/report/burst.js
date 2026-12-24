@@ -34,7 +34,7 @@ export function BurstPane({ frontendData }) {
       <${BurstTimingContent} timingData=${burstTiming} />
     <//>`}
 
-    ${cross && html`<${Panel} title="僚機との覚醒の重なりと勝率">
+    ${cross && html`<${Panel} title="クロスバーストと勝率">
       <${WinRateBarChart} items=${cross.by_cross} />
       <${BurstCrossContent} cross=${cross} />
     <//>`}

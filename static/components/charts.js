@@ -345,8 +345,8 @@ export function BurstCrossContent({ cross }) {
   if (!cross) return null;
   var rows = cross.by_cross.map(function (s) { return [s.label, s.matches + '戦', colorPct(s.win_rate)]; });
   return html`<div>
-    <p>自機と僚機の両方が覚醒した試合を、覚醒の時間が一度でも重なったかで分類（対象: ${cross.total}戦）</p>
-    <${Table} headers=${['僚機の覚醒と', '試合数', '勝率']} rows=${rows} />
+    <p>自機と僚機の両方が覚醒した試合を、クロスバースト（覚醒の時間が重なること）が一度でもあったかで分類（対象: ${cross.total}戦）</p>
+    <${Table} headers=${['クロスバースト', '試合数', '勝率']} rows=${rows} />
   </div>`;
 }
 

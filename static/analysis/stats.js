@@ -1060,7 +1060,7 @@ function burstSpans(actions) {
   return jsGetBurstEvents(actions).filter(function (b) { return b.action_end_sec > b.action_start_sec; });
 }
 
-// 自機と僚機の両方が覚醒した試合を、覚醒の時間が重なったかで分ける。接するだけは重ならない。
+// 自機と僚機の両方が覚醒した試合を、クロスバースト（覚醒の時間が重なること）の有無で分ける。接するだけは含めない。
 export function computeBurstCross(matches) {
   var crossed = [], apart = [];
   matches.forEach(function (d) {
@@ -1074,7 +1074,7 @@ export function computeBurstCross(matches) {
   if (!crossed.length && !apart.length) return null;
   return {
     total: crossed.length + apart.length,
-    by_cross: splitByWinRate([{ key: 'crossed', label: '重なった', ms: crossed }, { key: 'apart', label: '重ならなかった', ms: apart }]),
+    by_cross: splitByWinRate([{ key: 'crossed', label: 'クロスバーストあり', ms: crossed }, { key: 'apart', label: 'クロスバーストなし', ms: apart }]),
   };
 }
 
