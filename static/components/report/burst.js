@@ -1,12 +1,14 @@
 import { html } from '../../htm-preact-standalone.js';
 import { Panel } from '../ui.js';
-import { BurstCountContent, BurstTimingContent, BurstTypeContent, OverlimitContent, WinRateBarChart } from '../charts.js';
+import { BurstCountContent, BurstCrossContent, BurstEndDeathContent, BurstTimingContent, BurstTypeContent, OverlimitContent, WinRateBarChart } from '../charts.js';
 
 export function BurstPane({ frontendData }) {
   var burstCount = frontendData.burst_count;
   var burstTiming = frontendData.burst_timing;
   var burstType = frontendData.burst_type;
   var overlimit = frontendData.overlimit;
+  var cross = frontendData.burst_cross;
+  var endDeath = frontendData.burst_end_death;
 
   var countItems = burstCount && burstCount.by_count ? burstCount.by_count : [];
   var typeItems = burstType && burstType.by_type
@@ -30,6 +32,16 @@ export function BurstPane({ frontendData }) {
     ${timingItems.length > 0 && html`<${Panel} title="覚醒タイミング">
       <${WinRateBarChart} items=${timingItems} />
       <${BurstTimingContent} timingData=${burstTiming} />
+    <//>`}
+
+    ${cross && html`<${Panel} title="僚機との覚醒の重なりと勝率">
+      <${WinRateBarChart} items=${cross.by_cross} />
+      <${BurstCrossContent} cross=${cross} />
+    <//>`}
+
+    ${endDeath && html`<${Panel} title="覚醒が切れた直後の被撃墜と勝率">
+      <${WinRateBarChart} items=${endDeath.by_death} />
+      <${BurstEndDeathContent} endDeath=${endDeath} />
     <//>`}
 
     ${overlimit && html`<${Panel} title="OLスタンバイの順番と勝率">

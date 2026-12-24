@@ -1021,6 +1021,12 @@ export function computeBurstType(matches) {
   return { total_bursts: totalBursts, by_type: byType, tips: tips };
 }
 
+function splitByWinRate(groups) {
+  return groups.filter(function (g) { return g.ms.length; }).map(function (g) {
+    return { key: g.key, label: g.label, matches: g.ms.length, win_rate: round1(jsWinRate(g.ms)) };
+  });
+}
+
 // 自分と相手の両方がOLスタンバイになった試合を前後で分ける。片方だけの試合は勝敗がほぼ決まっているので除く。
 var OVERLIMIT_ORDERS = [
   { key: 'first', label: '相手より先' },
@@ -1046,11 +1052,68 @@ export function computeOverlimit(matches) {
     orders[mine < enemy ? 'first' : mine > enemy ? 'after' : 'same'].push(d);
   });
   if (total === 0) return null;
-  var byOrder = OVERLIMIT_ORDERS.filter(function (o) { return orders[o.key].length; }).map(function (o) {
-    var ms = orders[o.key];
-    return { key: o.key, label: o.label, matches: ms.length, win_rate: round1(jsWinRate(ms)) };
-  });
+  var byOrder = splitByWinRate(OVERLIMIT_ORDERS.map(function (o) { return { key: o.key, label: o.label, ms: orders[o.key] }; }));
   return { total: total, by_order: byOrder };
+}
+
+function burstSpans(actions) {
+  return jsGetBurstEvents(actions).filter(function (b) { return b.action_end_sec > b.action_start_sec; });
+}
+
+// 自機と僚機の両方が覚醒した試合を、覚醒の時間が重なったかで分ける。接するだけは重ならない。
+export function computeBurstCross(matches) {
+  var crossed = [], apart = [];
+  matches.forEach(function (d) {
+    var mine = burstSpans(d.actions), partner = burstSpans(d.partner_actions);
+    if (!mine.length || !partner.length) return;
+    var hit = mine.some(function (a) {
+      return partner.some(function (b) { return a.action_start_sec < b.action_end_sec && b.action_start_sec < a.action_end_sec; });
+    });
+    (hit ? crossed : apart).push(d);
+  });
+  if (!crossed.length && !apart.length) return null;
+  return {
+    total: crossed.length + apart.length,
+    by_cross: splitByWinRate([{ key: 'crossed', label: '重なった', ms: crossed }, { key: 'apart', label: '重ならなかった', ms: apart }]),
+  };
+}
+
+var BURST_END_WINDOW_SEC = 10;
+
+// 覚醒中の撃墜か。試合終了時刻は秒で切り捨てられるため、終了まで続いた覚醒は1秒後ろまで含める
+function fellDuring(d, burst, death) {
+  var end = burst.action_end_sec === d.game_end_sec ? burst.action_end_sec + 1 : burst.action_end_sec;
+  return death.action_start_sec >= burst.action_start_sec && death.action_start_sec <= end;
+}
+
+// 覚醒した試合を、覚醒が切れた直後の被撃墜・覚醒中の被撃墜・どちらもなしに分ける。両方ある試合は切れた直後に入れる。
+export function computeBurstEndDeath(matches) {
+  var after = [], during = [], none = [];
+  matches.forEach(function (d) {
+    var bursts = burstSpans(d.actions);
+    if (!bursts.length) return;
+    var deaths = jsGetDeathEvents(d.actions);
+    var inBurst = deaths.filter(function (x) { return bursts.some(function (b) { return fellDuring(d, b, x); }); });
+    // 撃墜で終わった覚醒は「切れた」に数えない
+    var expired = bursts.filter(function (b) { return !inBurst.some(function (x) { return fellDuring(d, b, x); }); });
+    var hit = deaths.some(function (x) {
+      return inBurst.indexOf(x) < 0 && expired.some(function (b) {
+        return x.action_start_sec > b.action_end_sec && withinSec(x.action_start_sec, b.action_end_sec, BURST_END_WINDOW_SEC);
+      });
+    });
+    (hit ? after : inBurst.length ? during : none).push(d);
+  });
+  var total = after.length + during.length + none.length;
+  if (!total) return null;
+  return {
+    total: total,
+    window_sec: BURST_END_WINDOW_SEC,
+    by_death: splitByWinRate([
+      { key: 'after', label: '切れた直後に被撃墜', ms: after },
+      { key: 'during', label: '覚醒中に被撃墜', ms: during },
+      { key: 'none', label: 'どちらもなし', ms: none },
+    ]),
+  };
 }
 
 // 試合時間を30秒刻みで区分する。タイムアップは時間の区分に混ぜず独立させる。

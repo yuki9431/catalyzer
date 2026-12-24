@@ -341,6 +341,24 @@ export function OverlimitContent({ overlimit }) {
   </div>`;
 }
 
+export function BurstCrossContent({ cross }) {
+  if (!cross) return null;
+  var rows = cross.by_cross.map(function (s) { return [s.label, s.matches + '戦', colorPct(s.win_rate)]; });
+  return html`<div>
+    <p>自機と僚機の両方が覚醒した試合を、覚醒の時間が一度でも重なったかで分類（対象: ${cross.total}戦）</p>
+    <${Table} headers=${['僚機の覚醒と', '試合数', '勝率']} rows=${rows} />
+  </div>`;
+}
+
+export function BurstEndDeathContent({ endDeath }) {
+  if (!endDeath) return null;
+  var rows = endDeath.by_death.map(function (s) { return [s.label, s.matches + '戦', colorPct(s.win_rate)]; });
+  return html`<div>
+    <p>自機が覚醒した試合を、覚醒が切れてから${endDeath.window_sec}秒以内の被撃墜・覚醒中の被撃墜が一度でもあったかで分類。両方あった試合は「切れた直後に被撃墜」に数える（対象: ${endDeath.total}戦）</p>
+    <${Table} headers=${['自機の被撃墜', '試合数', '勝率']} rows=${rows} />
+  </div>`;
+}
+
 export function GameDurationContent({ duration }) {
   if (!duration || !duration.by_duration.length) return null;
   var rows = duration.by_duration.map(function (b) {
