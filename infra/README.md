@@ -15,7 +15,7 @@ infra/
 └── app/               ← 環境ごとのリソース。deploy.yml が apply する
     ├── main.tf        ← backend・変数・環境差(locals.envs)・自動更新の設定
     ├── run.tf         ← Cloud Run サービス・公開 IAM・ドメインマッピング・CNAME・自動更新の Job と Scheduler
-    └── {prod,stg}.tfvars ← env と image_tag(image_tag は build.yml が書き換える)
+    └── {prod,stg}.tfvars ← env(image_tag は使わない。-var で上書きする)
 ```
 
 state は GCS バケットの `tofu/shared`・`tofu/app/<env>` に置き、KMS 鍵(`keyRings/pulumi-secrets/cryptoKeys/pulumi-state`)で state と plan を暗号化する。
@@ -55,8 +55,8 @@ read -rs P && printf '%s' "$P" | gcloud secrets versions add official-site-passw
 | タイミング | ワークフロー | 内容 |
 |-----------|-------------|------|
 | PR作成/更新 | `infra-ci.yml` | `tofu fmt -check` と shared + app (prod/stg) の `tofu plan`（refresh・lock なし）。PR コメントは件数とアドレスだけ |
-| develop / main への push | `build.yml` | イメージをビルドし、`infra/app/<env>.tfvars` の `image_tag` を書き換えて deploy を呼ぶ |
-| `infra/app/**` の push・dispatch | `deploy.yml` | `tofu apply`(refresh 付き)。develop → stg、main → prod |
+| develop / main への push | `build.yml` | イメージをビルドして deploy を呼ぶ |
+| `infra/app/**` の push・dispatch | `deploy.yml` | `tofu apply`(refresh 付き)。develop → stg、main → prod。イメージのタグは `.github/scripts/image-tag.sh` が求める |
 
 ## GitHub Secrets
 

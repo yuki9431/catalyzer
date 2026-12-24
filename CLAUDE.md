@@ -81,13 +81,13 @@ Go 1.26（標準 `net/http`）、Firestore、Cloud Run、OpenTofu。
 
 - **PRのマージは絶対に勝手に行わない。** 必ずユーザーの明示的な指示を待つ
 - 作業ブランチのPRは `develop` 向けに作る。本番リリースは `develop` → `main` のPRで、マージコミットで行う（squash・rebase しない）
-- `infra/app/**`・`deploy.yml` だけを main で変えたときは develop に自動同期されない。手動で反映する
-- PRの `no-deploy` ラベルはデフォルトでは付けない（develop マージで stg、main マージで prod に自動デプロイされる）。止めるのは build（イメージ更新）だけで、`infra/app/**` の変更はラベルに関係なくマージで apply される。新しいイメージが前提の設定変更(Job の command・ポート等)は、イメージの PR と分けて後から入れる(同じマージだと push の deploy が先に古いイメージで当たる)
-- Go/Docker以外の軽微な変更には `skip-ci` ラベルを付ける（Renovate の PR には付けない。skipped のチェックも緑とみなして自動マージされる）
+- main・develop へは直接 push せず PR で入れる（bot も同じ）。main への緊急修正は、機体データが変わった日の MSリスト更新の PR で develop に戻る。急ぐときは手動で PR を出す
+- PRの `no-deploy` ラベルはデフォルトでは付けない（develop マージで stg、main マージで prod に自動デプロイされる）。止めるのは build だけで、イメージが既にあるリリース PR では `infra/app/**` を含むと新しいイメージも出る。`infra/app/**` の変更はラベルに関係なくマージで apply される。新しいイメージが前提の設定変更(Job の command・ポート等)は、イメージの PR と分けて後から入れる(同じマージだと push の deploy が先に古いイメージで当たる)
+- CI は軽微な変更でも飛ばせない（`build`・`lint-go`・`test-js`・`check`・`plan` を必須にするため）
 - レビューは PR 前の `review-loop`（Claude の reviewer）を主とし、結果を PR コメントに残す。CodeRabbit は、認証・セッション・パスキー・IAM に触る PR か、テストと生成物を除く差分が500行を超える PR でだけ `@coderabbitai review` で呼ぶ。上限に当たったら待たない
-- **issueを作成する際は `skip-ci` や `no-deploy` ラベルを付けない。** これらはPR専用のラベル
+- **issueを作成する際は `no-deploy` ラベルを付けない。** PR専用のラベル
 - デプロイは `no-deploy` なしでPRをマージ、または `gh workflow run build.yml --ref <main|develop>` で手動実行（main は prod、develop は stg）
-- **ファイルの追加・削除・役割の変更をしたら `docs/code-map.md` と README.md のプロジェクト構成を更新する。** CLAUDE.md には毎回要る規則だけを書き、8,000字以内に保つ（CI が `skip-ci` でも検査する）
+- **ファイルの追加・削除・役割の変更をしたら `docs/code-map.md` と README.md のプロジェクト構成を更新する。** CLAUDE.md には毎回要る規則だけを書き、8,000字以内に保つ（CI が検査する）
 
 ## Goコーディング規約
 
