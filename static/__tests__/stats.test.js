@@ -197,6 +197,11 @@ describe('computeDailyTrend', function () {
     assert.deepEqual(days.map(function (d) { return d.sort_key; }), [20250105, 20251231, 20260105]);
   });
 
+  it('日付指定の期間では、深夜の試合も実際の日付に数える(#517)', function () {
+    var matches = ['2025-06-15 01:00', '2025-06-15 20:00'].map(function (d) { return makeMatch({ date: d }); });
+    assert.deepEqual(computeDailyTrend(matches, true).days.map(function (d) { return [d.date, d.dow_name, d.matches]; }), [['06/15', '日', 2]]);
+  });
+
 });
 
 // --- computeBasicStats ---
