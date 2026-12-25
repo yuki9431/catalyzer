@@ -12,6 +12,8 @@ function group(files, sourceType, globals) {
 
 export default [
   { ignores: ['static/*.min.js', 'static/htm-preact-standalone.js', '**/node_modules/**'] },
+  // どのグループにも入らない場所の JS も、黙って通さない
+  { files: ['**/*.{js,mjs,cjs}'], rules: { 'no-undef': 'error' } },
   { linterOptions: { reportUnusedDisableDirectives: 'off' } },
   group(['static/**/*.js', 'tools/ui-check/preview/**/*.js'], 'module', BROWSER + ' Chart'),
   group(['static/theme-init.js'], 'script', BROWSER),

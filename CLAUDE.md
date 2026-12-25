@@ -28,7 +28,7 @@ catalyzer は、EXVS2IB（機動戦士ガンダム エクストリームバー�
 - **フォーマット**: `gofmt -l .`（差分ゼロが正）/ HCL は `tofu fmt -check -recursive infra`（exit 0 が正）
 - **実行/動作確認**: `make restart`（ビルド＆起動。http://localhost:8080 。`PORT=3000` を前置してポート変更。`make run` はビルド済みイメージの起動だけ）/ 直接: `PORT=8080 go run cmd/server/main.go`
 
-完了条件の既定値: 上記が全て成功していること（UI oracle は PR の CI の結果で判定する）。Go の変更は build+test+vet/lint、JS の変更は test-js を最低限通す。
+完了条件の既定値: 上記が全て成功していること（UI oracle は PR の CI の結果で判定する）。Go の変更は build+test+vet/lint、JS の変更は test-js と lint-js を最低限通す。
 
 その他のコマンド:
 
