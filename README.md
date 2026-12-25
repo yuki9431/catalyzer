@@ -176,10 +176,11 @@
 │       ├── run.tf                 # Cloud Run・ドメインマッピング・自動更新の Job と Scheduler
 │       └── prod.tfvars, stg.tfvars # env
 ├── docs/
-│   ├── code-map.md                # ファイルごとの役割と制約・エンドポイント一覧
+│   ├── code-map.md                # ファイルごとの役割と制約・分析の流れ・エンドポイント一覧
 │   ├── ci.md                      # CI/CD・UI oracle・コンテナイメージ
 │   ├── tech-notes.md              # スクレイピング・自動更新・セッションの詳細
 │   └── design/                    # 設計書
+├── .claude/skills/verify/         # 変更を起動して確かめる手順（Claude Code の skill）
 ├── .github/
 │   ├── scripts/
 │   │   ├── tofu-plan-summary.sh   # tofu planの要約（PRコメント用。識別子を出さない）

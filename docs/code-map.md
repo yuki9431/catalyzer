@@ -4,6 +4,20 @@
 ディレクトリ単位の行が多い。ファイル名で当たらなければ親ディレクトリ名（`internal/pipeline/` など）で引く。`.github/` は docs/ci.md にある。
 構成や役割を変えたら、この文書を更新する（CLAUDE.md には足さない）。
 
+## 分析の流れ
+
+最大同時実行数3の非同期ジョブ。クライアントは `GET /status/{id}` をポーリングし、`GET /result/{id}` で結果を取る。
+
+```
+POST /analyze → ジョブ作成（pending）
+  → バンナムIDでログイン → 403ブロック・自動更新の lease を判定（ログイン前にユーザー単位の判定・読み込みをしない）
+  → Firestoreから既存matchesを読み取り → 速報マッチデータ生成
+  → Collyで新規戦績をスクレイピング（scraping）→ data/ms_list.json からMS名・コストを補完
+  → Firestoreにmatches/tag_partnersを書き込み（タイムラインはmatchesに埋め込み）
+  → 全matchesからMatchData JSON生成（done）
+フロントエンドがIndexedDBに保存し、JSの分析関数で集計・表示
+```
+
 ## エンドポイント
 
 **主要エンドポイント:** `POST /analyze`, `GET /status/{id}`, `GET /result/{id}`, `POST /cancel/{id}`（実行中スクレイピングの中断。ログアウト時に使用）, `GET /matches`（セッション本人の試合のみ）, `GET /schema-version`（MatchDataの現行スキーマバージョン。Firestore未アクセス。フロントのIndexedDBキャッシュ再構築判定に使用）, `GET /tag-partners`（セッション本人のみ。分析直後は `/result` にも含む）, `GET /ms-list`（機体名→画像URL）, `GET /national-ms-stats`（機体ごとの全国勝率・使用率。深夜バッチが取得した静的データを起動時に読み込んで配信）, `GET /session`, `DELETE /session`（保存パスキーがあれば解除し、結果を `passkey` で返す）, `GET|DELETE /passkey`（パスキーの有無・解除。セッション暗号化が有効なときだけ `available:true`）, `POST /reanalyze`, `GET /health`, `GET /`（静的UI）, 自動更新: `GET|POST /auto-refresh`（状態取得・有効化/無効化。有効化は合言葉が要る）, `POST /auto-refresh/touch`（最終アクセス更新）, `POST /internal/auto-refresh/tick`（Scheduler 専用。OIDC 検証、対象がいれば Job を起動）, メモ: `GET|POST /notes`（一覧・作成。セッション本人のみ・クエリの `user_key` は無視）, `PUT|DELETE /notes/{id}`（編集・削除。書き込みはユーザー単位のレート制限、POST・PUT は JSON のみ）
@@ -67,6 +81,7 @@
 - `static/lib/notes.js` — メモの純粋ロジック（取得応答の検証 `sanitizeNotes`・敵機/試合ごとの抽出 `notesForEnemy`/`notesForMatch`/`matchEnemies`・メモタブの機体別まとめ `groupByMs`/`MS_TABS`・既定の自機 `lastPlayedMs`・ピン留め `pinnedNotes`/`canPinMore`・書くシートの下書き `defaultDraft`/`draftToRequest`/`validateDraft`・敵機の欄 `canAddEnemy`/`enemyOptions`・機体の選択肢 `msChoices`・メモタブの検索 `searchNotes`（照合は `foldSearch`））。上限（敵機の上限は `limits.enemies_max`）はサーバーの `GET /notes` の `limits` を使い定数を持たない。import は `lib/text.js` だけ
 - `static/lib/text.js` — 文字列検索の照合用の正規化 `foldSearch`（NFKC・小文字化・ひらがな→カタカナで全角半角・大小文字・ひらがなカタカナを区別しない。試合一覧のプレイヤー名・敵タッグ名、プルダウン・候補入力の絞り込み、メモタブの検索が使う）。import を持たない
 - `static/lib/match.js` — 試合データの判定ヘルパー（タイムアップ判定・対戦形式の表示名 `MODE_LABELS`/`modeLabel`・連勝数 `winStreaks`(公式の `win_streak` が無い取得前の試合は相方・形式・10分以内の間隔で推定。10連勝で打ち止め)/`streakLabel`）。import を持たず analysis 層からも使う
+- `.claude/skills/verify/` — 変更を起動して確かめる手順（Claude Code の skill。API は Firestore 無しのサーバー、画面はサンプルデータのプレビューを使う）
 - `tools/ui-check/` — UI oracle（依存ゼロ・要Chrome）。`server.js`（`/auto-refresh` 系・`/passkey`（Cookie `preview_passkey`=`available`/`registered` で状態を出し分け。無ければ `available:false`。DELETE は `local_only`）・`/__preview/passkey-login`（Cookie を立てて `/` へ 302）・`/notes`（Cookie があれば fixture のサンプル、無ければ空。どちらも 200。本文に `保存エラー` を含む保存は 500）を含む API をモックし static/ を無加工配信。状態は持たず、`/analyze` の username（`prelim@`/`partial@`/`error@example.com`）でジョブ id を、Cookie `preview_session=valid` で `/session` を選ぶ、`/__preview/` でサンプル投入（`preview/seed.js`。`?today=N` で最後の N 試合を今日に、`?seen=N` でタブの点を再現、`?pins=N` でメモのピン留め件数（Cookie `preview_pins`。モックの GET /notes が `notes(pins)` を返す）、`?passkey=registered` でパスキー登録済み、`?focus=N` で後ろから N 戦を挑戦中のミッションの対象に、`?legacy=1` で全試合を対戦形式・連勝数・階級不明に））/ `fixture.js`（架空データ60件・メモ6件 `notes()`）/ `cdp.js`（CDP pipe クライアント）/ `check.js`+`screens.js`（108画面×ダーク/ライトの216枚の撮影・必須要素・console エラー・14px 未満検出・タップ領域44px検査・`inview`/`outview`/`absent` 検査・固定高さ(`fixedMax`)と帯の検査・1段に収まるか(`oneRow`。はみ出し px を出す)。操作は click/type/scroll/wait/reload/scrollBy/pull（CDP のタッチ）/swipe（要素の中央から横に指を滑らせる）/touchTap（指で1回タップする。合成の click を通さない）/waitGone（要素が消えるまで待つ）/colorScheme（端末の配色を切り替える）。画面の `standalone` でホーム画面アプリとして開く。画面の `clock` で Date を指定日時から進む時計に固定（カレンダー初期月など日時依存の UI 用）。テーマは `Emulation.setEmulatedMedia` で明示）。操作・必須要素は `data-ui` と ARIA 属性で探す（コンポーネントの目印。クラス名は使わない）。`preview/parts.html` は部品一覧ページ
 - `tools/lint/` — JS の未定義参照（import 漏れ・打ち間違い）の検査。ESLint の `no-undef` だけを使い、版は lock で固定。新しいブラウザ API を使ったら `eslint.config.js` のグローバルに足す
 - `static/__tests__/` — フロントエンドJSテスト（Node.js組み込みテストランナー、依存ゼロ。stats/coach/patterns/today/report-export（見出し・名前の不在・32KB 未満）/notes/tabseen/format/search/classrecord/theme/theme-init（初期適用・FOUC 構造）/topbar/runlock/launch/userkey/progress/gantt/streak/scope/textの純粋関数テスト、contrast.test（tokens.css を解析しダーク・ライトの文字色×背景色が4.5:1以上か判定）/typography.test（font-size が14px以上か静的検査）テスト、db（IndexedDBキャッシュ）テスト、passkey（通知文言・設定行）テスト、shell（タブ定義と画面状態の読み出し）、autorefresh（自動更新の純粋ロジック）テスト、user-state（ログアウトとセッション失効で消す画面状態のキーが揃っているかを app.js の静的検査で確認）、app-wiring（再構築が分析のロックを通るか・定期取得が touch を送らないかを app.js の静的検査で確認）、popover/chart-canvas/skeleton-actions のコンポーネント周辺テスト。`tools/ui-check/screens.test.js` は画面定義の規約テスト）
