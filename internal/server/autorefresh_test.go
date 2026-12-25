@@ -330,6 +330,13 @@ func TestAnalyzeGate(t *testing.T) {
 	if _, msg := analyzeGate("gate-busy"); msg != manualLeaseBusyMessage {
 		t.Errorf("自動更新が取得中なら案内を返す: %q", msg)
 	}
+	// フロントは busy で失敗と区別し、ログイン画面に戻さない(#510)
+	if resp := statusResponse(model.JobSnapshot{Status: model.StatusError, Error: manualLeaseBusyMessage}); resp["busy"] != true {
+		t.Errorf("取得中のエラーに busy が無い: %v", resp)
+	}
+	if resp := statusResponse(model.JobSnapshot{Status: model.StatusError, Error: "他の失敗"}); resp["busy"] != nil {
+		t.Errorf("他のエラーに busy が付いた: %v", resp)
+	}
 
 	forbidden403.Block("gate-blocked")
 	t.Cleanup(func() { forbidden403.mu.Lock(); delete(forbidden403.blocked, "gate-blocked"); forbidden403.mu.Unlock() })

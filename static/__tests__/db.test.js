@@ -1,6 +1,6 @@
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchRecordId, needsRebuild } from '../lib/db.js';
+import { clearAllMatches, matchRecordId, needsRebuild, replaceMatchesForUser, saveMatchesToDB } from '../lib/db.js';
 
 function rec(schemaVersion) {
   return { match_id: 'm', schema_version: schemaVersion };
@@ -55,5 +55,45 @@ describe('needsRebuild', function () {
   it('does not rebuild on an empty or missing cache', function () {
     assert.equal(needsRebuild([], 1), false);
     assert.equal(needsRebuild(null, 1), false);
+  });
+});
+
+// 開くのに1周かかり、トランザクションは作った順に完了する最小の IndexedDB
+function fakeIndexedDB(records) {
+  var store = {
+    put: function (m) { records.set(m.id, m); },
+    clear: function () { records.clear(); },
+    index: function () {
+      return { openCursor: function () { var r = {}; queueMicrotask(function () { r.onsuccess({ target: { result: null } }); }); return r; } };
+    },
+  };
+  var db = { transaction: function () {
+    var tx = { objectStore: function () { return store; } };
+    setImmediate(function () { tx.oncomplete(); });
+    return tx;
+  } };
+  return { open: function () { var r = {}; setImmediate(function () { r.onsuccess({ target: { result: db } }); }); return r; } };
+}
+
+describe('ログアウト後に完了した保存(#512)', function () {
+  afterEach(function () { delete globalThis.indexedDB; delete globalThis.IDBKeyRange; });
+
+  [['saveMatchesToDB', saveMatchesToDB], ['replaceMatchesForUser', replaceMatchesForUser]].forEach(function (c) {
+    it(c[0] + ' は開いている間にログアウトされたら書き込まない', async function () {
+      var records = new Map([['old', {}]]), out = false;
+      globalThis.indexedDB = fakeIndexedDB(records);
+      globalThis.IDBKeyRange = { only: function (k) { return k; } };
+      var saving = c[1]('user1', [{ match_id: 'a' }], 1, function () { return out; });
+      out = true;
+      await Promise.all([clearAllMatches(), saving]);
+      assert.equal(records.size, 0);
+    });
+    it(c[0] + ' はログアウトしていなければ書き込む', async function () {
+      var records = new Map();
+      globalThis.indexedDB = fakeIndexedDB(records);
+      globalThis.IDBKeyRange = { only: function (k) { return k; } };
+      await c[1]('user1', [{ match_id: 'a' }], 1, function () { return false; });
+      assert.deepEqual(Array.from(records.keys()), ['user1_a']);
+    });
   });
 });

@@ -23,6 +23,37 @@ describe('試合データの取得し直し(#486)', function () {
   });
 });
 
+describe('起動時の自動再構築(#664)', function () {
+  it('分析の多重起動ロックの中で走り、再読み込みでの再分析に譲る', function () {
+    assert.match(src, /if \(reloadRun\) return;[\s\S]{0,200}analysis\.run\(function \(\) \{ return rebuildCacheFromServer\(cachedUserKey\); \}\)/);
+    var calls = src.match(/rebuildCacheFromServer\(/g).length, locked = src.match(/analysis\.run\([^\n]*rebuildCacheFromServer\(/g).length;
+    assert.equal(calls - 1, locked, 'ロックの外からの呼び出しがある');
+  });
+  it('自動更新の取り込みは、取得中に始まった分析・再構築があれば書き込まない', function () {
+    var b = body('pullAutoRefresh');
+    assert.match(b, /function stale\(\) \{ return loggedOut\(\) \|\| analysis\.busy\(\) \|\| rebuildStale\(userKey\); \}/);
+    assert.match(b, /if \(stale\(\)\) return;\n\s+await saveMatchesToDB\(/);
+  });
+});
+
+describe('ログアウト後に終わった分析(#503・#512)', function () {
+  it('ログアウトは await より先に世代を進める', function () {
+    var b = body('logout');
+    assert.ok(b.indexOf('runGen++;') >= 0 && b.indexOf('runGen++;') < b.indexOf('await '));
+  });
+  it('IndexedDB への保存はすべてログアウトの判定を渡す', function () {
+    var saves = src.match(/(?:saveMatchesToDB|replaceMatchesForUser)\([^\n]*\);/g);
+    assert.equal(saves.length, 5);
+    saves.forEach(function (c) { assert.match(c, /, (?:loggedOut|stale)\);$/, c); });
+  });
+  it('分析の finally はログアウト後なら進捗表示に触らない', function () {
+    ['analyze', 'reanalyzeWithSession'].forEach(function (name) {
+      var fin = body(name).split('} finally {')[1].trim();
+      assert.match(fin, /^if \(!loggedOut\(\)\) \{/, name);
+    });
+  });
+});
+
 describe('表示中の定期取得(#487)', function () {
   it('touch は touch: false のときに送らない', function () {
     var b = body('pullAutoRefresh');

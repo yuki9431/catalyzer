@@ -77,6 +77,14 @@ var SCREEN_DEFS = [
     required: [['#error [data-ui="notice"][role="alert"]', 'データの取得に失敗しました'], ['[data-ui="report-scope"]', '全期間・60試合']], absent: [['[data-ui="skeleton"]']] },
   { id: 'analyze-error', viewport: M, full: true, start: 'login', ops: analyzeOps('error@example.com'),
     required: [['#error [data-ui="notice"][role="alert"]', 'データの取得に失敗しました'], ['#loginForm']], absent: [['#error [data-ui="notice-action"]']] },
+  // 自動更新で取得中なら、ログイン画面に戻さず案内と再分析だけを出す
+  { id: 'analyze-busy', viewport: M, full: false, start: 'login', ops: analyzeOps('busy@example.com').concat([{ wait: ['#error [data-ui="notice"]'] }]),
+    required: [['#error [data-ui="notice"][role="status"]', '自動更新で最新の試合を取得中'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm'], ['[data-ui="skeleton"]']], tap: ['#error [data-ui="notice-action"]'] },
+  { id: 'reanalyze-partial', viewport: M, full: false, start: 'report-session-partial', ops: [REPORT_TAB, { wait: ['[data-ui="report-scope"]'] }, goTab('その他'), { click: ['[data-ui="more"] button', '再分析'] }, { wait: ['#error [data-ui="notice"]'] }],
+    required: [['#error [data-ui="notice"][role="status"]', 'アクセスが制限'], ['#error [data-ui="notice-action"]', '再分析']] },
+  // 試合のキャッシュが無い端末で再分析が失敗したら、スケルトンを残さず次の操作を出す
+  { id: 'reanalyze-error-nocache', viewport: M, full: false, start: 'report-session-empty-error', ops: [{ wait: ['#error [data-ui="notice"]'] }],
+    required: [['#loginForm'], ['#error [data-ui="notice"][role="alert"]', 'データの取得に失敗しました'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['[data-ui="skeleton"]'], ['[data-ui="tab"]']] },
   { id: 'notice-session-expired', viewport: D, full: true, start: 'report-session-valid', ops: [{ wait: ['[data-ui="report-scope"]'] }, { click: REANALYZE_BTN }], expectConsole: ['status of 401'],
     required: [['#loginForm'], ['#error [data-ui="notice"][role="alert"]', 'セッションが見つかりません'], ['#error [data-ui="notice-action"]', 'ログイン']] },
   { id: 'report-overview', viewport: D, full: true, start: 'report', ops: [],
