@@ -463,12 +463,9 @@ async function rebuildCacheFromServer(userKey) {
   var loggedOut = loggedOutSince(runGen);
   var statusText = document.getElementById('statusText');
   var status = document.getElementById('status');
-  // 分析ポーリング等が既にステータスを出している場合は横取りしない（終了時にも消さない）。
-  var ownsStatus = !!(status && statusText && status.style.display === 'none');
-  if (ownsStatus) {
-    status.style.display = 'block';
-    statusText.textContent = STATUS_MESSAGES.rebuilding;
-  }
+  // 分析のロック内でだけ走るので、表示中なのは自動更新の案内だけ。書き換えてよい
+  status.style.display = 'block';
+  statusText.textContent = STATUS_MESSAGES.rebuilding;
   try {
     var res = await fetch('/matches');
     if (loggedOut()) return null;
@@ -502,7 +499,7 @@ async function rebuildCacheFromServer(userKey) {
     setRebuildBackoff(true);
     throw e;
   } finally {
-    if (ownsStatus && !loggedOut()) status.style.display = 'none';
+    if (!loggedOut()) status.style.display = 'none';
   }
 }
 
@@ -525,6 +522,7 @@ async function rebuildCache() {
   if (analysisBusy()) { showRebuildError('分析が終わってから実行してください。'); return; }
 
   hideNotice();
+  var loggedOut = loggedOutSince(runGen);
   var rebuilt = false;
   rebuildingCache = true;
   try {
@@ -533,7 +531,8 @@ async function rebuildCache() {
   } finally {
     rebuildingCache = false;
   }
-  // 見送りの理由がログアウト(キー消失)なら案内しない
+  // ログアウト後なら案内しない。再ログインでキーが戻るため、キーの有無だけでは見分けられない
+  if (loggedOut()) return;
   if (rebuilt === null) { if (localStorage.getItem('catalyzer_user_key')) showRebuildError('分析が終わってから実行してください。'); }
   else if (rebuilt === 'unauthorized') showRebuildError('ログイン状態を保持していないため取得し直せません。再分析してください。');
   else if (!rebuilt) showRebuildError('試合データの再取得に失敗しました。時間をおいて再度お試しください。');

@@ -53,7 +53,13 @@ describe('ログアウト後に終わった分析(#503・#512)', function () {
     var rebuild = body('rebuildCacheFromServer');
     assert.match(rebuild, /await fetch\('\/matches'\);\n\s+if \(loggedOut\(\)\) return null;/);
     assert.match(rebuild, /catch \(e\) \{\n\s+if \(loggedOut\(\)\) return null;/);
-    assert.match(rebuild, /if \(ownsStatus && !loggedOut\(\)\)/);
+    assert.match(rebuild, /finally \{\n\s+if \(!loggedOut\(\)\) status\.style\.display = 'none';/);
+  });
+  it('ログアウト後に終わった再構築は、再ログイン後の画面に通知を出さない', function () {
+    assert.match(body('rebuildCache'), /if \(loggedOut\(\)\) return;\n\s+if \(rebuilt === null\)/);
+  });
+  it('自動更新の案内のタイマーは、文言が案内のままのときだけ消す', function () {
+    assert.match(body('reanalyzeWithSession'), /setTimeout\(function \(\) \{ if \(statusText\.textContent === busyText\) status\.style\.display = 'none'; \}, 4000\)/);
   });
   it('ログアウトの処理中は新しい分析を始めない', function () {
     assert.match(src, /function analysisBusy\(\) \{ return loggingOut \|\| /);
