@@ -919,10 +919,10 @@ export function computeConsecutiveFall(matches) {
   };
 }
 
-// 自機と僚機の撃墜の間隔(秒)の区間。max は「以下」。最後は残り全部
+// 自機と僚機の被撃墜の間隔(秒)の区間。max は「以下」。最後は残り全部
 var FALL_GAP_BANDS = [{ max: 5, label: '5秒以内' }, { max: 10, label: '5〜10秒' }, { max: 15, label: '10〜15秒' }, { max: 30, label: '15〜30秒' }, { max: Infinity, label: '30秒超' }];
 
-// 自機と僚機の撃墜のうち最も近い組の間隔別の勝率。試合を終わらせた撃墜は必ず負けになるので組に入れない(#419)
+// 自機と僚機の被撃墜のうち最も近い組の間隔別の勝率。試合を終わらせた撃墜は必ず負けになるので組に入れない(#419)
 export function computeFallGap(matches) {
   var groups = FALL_GAP_BANDS.map(function () { return []; });
   matches.forEach(function (d) {
