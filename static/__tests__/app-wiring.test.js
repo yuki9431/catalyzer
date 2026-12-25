@@ -58,6 +58,9 @@ describe('ログアウト後に終わった分析(#503・#512)', function () {
   it('ログアウト後に終わった再構築は、再ログイン後の画面に通知を出さない', function () {
     assert.match(body('rebuildCache'), /if \(loggedOut\(\)\) return;\n\s+if \(rebuilt === null\)/);
   });
+  it('パスワードの分析が取得中で断られたときの「再分析」は、入力した人の分析をやり直す', function () {
+    assert.match(body('analyze'), /busy \? \{ label: '再分析', onClick: function \(\) \{ if \(!analysisBusy\(\)\) analysis\.run\(analyze\); \} \} : null/);
+  });
   it('自動更新の案内のタイマーは、文言が案内のままのときだけ消す', function () {
     assert.match(body('reanalyzeWithSession'), /setTimeout\(function \(\) \{ if \(statusText\.textContent === busyText\) status\.style\.display = 'none'; \}, 4000\)/);
   });

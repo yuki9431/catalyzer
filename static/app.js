@@ -672,7 +672,8 @@ async function analyze() {
   } catch (e) {
     if (loggedOut()) return;
     var busy = e.tone === 'info';
-    showNotice(e.tone || 'error', e.message, busy ? REANALYZE_ACTION : null);
+    // 入力した人の分析をやり直す。reAnalyze は前の人のセッションが残っているとそちらで動く
+    showNotice(e.tone || 'error', e.message, busy ? { label: '再分析', onClick: function () { if (!analysisBusy()) analysis.run(analyze); } } : null);
     // 自動更新で取得中なら待てば済むので、ログイン画面に戻さず、出ているレポートも残す(#510)
     if (!st.rendered && !(busy && usedCache)) {
       render(null, reportEl);
