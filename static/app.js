@@ -584,6 +584,11 @@ async function analyze() {
 
       showProgress(statusData);
 
+      // 前の人の印が残ると、再分析やメモが前の人の Cookie で動く。セッションを保存できたら完了時に付け直す
+      if (statusData.logged_in) {
+        try { localStorage.removeItem('catalyzer_has_session'); } catch (e) {}
+      }
+
       if (!(await takePrelim(jobId, statusData, st))) return;
 
       if (statusData.status === 'cancelled') return;
