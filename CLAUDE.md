@@ -22,6 +22,7 @@ catalyzer は、EXVS2IB（機動戦士ガンダム エクストリームバー�
 - **ビルド**: `make build`（Docker）/ 直接: `go build ./cmd/server`
 - **テスト（Go）**: `make test` / 直接: `go test -race ./internal/...`
 - **テスト（JS）**: `make test-js` / 直接: `node --test 'static/__tests__/*.test.js' 'tools/ui-check/*.test.js' '.github/scripts/*.test.js'`（`.github/scripts` のテストは bash と jq が要る）
+- **未定義参照（JS）**: `make lint-js`
 - **画面確認（UI oracle）**: `make ui-check`。UI を変えたら必須だが、**ローカルでは実行せず PR の CI に任せる**。失敗したら CI のログと artifact `ui-check-actual` の画像で直す。**画像の比較はしないので、pass でも色や余白の崩れは artifact の画像を見て確かめる**。画面を足したら `tools/ui-check/screens.js` に定義を足し、test-js を通す
 - **lint**: `golangci-lint run`
 - **フォーマット**: `gofmt -l .`（差分ゼロが正）/ HCL は `tofu fmt -check -recursive infra`（exit 0 が正）
