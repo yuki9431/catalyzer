@@ -919,6 +919,45 @@ export function computeConsecutiveFall(matches) {
   };
 }
 
+// 自機と僚機の撃墜の間隔(秒)の区間。max は「以下」。最後は残り全部
+var FALL_GAP_BANDS = [{ max: 5, label: '5秒以内' }, { max: 10, label: '5〜10秒' }, { max: 15, label: '10〜15秒' }, { max: 30, label: '15〜30秒' }, { max: Infinity, label: '30秒超' }];
+
+// 自機と僚機の撃墜のうち最も近い組の間隔別の勝率。試合を終わらせた撃墜は必ず負けになるので組に入れない(#419)
+export function computeFallGap(matches) {
+  var groups = FALL_GAP_BANDS.map(function () { return []; });
+  matches.forEach(function (d) {
+    var my = jsGetDeathEvents(d.actions), partner = jsGetDeathEvents(d.partner_actions);
+    var finishing = findFinishingDeath(d, my.concat(partner));
+    var min = null;
+    my.forEach(function (m) {
+      partner.forEach(function (p) {
+        if (m === finishing || p === finishing) return;
+        var gap = Math.round(Math.abs(m.action_start_sec - p.action_start_sec) * 100) / 100;
+        if (min === null || gap < min) min = gap;
+      });
+    });
+    if (min !== null) groups[FALL_GAP_BANDS.findIndex(function (b) { return min <= b.max; })].push(d);
+  });
+  var total = groups.reduce(function (n, g) { return n + g.length; }, 0);
+  if (!total) return null;
+  return { total: total, bands: FALL_GAP_BANDS.map(function (b, i) {
+    return { label: b.label, matches: groups[i].length, win_rate: groups[i].length ? round1(jsWinRate(groups[i])) : null };
+  }) };
+}
+
+// 試合内のスコア順位(1〜4位)ごとの試合数と勝率。順位の無い旧データは数えない(#395)
+export function computeScoreRank(matches) {
+  function side(key) {
+    var known = matches.filter(function (m) { return m[key] >= 1 && m[key] <= 4; });
+    return { total: known.length, ranks: [1, 2, 3, 4].map(function (r) {
+      var ms = known.filter(function (m) { return m[key] === r; });
+      return { rank: r, matches: ms.length, win_rate: ms.length ? round1(jsWinRate(ms)) : null };
+    }) };
+  }
+  var mine = side('score_ranking'), partner = side('partner_score_ranking');
+  return mine.total || partner.total ? { mine: mine, partner: partner } : null;
+}
+
 // 覚醒発動時の被撃墜数で分類する。1機目に覚醒できた試合ほど勝率が高い傾向がある。
 export function computeBurstTiming(matches) {
   var categories = {};
