@@ -1,5 +1,5 @@
 // --- 勝率アップミッション: 負け筋の状態とそれ以外の勝率差から、取り組むと勝率が上がりそうな行動を示す ---
-import { COST_FATAL_DEATHS, jsWinRate as winRate, jsAvg as avg, jsGetDeathEvents } from './stats.js';
+import { COST_FATAL_DEATHS, groupByEnemy, jsWinRate as winRate, jsAvg as avg, jsGetDeathEvents } from './stats.js';
 import { hasTimeline, goalPattern, testPattern } from './patterns.js';
 
 var MIN_MATCHES = 10;     // これ未満は診断しない
@@ -218,16 +218,7 @@ function dmgGivenCandidate(ms) {
 
 // 苦手機体（最も勝率を落としている相手1機）。対戦相手に依存しミッションにできないため参考情報として返す
 function weakEnemy(ms) {
-  var byEnemy = {};
-  ms.forEach(function (m) {
-    var seen = {};
-    [m.opponent1_ms, m.opponent2_ms].forEach(function (e) {
-      if (!e || seen[e]) return;
-      seen[e] = true;
-      if (!byEnemy[e]) byEnemy[e] = [];
-      byEnemy[e].push(m);
-    });
-  });
+  var byEnemy = groupByEnemy(ms);
   var avgTaken = avg(ms.map(function (m) { return m.dmg_taken; }));
   var avgGiven = avg(ms.map(function (m) { return m.dmg_given; }));
   var best = null, bestScore = 0;

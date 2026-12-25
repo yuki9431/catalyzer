@@ -10,6 +10,7 @@ import {
   computeBasicStats,
   computeWinLossPattern,
   computeEnemyMatchup,
+  computeShareData,
   computePartner,
   computeCostPair,
   computeMsPair,
@@ -340,6 +341,12 @@ describe('computeEnemyMatchup', function () {
       .concat(makeMatches(5, { win: false, opponent1_ms: '同機', opponent2_ms: '別機' }));
     var r = computeEnemyMatchup(matches, 3).even.find(function (e) { return e.ms === '同機'; });
     assert.deepEqual([r.matches, r.win_rate], [10, 50]);
+  });
+
+  it('共有データの得意・苦手も同機体2機を1回だけ数える(#714)', function () {
+    var matches = makeMatches(4, { win: true, opponent1_ms: '同機', opponent2_ms: '同機' });
+    var strong = computeShareData(matches).find(function (i) { return i.type === 'strong_enemy'; });
+    assert.deepEqual([strong.enemy, strong.count], ['同機', 4]);
   });
 
   it('7勝3敗は70%', function () {

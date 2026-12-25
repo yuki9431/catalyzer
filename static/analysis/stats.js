@@ -288,7 +288,7 @@ export function computeWinLossPattern(matches) {
 }
 
 // 敵機ごとに試合をまとめる。相手2機が同じ機体でも1試合は1回だけ数える
-function groupByEnemy(matches) {
+export function groupByEnemy(matches) {
   var byEnemy = {};
   matches.forEach(function (m) {
     var second = m.opponent2_ms === m.opponent1_ms ? '' : m.opponent2_ms;
