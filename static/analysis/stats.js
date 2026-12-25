@@ -287,16 +287,23 @@ export function computeWinLossPattern(matches) {
   return { metrics: metrics, tips: [], cost_patterns: costPatterns };
 }
 
-export function computeEnemyMatchup(matches, minMatches) {
-  if (minMatches === undefined) minMatches = 3;
-  var enemyStats = {};
-  matches.forEach(function (d) {
-    [d.opponent1_ms, d.opponent2_ms].forEach(function (ems) {
+// 敵機ごとに試合をまとめる。相手2機が同じ機体でも1試合は1回だけ数える
+function groupByEnemy(matches) {
+  var byEnemy = {};
+  matches.forEach(function (m) {
+    var second = m.opponent2_ms === m.opponent1_ms ? '' : m.opponent2_ms;
+    [m.opponent1_ms, second].forEach(function (ems) {
       if (!ems) return;
-      if (!enemyStats[ems]) enemyStats[ems] = [];
-      enemyStats[ems].push(d);
+      if (!byEnemy[ems]) byEnemy[ems] = [];
+      byEnemy[ems].push(m);
     });
   });
+  return byEnemy;
+}
+
+export function computeEnemyMatchup(matches, minMatches) {
+  if (minMatches === undefined) minMatches = 3;
+  var enemyStats = groupByEnemy(matches);
 
   var results = [];
   Object.keys(enemyStats).forEach(function (ms) {
@@ -1294,14 +1301,7 @@ export function computeShareData(matches) {
   items.push({ type: 'top_ms', ms: topMs, count: msGroups[topMs].length });
 
   var topData = msGroups[topMs];
-  var enemyStats = {};
-  topData.forEach(function (d) {
-    [d.opponent1_ms, d.opponent2_ms].forEach(function (ems) {
-      if (!ems) return;
-      if (!enemyStats[ems]) enemyStats[ems] = [];
-      enemyStats[ems].push(d);
-    });
-  });
+  var enemyStats = groupByEnemy(topData);
 
   var bestEnemy = null, worstEnemy = null;
   Object.keys(enemyStats).forEach(function (ems) {
