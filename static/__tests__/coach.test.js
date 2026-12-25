@@ -31,6 +31,13 @@ function dateAt(i) {
   return '2025-06-' + String(day).padStart(2, '0') + ' 20:0' + min;
 }
 
+// 覚醒中に撃墜された(bad)/覚醒が終わってから撃墜された試合。1機目の覚醒はどちらも使えている
+function burstDeathMatch(i, bad, win, overrides) {
+  return makeMatch(Object.assign({ date: dateAt(i), win: win, actions: [
+    { action: 'exbst-f', action_start_sec: 30, action_end_sec: bad ? 60 : 40 }, { action: 'death', action_start_sec: 60 },
+  ] }, overrides));
+}
+
 function keys(plan) { return plan.actions.map(function (a) { return a.key; }); }
 
 describe('computeActionPlan', function () {
@@ -54,26 +61,21 @@ describe('computeActionPlan', function () {
     assert.deepEqual(plan.actions, []);
   });
 
-  it('flags cost-over deaths for a 3000 cost MS', function () {
+  it('コストオーバーは勝敗がルールで決まるのでミッションに出さない(#525)', function () {
     var ms = [];
-    for (var i = 0; i < 20; i++) {
-      // 6試合は2落ち(負け)、残りは1落ちで勝ち7割
-      var fatal = i < 6;
-      ms.push(makeMatch({ date: dateAt(i), deaths: fatal ? 2 : 1, win: fatal ? false : i % 10 !== 9 }));
-    }
-    var plan = computeActionPlan(ms);
-    var death = plan.actions.find(function (a) { return a.key === 'deaths'; });
-    assert.ok(death, 'deaths action expected');
-    assert.equal(death.title, '被撃墜を1回以内に抑える');
-    assert.match(death.detail, /^2回以上撃墜された試合は20戦中6戦（勝率0%）。/);
-    // 20戦12勝。2回撃墜の6戦がそれ以外(14戦12勝)並みに勝てれば約17.1勝
-    assert.deepEqual([death.total, death.bad_win_rate, death.good_win_rate], [20, 0, 86]);
-    assert.equal(death.win_rate_from, 60);
-    assert.equal(death.win_rate_to, 85.7);
-    // 影響度は全体勝率の見込み上昇 % で、見込み勝率の上がり幅と一致する
-    assert.equal(death.impact, 25.7);
-    assert.equal(death.level, 'high');
-    assert.equal(Math.round((death.win_rate_to - death.win_rate_from) * 10) / 10, death.impact);
+    for (var i = 0; i < 20; i++) ms.push(makeMatch({ date: dateAt(i), deaths: i < 6 ? 2 : 1, win: i >= 6 }));
+    assert.deepEqual(keys(computeActionPlan(ms)), []);
+  });
+
+  it('影響度は全体勝率の見込み上昇 % で、見込み勝率の上がり幅と一致する', function () {
+    // 20戦12勝。覚醒中に撃墜された6戦(全敗)がそれ以外(14戦12勝)並みに勝てれば約17.1勝
+    var ms = [];
+    for (var i = 0; i < 20; i++) ms.push(burstDeathMatch(i, i < 6, i < 6 ? false : i % 10 !== 9));
+    var a = computeActionPlan(ms).actions.find(function (x) { return x.key === 'burst_death'; });
+    assert.ok(a, 'burst_death action expected');
+    assert.match(a.detail, /^覚醒中に撃墜された試合は20戦中6戦（勝率0%）。/);
+    assert.deepEqual([a.total, a.bad_win_rate, a.good_win_rate], [20, 0, 86]);
+    assert.deepEqual([a.win_rate_from, a.win_rate_to, a.impact, a.level], [60, 85.7, 25.7, 'high']);
   });
 
   it('flags first-fall when it loses more than second-fall', function () {
@@ -114,15 +116,6 @@ describe('computeActionPlan', function () {
     var burst = plan.actions.find(function (x) { return x.key === 'burst'; });
     assert.ok(burst, 'burst action expected');
     assert.match(burst.detail, /^覚醒を使う前に撃墜された試合は20戦中10戦/);
-  });
-
-  it('omits the death-count mission when costs are mixed', function () {
-    var ms = [];
-    for (var i = 0; i < 20; i++) {
-      var fatal = i < 6;
-      ms.push(makeMatch({ date: dateAt(i), ms_cost: i % 2 ? 3000 : 2000, deaths: fatal ? 3 : 1, win: !fatal }));
-    }
-    assert.equal(keys(computeActionPlan(ms)).indexOf('deaths'), -1);
   });
 
   it('flags consecutive falls within 15 seconds', function () {
@@ -209,7 +202,7 @@ describe('computeActionPlan', function () {
       }));
     }
     var plan = computeActionPlan(ms);
-    assert.deepEqual(keys(plan).slice().sort(), ['deaths', 'dmg_given', 'dmg_taken']);
+    assert.deepEqual(keys(plan).slice().sort(), ['dmg_given', 'dmg_taken']);
     for (var j = 1; j < plan.actions.length; j++) {
       assert.ok(plan.actions[j - 1].impact >= plan.actions[j].impact);
     }
@@ -235,14 +228,14 @@ describe('computeActionPlan', function () {
   });
 
   it('discounts outcome metrics (damage) relative to behavioral ones', function () {
-    // 被ダメ超過と2落ちが同じ試合で起きる場合、同じ勝率差でも耐久管理(deaths)が上位に来る
+    // 被ダメ超過と覚醒中の撃墜が同じ試合で起きる場合、同じ勝率差でも行動の側(burst_death)が上位に来る
     var ms = [];
     for (var i = 0; i < 30; i++) {
       var bad = i % 3 === 0;
-      ms.push(makeMatch({ date: dateAt(i), win: !bad, deaths: bad ? 2 : 1, dmg_taken: bad ? 1200 : 700 }));
+      ms.push(burstDeathMatch(i, bad, !bad, { dmg_taken: bad ? 1200 : 700 }));
     }
     var plan = computeActionPlan(ms);
-    var death = plan.actions.find(function (a) { return a.key === 'deaths'; });
+    var death = plan.actions.find(function (a) { return a.key === 'burst_death'; });
     var taken = plan.actions.find(function (a) { return a.key === 'dmg_taken'; });
     assert.ok(death && taken);
     assert.ok(Math.abs(taken.impact - death.impact / 2) <= 0.1);
@@ -341,25 +334,25 @@ describe('evaluateGoal', function () {
 });
 
 describe('computeActionPlan thresholds', function () {
-  function deathsPlan(badWins, goodWins, goodTotal) {
+  function burstDeathPlan(badWins, goodWins, goodTotal) {
     var ms = [];
-    for (var i = 0; i < 4; i++) ms.push(makeMatch({ date: dateAt(i), deaths: 2, win: i < badWins }));
-    for (var j = 0; j < goodTotal; j++) ms.push(makeMatch({ date: dateAt(4 + j), deaths: 1, win: j < goodWins }));
+    for (var i = 0; i < 4; i++) ms.push(burstDeathMatch(i, true, i < badWins));
+    for (var j = 0; j < goodTotal; j++) ms.push(burstDeathMatch(4 + j, false, j < goodWins));
     return computeActionPlan(ms);
   }
 
   it('adopts a gap of exactly 8pt and rejects a smaller one', function () {
     // bad 4戦2勝(50%) / good 50戦29勝(58%) → 差8pt
-    assert.ok(keys(deathsPlan(2, 29, 50)).indexOf('deaths') >= 0);
+    assert.ok(keys(burstDeathPlan(2, 29, 50)).indexOf('burst_death') >= 0);
     // good 7戦4勝(57.1%) → 差7.1pt
-    assert.equal(keys(deathsPlan(2, 4, 7)).indexOf('deaths'), -1);
+    assert.equal(keys(burstDeathPlan(2, 4, 7)).indexOf('burst_death'), -1);
   });
 
   it('requires at least 4 matches on each side', function () {
     var ms = [];
-    for (var i = 0; i < 3; i++) ms.push(makeMatch({ date: dateAt(i), deaths: 2, win: false }));
-    for (var j = 0; j < 17; j++) ms.push(makeMatch({ date: dateAt(3 + j), deaths: 1, win: true }));
-    assert.equal(keys(computeActionPlan(ms)).indexOf('deaths'), -1);
+    for (var i = 0; i < 3; i++) ms.push(burstDeathMatch(i, true, false));
+    for (var j = 0; j < 17; j++) ms.push(burstDeathMatch(3 + j, false, true));
+    assert.equal(keys(computeActionPlan(ms)).indexOf('burst_death'), -1);
   });
 
   it('uses all matches as the impact denominator even when a mission covers a subset', function () {
