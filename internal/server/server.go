@@ -453,7 +453,7 @@ const (
 
 // sendSessionLoadError は一時エラーを 503 で返す。クライアントは 401 を失効とみなしてログアウトするため区別する(#663)
 func sendSessionLoadError(w http.ResponseWriter, r *http.Request, err error) {
-	log.Printf("[WARN] %s: %v", r.URL.Path, err)
+	log.Printf("[WARN] %q: %v", r.URL.Path, err) // Path は改行を含みうるので %q
 	sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": sessionLoadMessage})
 }
 

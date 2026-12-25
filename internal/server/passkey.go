@@ -21,7 +21,7 @@ type passkeyOps interface {
 type passkeyAPI struct {
 	ops         passkeyOps
 	enabled     func() bool
-	loadSession func(token string) (string, []byte, error)
+	loadSession loadSessionFunc
 	openJar     func(sealed []byte) (http.CookieJar, error)
 	rl          *rateLimiter
 }

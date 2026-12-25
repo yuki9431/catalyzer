@@ -83,7 +83,9 @@ func LoadSession(token string) (userKey string, encryptedJar []byte, err error) 
 
 	jarBytes, err := base64.StdEncoding.DecodeString(jarStr)
 	if err != nil {
-		return "", nil, fmt.Errorf("decode jar: %w", err)
+		// 待っても直らないので、一時エラー(503)でなくセッション無しとして再ログインさせる
+		log.Printf("[WARN] session jar is not valid base64, treating as no session: %v", err)
+		return "", nil, nil
 	}
 
 	return uk, jarBytes, nil
