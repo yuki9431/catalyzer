@@ -1,4 +1,5 @@
 import { TIMEUP_SEC, isTimeUp, modeLabel } from '../lib/match.js';
+import { playDay } from '../lib/play-day.js';
 
 // --- 分析関数 ---
 // 試合データの配列を受け取り、各種統計・分析結果を返す純粋な計算関数群。
@@ -77,18 +78,19 @@ export function filterByMode(matches, mode) {
   return matches.filter(function (m) { return m.mode === mode; });
 }
 
+// 直近 days プレイ日の試合。日付の区切りはホームの「今日」と同じ朝5時(#517)
 export function filterByPlayDays(matches, days) {
   if (!matches.length) return [];
   var dateSet = {};
   for (var i = 0; i < matches.length; i++) {
-    dateSet[matches[i].date.substring(0, 10)] = true;
+    dateSet[playDay(matches[i].date)] = true;
   }
   var playDates = Object.keys(dateSet).sort().reverse();
   var targetDates = {};
   for (var i = 0; i < Math.min(days, playDates.length); i++) {
     targetDates[playDates[i]] = true;
   }
-  return matches.filter(function (m) { return targetDates[m.date.substring(0, 10)]; });
+  return matches.filter(function (m) { return targetDates[playDay(m.date)]; });
 }
 
 export function computeTimeOfDay(matches) {

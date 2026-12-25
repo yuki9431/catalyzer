@@ -1,22 +1,8 @@
 // --- 今日の成績を前回プレイした日と比べる ---
 import { jsWinRate as winRate, jsAvg as avg, jsDmgEfficiency as dmgEfficiency } from './stats.js';
+import { playDay, currentPlayDay } from '../lib/play-day.js';
 
-// 深夜の試合を前日の続きとして扱うため、日付の切り替えを朝5時にする
-var DAY_START_HOUR = 5;
-
-// 試合日時は JST なので、端末のタイムゾーンに関わらず JST で数える
-var JST_OFFSET_HOURS = 9;
-var HOUR_MS = 3600e3;
-function ymd(t) { return new Date(t).toISOString().slice(0, 10); }
-
-// 'YYYY-MM-DD HH:MM' の試合日時が属するプレイ日
-export function playDay(date) {
-  return ymd(Date.parse(date.slice(0, 10) + 'T' + (date.slice(11, 16) || '12:00') + ':00Z') - DAY_START_HOUR * HOUR_MS);
-}
-
-export function currentPlayDay(now) {
-  return ymd(now.getTime() + (JST_OFFSET_HOURS - DAY_START_HOUR) * HOUR_MS);
-}
+export { playDay, currentPlayDay };
 
 function dayStats(ms) {
   var wins = ms.filter(function (m) { return m.win; }).length;

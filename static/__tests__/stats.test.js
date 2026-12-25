@@ -33,6 +33,7 @@ import {
   bestWorstHour,
   partnerKpi,
 } from '../analysis/stats.js';
+import { compareToday } from '../analysis/today.js';
 
 function makeMatch(overrides) {
   return Object.assign({
@@ -97,6 +98,14 @@ describe('filterByPlayDays', function () {
     var filtered = filterByPlayDays(matches, 2);
     assert.equal(filtered.length, 3);
     assert.ok(filtered.every(function (m) { return m.date.startsWith('2025-06-15') || m.date.startsWith('2025-06-14'); }));
+  });
+
+  it('0〜5時の試合を前日のプレイ日に数え、ホームの今日と件数が一致する(#517)', function () {
+    var matches = ['2025-06-16 04:59', '2025-06-15 23:00', '2025-06-15 05:00', '2025-06-15 04:59', '2025-06-14 20:00'].map(function (d) { return makeMatch({ date: d }); });
+    var one = filterByPlayDays(matches, 1);
+    assert.deepEqual(one.map(function (m) { return m.date; }), ['2025-06-16 04:59', '2025-06-15 23:00', '2025-06-15 05:00']);
+    assert.equal(compareToday(matches, new Date('2025-06-16T04:00:00+09:00')).today.matches, one.length);
+    assert.equal(filterByPlayDays(matches, 2).length, 5);
   });
 
   it('returns all when days exceeds unique dates', function () {
