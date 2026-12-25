@@ -183,6 +183,7 @@
 │   ├── scripts/
 │   │   ├── tofu-plan-summary.sh   # tofu planの要約（PRコメント用。識別子を出さない）
 │   │   ├── mask-gcp-ids.sh        # ジョブログのプロジェクトID・番号をマスク
+│   │   ├── redact-gcp-errors.sh   # GCPのエラーIDとそのURLを出力から伏せる
 │   │   ├── image-tag.sh           # イメージのタグをソースとstateから求める
 │   │   ├── changed.sh             # PRが指定パスを変えたかの判定（必須チェック用）
 │   │   ├── scripts.test.js        # 上記スクリプトのテスト

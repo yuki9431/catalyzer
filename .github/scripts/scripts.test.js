@@ -110,6 +110,45 @@ describe('tofu-plan-summary.sh', () => {
   });
 });
 
+describe('redact-gcp-errors.sh', () => {
+  var ID = 'AVzH-3z_leakedLEAKED0123==';
+  var URL_ = 'https://console.cloud.google.com/iam-admin/troubleshooter;permissions=run.services.get;resource=x;errorId=' + ID;
+
+  it('エラー ID とそれを含む URL を伏せ、権限名は残す', () => {
+    var input = [
+      `Error 403: Permission 'run.services.get' denied on resource (or it may not exist).`,
+      `Troubleshooter: ${URL_}`,
+      `  "error_info_id": "${ID}",`,
+      `{\"m\":\"{\\\"error_info_id\\\": \\\"${ID}\\\"}\"}`,
+      `errorId=${ID}`,
+      'https://example.com/docs はそのまま',
+    ].join('\n') + '\n';
+    var r = spawnSync(path.join(DIR, 'redact-gcp-errors.sh'), [], { input, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0);
+    assert.ok(!r.stdout.includes('leaked'), r.stdout);
+    assert.match(r.stdout, /Permission 'run\.services\.get' denied/);
+    assert.match(r.stdout, /https:\/\/example\.com\/docs はそのまま/);
+    assert.strictEqual(r.stdout.split('\n').length, input.split('\n').length);
+  });
+
+  it('tofu の plan の diagnostics にも効く', () => {
+    var r = run({ FAKE_OUT: lines(VERSION, diag('error', `Permission 'storage.buckets.get' denied ${URL_}`)), FAKE_EXIT: '1' });
+    assert.strictEqual(r.code, 1);
+    assert.match(r.log, /\[error\] Permission 'storage\.buckets\.get' denied/);
+    assert.ok(!r.log.includes('leaked'));
+  });
+
+  it('tofu を直接呼ぶワークフローは init・apply の出力を必ず通し、失敗を隠さない', () => {
+    for (var f of ['infra-ci.yml', 'deploy.yml']) {
+      var src = fs.readFileSync(path.join(DIR, '..', 'workflows', f), 'utf8').replace(/ \\\n\s*/g, ' ');
+      var calls = src.split('\n').filter((l) => /^\s*tofu -chdir/.test(l));
+      assert.ok(calls.length > 0, f);
+      calls.forEach((l) => assert.match(l, /2>&1 \| \.github\/scripts\/redact-gcp-errors\.sh$/, f));
+      src.split(/^ {6}- /m).filter((step) => step.includes('redact-gcp-errors')).forEach((step) => assert.match(step, /set -o pipefail/, f));
+    }
+  });
+});
+
 describe('mask-gcp-ids.sh', () => {
   function mask(env) {
     return spawnSync(path.join(DIR, 'mask-gcp-ids.sh'), [], { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' });

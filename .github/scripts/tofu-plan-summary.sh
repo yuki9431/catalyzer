@@ -24,7 +24,8 @@ if ! jq -e -s "$shape" "$json" >/dev/null 2>&1; then
 fi
 
 echo "--- $label: diagnostics"
-jq -r 'select(.type == "diagnostic") | "[\(.diagnostic.severity)] \(.diagnostic.summary)"' "$json"
+jq -r 'select(.type == "diagnostic") | "[\(.diagnostic.severity)] \(.diagnostic.summary)"' "$json" \
+  | "$(dirname "$0")/redact-gcp-errors.sh"
 echo "--- $label: changes"
 jq -r 'select(.type == "planned_change") | "\(.change.action)\t\(.change.resource.addr)"' "$json"
 

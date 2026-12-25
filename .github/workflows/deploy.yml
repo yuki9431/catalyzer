@@ -88,6 +88,8 @@ jobs:
         env:
           TF_VAR_project: ${{ steps.auth.outputs.project_id }}
         run: |
-          tofu -chdir=infra/app init -input=false -lockfile=readonly -var-file="${STACK}.tfvars"
+          set -o pipefail
+          tofu -chdir=infra/app init -input=false -lockfile=readonly -var-file="${STACK}.tfvars" 2>&1 | .github/scripts/redact-gcp-errors.sh
           tag=$(.github/scripts/image-tag.sh resolve "$STACK")
-          tofu -chdir=infra/app apply -auto-approve -input=false -lock-timeout=5m -var-file="${STACK}.tfvars" -var="image_tag=$tag"
+          tofu -chdir=infra/app apply -auto-approve -input=false -lock-timeout=5m -var-file="${STACK}.tfvars" -var="image_tag=$tag" 2>&1 \
+            | .github/scripts/redact-gcp-errors.sh
