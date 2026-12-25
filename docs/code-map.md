@@ -10,7 +10,7 @@
 
 ## ファイル
 
-- `cmd/server/main.go` — エントリポイント。`internal/server.StartServer()` に委譲
+- `cmd/server/main.go` — エントリポイント。セッション鍵が不正なら起動を止め（`session.CheckKey`）、`internal/server.StartServer()` に委譲
 - `cmd/update-mslist/main.go` — 機体使用率ランキングを1回巡回し `data/ms_list.json` と `data/national_ms_stats.json` を更新するCLI
 - `cmd/delete-recent-matches/` — 指定ユーザーの最新N日間の戦績を削除するCLI（ドライラン対応）
 - `cmd/auto-refresh/` — 自動更新の Cloud Run Job のエントリ（`autorefresh.RunJob`）。Dockerfile で `/app/auto-refresh` に入る
