@@ -71,7 +71,6 @@ func TestSessionCheckKeepsValidWhenExtendFails(t *testing.T) {
 func TestSessionCheckInvalidReturnsFalseWithoutCookie(t *testing.T) {
 	for name, f := range map[string]*fakeSessions{
 		"無いセッション":     {userKey: ""},
-		"読み込み失敗":      {userKey: "uk", loadErr: errors.New("down")},
 		"復号できない":      {userKey: "uk", decErr: errors.New("bad")},
 		"延長前にログアウト済み": {userKey: "uk", extendErr: firestore.ErrSessionNotFound},
 	} {

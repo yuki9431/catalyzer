@@ -205,12 +205,12 @@ func StartServer() {
 
 	// GET /tag-partners → セッション本人のタッグ相方情報
 	http.HandleFunc("/tag-partners", func(w http.ResponseWriter, r *http.Request) {
-		handleTagPartners(w, r)
+		handleTagPartners(w, r, firestore.LoadSession)
 	})
 
 	// GET /matches?after=... → セッション本人の試合データ配信（IndexedDBキャッシュ用）
 	http.HandleFunc("/matches", func(w http.ResponseWriter, r *http.Request) {
-		handleMatches(w, r)
+		handleMatches(w, r, firestore.LoadSession)
 	})
 
 	// GET /schema-version → 現行MatchDataスキーマバージョン（Firestore未アクセス）
@@ -272,7 +272,7 @@ func StartServer() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		handleReanalyze(w, r, rl, geo)
+		handleReanalyze(w, r, rl, geo, firestore.LoadSession)
 	})
 
 	// 自動更新（GET/POST /auto-refresh, POST /auto-refresh/touch, POST /internal/auto-refresh/tick）
@@ -395,10 +395,9 @@ func handleResult(w http.ResponseWriter, r *http.Request, id string) {
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-func handleTagPartners(w http.ResponseWriter, r *http.Request) {
-	userKey := sessionUserKey(r)
-	if userKey == "" {
-		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
+func handleTagPartners(w http.ResponseWriter, r *http.Request, load loadSessionFunc) {
+	_, userKey, ok := requireSession(w, r, load)
+	if !ok {
 		return
 	}
 
@@ -431,24 +430,50 @@ func loadTagPartnersJSON(userKey string) ([]partnerJSON, error) {
 	return result, nil
 }
 
-// sessionUserKey はセッション Cookie から本人のユーザーキーを返す。特定できなければ空
-func sessionUserKey(r *http.Request) string {
-	token := getSessionToken(r)
+// loadSessionFunc はトークンからセッションを読む。無い・失効は空の userKey、読み込みの失敗は err(テストで差し替える)
+type loadSessionFunc func(token string) (userKey string, encryptedJar []byte, err error)
+
+// sessionUserKey は Cookie のセッションから本人を引く。Cookie が無ければ token も空、読み込みの失敗は err
+func sessionUserKey(r *http.Request, load loadSessionFunc) (token, userKey string, err error) {
+	token = getSessionToken(r)
 	if token == "" {
-		return ""
+		return "", "", nil
 	}
-	userKey, _, err := firestore.LoadSession(token)
+	userKey, _, err = load(token)
 	if err != nil {
-		log.Printf("[WARN] Failed to load session: %v", err)
-		return ""
+		return token, "", fmt.Errorf("load session: %w", err)
 	}
-	return userKey
+	return token, userKey, nil
 }
 
-func handleMatches(w http.ResponseWriter, r *http.Request) {
-	userKey := sessionUserKey(r)
+const (
+	noSessionMessage   = "ログイン状態が保持されていません"
+	sessionLoadMessage = "ログイン状態を確認できませんでした。時間をおいて再度お試しください"
+)
+
+// sendSessionLoadError は一時エラーを 503 で返す。クライアントは 401 を失効とみなしてログアウトするため区別する(#663)
+func sendSessionLoadError(w http.ResponseWriter, r *http.Request, err error) {
+	log.Printf("[WARN] %s: %v", r.URL.Path, err)
+	sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": sessionLoadMessage})
+}
+
+// requireSession は本人のセッションを求め、無ければ 401、読み込みの失敗は 503 を応答して ok=false を返す
+func requireSession(w http.ResponseWriter, r *http.Request, load loadSessionFunc) (token, userKey string, ok bool) {
+	token, userKey, err := sessionUserKey(r, load)
+	if err != nil {
+		sendSessionLoadError(w, r, err)
+		return "", "", false
+	}
 	if userKey == "" {
-		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
+		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": noSessionMessage})
+		return "", "", false
+	}
+	return token, userKey, true
+}
+
+func handleMatches(w http.ResponseWriter, r *http.Request, load loadSessionFunc) {
+	_, userKey, ok := requireSession(w, r, load)
+	if !ok {
 		return
 	}
 
@@ -581,7 +606,7 @@ func getSessionToken(r *http.Request) string {
 
 // sessionDeps は GET /session が使うセッションの読み書きと復号（テストで差し替える）
 type sessionDeps struct {
-	load    func(token string) (userKey string, encryptedJar []byte, err error)
+	load    loadSessionFunc
 	delete  func(token string) error
 	extend  func(token string) error
 	decrypt func(ciphertext []byte) ([]byte, error)
@@ -604,8 +629,7 @@ func handleSessionCheck(w http.ResponseWriter, r *http.Request, store sessionDep
 
 	userKey, encJar, err := store.load(token)
 	if err != nil {
-		log.Printf("[WARN] Failed to load session: %v", err)
-		sendJSON(w, http.StatusOK, map[string]interface{}{"valid": false})
+		sendSessionLoadError(w, r, err)
 		return
 	}
 	if userKey == "" || encJar == nil {
@@ -661,7 +685,7 @@ func handleSessionDelete(w http.ResponseWriter, r *http.Request, pk *passkeyAPI)
 }
 
 // handleReanalyze は保存済みセッションを使って再分析を実行する
-func handleReanalyze(w http.ResponseWriter, r *http.Request, rl *rateLimiter, geo *geoGuard) {
+func handleReanalyze(w http.ResponseWriter, r *http.Request, rl *rateLimiter, geo *geoGuard, load loadSessionFunc) {
 	// 国別アクセス制限（許可国以外を拒否）
 	if !geo.allowed(r) {
 		sendJSON(w, http.StatusForbidden, map[string]string{"error": geoBlockedMessage})
@@ -684,11 +708,9 @@ func handleReanalyze(w http.ResponseWriter, r *http.Request, rl *rateLimiter, ge
 	}
 
 	// Firestoreからセッションを読み込み
-	userKey, encJar, err := firestore.LoadSession(token)
+	userKey, encJar, err := load(token)
 	if err != nil {
-		log.Printf("[WARN] Failed to load session for reanalyze: %v", err)
-		clearSessionCookie(w)
-		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "セッションの読み込みに失敗しました。再度ログインしてください。"})
+		sendSessionLoadError(w, r, err)
 		return
 	}
 	if userKey == "" || encJar == nil {

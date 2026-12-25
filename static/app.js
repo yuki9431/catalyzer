@@ -729,7 +729,11 @@ function syncPasskeyConsent() {
     if (loginForm) loginForm.style.display = 'none';
     var hasLocalData = renderedFromCache;
 
-    fetch('/session').then(function (r) { return r.json(); }).then(function (data) {
+    fetch('/session').then(function (r) {
+      // 5xx は一時エラー。valid が無い応答を失効と扱ってログアウトさせない(#663)
+      if (!r.ok) throw new Error('session: ' + r.status);
+      return r.json();
+    }).then(function (data) {
       if (!data.valid) {
         // キャッシュ描画済みのレポートを隠し、キーも消して次に開いた人に前ユーザーのレポートを出さない
         returnToLogin();
@@ -737,7 +741,7 @@ function syncPasskeyConsent() {
         analysis.run(function () { return reanalyzeWithSession(true); });
       }
     }).catch(function () {
-      if (loginForm) loginForm.style.display = 'block';
+      if (loginForm && !hasLocalData) loginForm.style.display = 'block';
     });
   }
 })();
