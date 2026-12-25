@@ -9,7 +9,7 @@ json=$(mktemp)
 trap 'rm -f "$json"' EXIT
 status=0
 # PR 用の身元は全リソースを読めないので refresh しない。plan ファイルも作らない
-tofu -chdir="$dir" plan -json -input=false -lock=false -refresh=false -detailed-exitcode "$@" >"$json" || status=$?
+tofu -chdir="$dir" plan -json -input=false -lock=false -refresh=false -detailed-exitcode "$@" >"$json" 2> >("$(dirname "$0")/redact-gcp-errors.sh" >&2) || status=$?
 [ "$status" -eq 2 ] && status=0
 
 # 出力は全属性の値を含みうるので、解析できなくても中身は出さない
