@@ -142,6 +142,13 @@ describe('redact-gcp-errors.sh', () => {
     assert.ok(!r.log.includes('leaked'));
   });
 
+  it('tofu の plan の stderr にも効き、失敗を隠さない', () => {
+    var r = run({ FAKE_OUT: lines(VERSION), FAKE_STDERR: 'Error 403: denied error_info_id: "leaked=="\n', FAKE_EXIT: '1' });
+    assert.strictEqual(r.code, 1);
+    assert.match(r.log, /Error 403: denied/);
+    assert.ok(!r.log.includes('leaked'));
+  });
+
   it('tofu を直接呼ぶワークフローは init・apply の出力を必ず通し、失敗を隠さない', () => {
     for (var f of ['infra-ci.yml', 'deploy.yml']) {
       var src = fs.readFileSync(path.join(DIR, '..', 'workflows', f), 'utf8').replace(/ \\\n\s*/g, ' ');
