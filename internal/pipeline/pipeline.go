@@ -191,18 +191,7 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 		defer registerPasskey(j, jar)()
 	}
 
-	// MSリストから機体名・コストマッピングを読み込み
-	msList, err := mslist.LoadMSList(DefaultMSListPath)
-	if err != nil {
-		log.Printf("[WARN] MS list not found, MS names will be empty")
-	}
-	msMap := mslist.BuildMSNameMap(msList)
-	costsMap := mslist.BuildMSCostMap(msList)
-	gradeList, gradeErr := gradelist.LoadGradeList(DefaultGradeListPath)
-	if gradeErr != nil {
-		log.Printf("[WARN] Grade list not found: %v", gradeErr)
-	}
-	gradeRanks := gradelist.BuildRankMap(gradeList)
+	lists := loadStaticLists()
 
 	// Firestoreから既存scoresを読み取り
 	var since time.Time
@@ -247,10 +236,10 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 			defer batchAnalysisMu.Unlock()
 			defer batchWg.Done()
 
-			mslist.FillMsNames(batchScores, msMap)
+			mslist.FillMsNames(batchScores, lists.msNames)
 			merged := mergeScores(existingScores, batchScores)
 
-			matches := buildMatchesJSON(merged, costsMap, gradeRanks)
+			matches := buildMatchesJSON(merged, lists.msCosts, lists.gradeRanks)
 			if matches != "" {
 				jobsMu.Lock()
 				j.PreliminaryReport = matches
@@ -270,7 +259,7 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 		OnLoginSuccess: func() {
 			prelimMatches := ""
 			if exists {
-				prelimMatches = buildMatchesJSON(existingScores, costsMap, gradeRanks)
+				prelimMatches = buildMatchesJSON(existingScores, lists.msCosts, lists.gradeRanks)
 			}
 			jobsMu.Lock()
 			j.LoggedIn = true
@@ -345,7 +334,7 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 			log.Printf("[INFO] Found %d tag partners (no new data path)", len(tagPartners))
 			fs.SaveTagPartners(j.UserKey, tagPartners)
 		}
-		matchesJSON := buildMatchesJSON(existingScores, costsMap, gradeRanks)
+		matchesJSON := buildMatchesJSON(existingScores, lists.msCosts, lists.gradeRanks)
 		if matchesJSON == "" {
 			matchesJSON = j.PreliminaryReport
 		}
@@ -359,12 +348,12 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 		return
 	}
 
-	mslist.FillMsNames(datedScores, msMap)
+	mslist.FillMsNames(datedScores, lists.msNames)
 	mslist.CheckUnknownMS(datedScores)
 
 	// グレードリストから未知のグレード画像URLを検出
-	if gradeErr == nil {
-		gradelist.CheckUnknownGrades(datedScores, gradelist.BuildGradeMap(gradeList))
+	if lists.grades != nil {
+		gradelist.CheckUnknownGrades(datedScores, lists.grades)
 	}
 
 	// Firestoreにscoresを書き込み
@@ -383,7 +372,7 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 	}
 
 	// マッチデータJSON生成
-	matchesJSON := buildMatchesJSON(allScores, costsMap, gradeRanks)
+	matchesJSON := buildMatchesJSON(allScores, lists.msCosts, lists.gradeRanks)
 	if matchesJSON == "" {
 		setError(j, "分析処理に失敗しました", "failed to build matches JSON")
 		return

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"sync"
 	"time"
 
 	fs "github.com/yuki9431/catalyzer/internal/firestore"
@@ -147,14 +148,32 @@ func modeGrade(ranks map[string]int, p model.PlayerScore, mode string) int {
 	return 0
 }
 
-// loadGradeRanks は階級画像URL→通し番号のマップを読む。読めなければ階級なしで続ける
-func loadGradeRanks() map[string]int {
-	list, err := gradelist.LoadGradeList(DefaultGradeListPath)
+// staticLists は機体・階級のリストから作る対応表。読めなかったものは空のまま(機体名・コスト・階級なしで続ける)
+type staticLists struct {
+	msNames    map[string]string              // 画像URL→機体名
+	msCosts    map[string]int                 // 画像URL→コスト
+	gradeRanks map[string]int                 // 階級画像URL→通し番号
+	grades     map[string]gradelist.GradeInfo // 未登録の階級URLの検出用。読めなければ nil
+}
+
+// loadStaticLists はプロセスで1回だけ読む。どちらのファイルもイメージに焼き込まれ、実行中に変わらない
+var loadStaticLists = sync.OnceValue(func() staticLists {
+	return readStaticLists(DefaultMSListPath, DefaultGradeListPath)
+})
+
+func readStaticLists(msPath, gradePath string) staticLists {
+	msList, err := mslist.LoadMSList(msPath)
+	if err != nil {
+		log.Printf("[WARN] MS list not found, MS names will be empty: %v", err)
+	}
+	lists := staticLists{msNames: mslist.BuildMSNameMap(msList), msCosts: mslist.BuildMSCostMap(msList)}
+	gradeList, err := gradelist.LoadGradeList(gradePath)
 	if err != nil {
 		log.Printf("[WARN] Grade list not found: %v", err)
-		return nil
+		return lists
 	}
-	return gradelist.BuildRankMap(list)
+	lists.gradeRanks, lists.grades = gradelist.BuildRankMap(gradeList), gradelist.BuildGradeMap(gradeList)
+	return lists
 }
 
 // BuildMatchData はDatedScoresをフロントエンド向けの試合データに変換する。
@@ -301,13 +320,7 @@ func GetMatchData(userKey string, after time.Time) ([]MatchData, error) {
 		return nil, fmt.Errorf("load scores: %w", err)
 	}
 
-	msList, err := mslist.LoadMSList(DefaultMSListPath)
-	if err != nil {
-		msList = nil
-	}
-	msMap := mslist.BuildMSNameMap(msList)
-	mslist.FillMsNames(scores, msMap)
-
-	costsMap := mslist.BuildMSCostMap(msList)
-	return BuildMatchData(scores, costsMap, loadGradeRanks(), after), nil
+	lists := loadStaticLists()
+	mslist.FillMsNames(scores, lists.msNames)
+	return BuildMatchData(scores, lists.msCosts, lists.gradeRanks, after), nil
 }
