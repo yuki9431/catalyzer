@@ -41,7 +41,7 @@ func initKey() {
 	log.Printf("[INFO] Session encryption enabled")
 }
 
-// CheckKey は SESSION_ENCRYPTION_KEY が設定されているのに不正なときエラーを返す。未設定(機能無効)は nil
+// CheckKey は SESSION_ENCRYPTION_KEY が設定されているのに不正なときエラーを返す。未設定・空(機能無効)は nil
 func CheckKey() error {
 	keyOnce.Do(initKey)
 	return keyErr
