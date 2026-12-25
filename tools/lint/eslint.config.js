@@ -11,7 +11,7 @@ function group(files, sourceType, globals) {
 }
 
 export default [
-  { ignores: ['static/*.min.js', 'static/htm-preact-standalone.js', '**/node_modules/**'] },
+  { ignores: ['static/*.min.js', 'static/htm-preact-standalone.js', '**/node_modules/**', '.claude/worktrees/**', 'tmp/**'] },
   // どのグループにも入らない場所の JS も、黙って通さない
   { files: ['**/*.{js,mjs,cjs}'], rules: { 'no-undef': 'error' } },
   { linterOptions: { reportUnusedDisableDirectives: 'off' } },
