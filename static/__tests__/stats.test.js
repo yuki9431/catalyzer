@@ -650,6 +650,12 @@ describe('computeFallGap(#419)', function () {
     var end = { win: false, game_end_sec: 151 };
     assert.equal(computeFallGap([fall([150], [140], end), fall([60], []), fall([], [])]), null);
     assert.deepEqual(counts([fall([60, 150], [80, 145], end)]), [0, 0, 0, 1, 0]);
+    assert.deepEqual(counts([fall([80, 145], [60, 150], end)]), [0, 0, 0, 1, 0], '僚機の撃墜で終わった試合');
+  });
+  it('15秒以内の合計は、順落ち(試合継続)の件数と一致する', function () {
+    var end = { win: false, game_end_sec: 151 };
+    var ms = [fall([60], [75]), fall([60], [75.01]), fall([60, 150], [65, 145], end), fall([145], [60, 150], end), fall([10], [])];
+    assert.equal(counts(ms).slice(0, 3).reduce(function (a, b) { return a + b; }), computeConsecutiveFall(ms).mid_fall.count);
   });
 });
 

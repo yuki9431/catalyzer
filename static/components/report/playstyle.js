@@ -60,9 +60,9 @@ export function PlaystylePane({ frontendData }) {
       <p>順落ち：${consecutiveFall.window_sec}秒以内に2機とも撃墜</p>
       ${consecutiveFallItems.length > 0 && html`<${WinRateRowList} entries=${consecutiveFallItems} />`}
       <${ConsecutiveFallContent} consecutiveFall=${consecutiveFall} />
-      ${fallGap && html`<h3>2機の撃墜の間隔別の勝率</h3>
+      ${fallGap && html`<h3>自機と僚機の被撃墜の間隔別の勝率</h3>
         <${WinRateRowList} entries=${winRateRows(fallGap.bands, function (b) { return b.label; })} />
-        <${Tips} tips=${['1試合の中で最も近い2機の撃墜の間隔で分けています。試合を終わらせた撃墜は必ず負けになるため除いています（対象: ' + fallGap.total + '戦）']} />`}
+        <${Tips} tips=${['2機とも撃墜された' + fallGap.total + '試合を、最も近い2機の被撃墜の間隔で分けています。試合を終わらせた撃墜は必ず負けになるため除いています']} />`}
     <//>`}
 
     ${scoreRank && html`<${ScoreRankPanel} data=${scoreRank} />`}
