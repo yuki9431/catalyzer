@@ -46,6 +46,19 @@ describe('ログアウト後に終わった分析(#503・#512)', function () {
     assert.equal(saves.length, 5);
     saves.forEach(function (c) { assert.match(c, /, (?:loggedOut|stale)\);$/, c); });
   });
+  it('応答を待つ間にログアウトしたら、進捗・ログイン画面・再試行の抑止に触らない', function () {
+    ['analyze', 'reanalyzeWithSession'].forEach(function (name) {
+      assert.match(body(name), /await statusRes\.json\(\);\n\s+if \(loggedOut\(\)\) return;/, name);
+    });
+    var rebuild = body('rebuildCacheFromServer');
+    assert.match(rebuild, /await fetch\('\/matches'\);\n\s+if \(loggedOut\(\)\) return null;/);
+    assert.match(rebuild, /catch \(e\) \{\n\s+if \(loggedOut\(\)\) return null;/);
+    assert.match(rebuild, /if \(ownsStatus && !loggedOut\(\)\)/);
+  });
+  it('ログアウトの処理中は新しい分析を始めない', function () {
+    assert.match(src, /function analysisBusy\(\) \{ return loggingOut \|\| /);
+    assert.match(src, /if \(!loggingOut\) analysis\.run\(analyze\);/);
+  });
   it('分析の finally はログアウト後なら進捗表示に触らない', function () {
     ['analyze', 'reanalyzeWithSession'].forEach(function (name) {
       var fin = body(name).split('} finally {')[1].trim();

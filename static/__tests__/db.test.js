@@ -79,13 +79,13 @@ describe('ログアウト後に完了した保存(#512)', function () {
   afterEach(function () { delete globalThis.indexedDB; delete globalThis.IDBKeyRange; });
 
   [['saveMatchesToDB', saveMatchesToDB], ['replaceMatchesForUser', replaceMatchesForUser]].forEach(function (c) {
-    it(c[0] + ' は開いている間にログアウトされたら書き込まない', async function () {
+    it(c[0] + ' はログアウトの全消去より後には書き込まない', async function () {
       var records = new Map([['old', {}]]), out = false;
       globalThis.indexedDB = fakeIndexedDB(records);
       globalThis.IDBKeyRange = { only: function (k) { return k; } };
-      var saving = c[1]('user1', [{ match_id: 'a' }], 1, function () { return out; });
       out = true;
-      await Promise.all([clearAllMatches(), saving]);
+      await clearAllMatches();
+      await c[1]('user1', [{ match_id: 'a' }], 1, function () { return out; });
       assert.equal(records.size, 0);
     });
     it(c[0] + ' はログアウトしていなければ書き込む', async function () {

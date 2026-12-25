@@ -52,7 +52,9 @@ var analysis = createRunLock();
 // ログアウトで進める。進んだ後に終わった分析・取り込みは、保存も描画も次の分析の表示の片付けもしない(#503・#512)
 var runGen = 0;
 function loggedOutSince(gen) { return function () { return gen !== runGen; }; }
-function analysisBusy() { return analysis.busy() || activeJobId !== null; }
+var loggingOut = false;
+// ログアウトの後半が、その間に始めた分析の画面と試合を消すため、処理中は新しい分析を始めない
+function analysisBusy() { return loggingOut || analysis.busy() || activeJobId !== null; }
 
 // 自動更新(サーバーが定期取得した試合)の取り込み。起動時・前面復帰時と表示中の一定間隔で差分だけ取り、直近の touch 付きの取り込みから20秒は飛ばす
 var lastPullAt = 0; // touch 付きの取り込みを試みた時刻(間隔制御用)
@@ -206,11 +208,9 @@ async function reanalyzeWithSession(auto) {
 
   var st = { version: 0, rendered: false }; // 速報の状態(takePrelim が更新する)
   var expired = false; // セッション失効でログインへ戻したとき、通知に「ログイン」ボタンを付ける
-  var posted = false; // POST を投げたら失敗しても終了を記録する(再読み込みごとの再分析を防ぐ)
   var busyNotice = false;
 
   try {
-    posted = true;
     var res = await fetch('/reanalyze', { method: 'POST' });
     var data = await res.json();
     if (loggedOut()) return cancelJob(data.id);
@@ -220,7 +220,8 @@ async function reanalyzeWithSession(auto) {
       if (auto && usedCache && res.status === 409) {
         busyNotice = true;
         statusText.textContent = '自動更新で取得中のため、再分析は後で行えます';
-        setTimeout(function () { status.style.display = 'none'; }, 4000);
+        // 4秒の間に始まった分析の表示は消さない
+        setTimeout(function () { if (!analysisBusy()) status.style.display = 'none'; }, 4000);
         return;
       }
       if (res.status === 401) {
@@ -243,6 +244,7 @@ async function reanalyzeWithSession(auto) {
 
       var statusRes = await fetch('/status/' + jobId);
       var statusData = await statusRes.json();
+      if (loggedOut()) return;
 
       if (statusData.error && statusData.status !== 'error') {
         throw new Error(statusData.error);
@@ -280,14 +282,13 @@ async function reanalyzeWithSession(auto) {
   } catch (e) {
     if (loggedOut()) return;
     var noReport = !usedCache && !st.rendered;
-    if (noReport && !expired) showLoginForm();
+    // 自動更新で取得中なら待てば済むので、ログイン画面は出さない(#510)
+    if (noReport && !expired) { if (e.tone === 'info') clearReport(); else showLoginForm(); }
     showNotice(e.tone || 'error', e.message, expired ? LOGIN_ACTION : noReport ? REANALYZE_ACTION : null);
   } finally {
     if (!loggedOut()) {
-      if (posted) {
-        activeJobId = null;
-        markAnalysis(ANALYSIS_FINISHED_KEY);
-      }
+      activeJobId = null;
+      markAnalysis(ANALYSIS_FINISHED_KEY); // 失敗しても記録し、再読み込みごとの再分析を防ぐ
       clearProgress();
       if (!busyNotice) status.style.display = 'none';
     }
@@ -299,8 +300,6 @@ function cancelJob(jobId) {
   if (!jobId) return;
   try { fetch('/cancel/' + jobId, { method: 'POST' }).catch(function () {}); } catch (e) {}
 }
-
-var loggingOut = false;
 
 async function logout() {
   // 解除待ちの間の二重押しを防ぎ、処理中を見せる
@@ -433,10 +432,14 @@ function clearUserState() {
 
 // レポート(スケルトン)を片付けてログイン画面を出す。pageTitle(ロゴ)を復帰させ、その safe-area で上端の被りを防ぐ
 function showLoginForm() {
-  var rep = document.getElementById('report');
-  if (rep) { render(null, rep); rep.style.display = 'none'; }
+  clearReport();
   var lf = document.getElementById('loginForm');
   if (lf) lf.style.display = 'block';
+}
+
+function clearReport() {
+  var rep = document.getElementById('report');
+  if (rep) { render(null, rep); rep.style.display = 'none'; }
   var t = document.getElementById('pageTitle');
   if (t) t.style.display = '';
 }
@@ -468,6 +471,7 @@ async function rebuildCacheFromServer(userKey) {
   }
   try {
     var res = await fetch('/matches');
+    if (loggedOut()) return null;
     // ログイン状態を保持していない(セッションが無い)と本人の全件は取れない
     if (res.status === 401) {
       setRebuildBackoff(true);
@@ -476,12 +480,13 @@ async function rebuildCacheFromServer(userKey) {
       return 'unauthorized';
     }
     var data = await res.json();
+    if (loggedOut()) return null;
     // 空配列(0件)はサーバー側の異常応答の可能性があるため再構築せず既存キャッシュを温存する
     if (!res.ok || !data.matches || !data.matches.length) {
       setRebuildBackoff(true);
       return false;
     }
-    if (loggedOut() || rebuildStale(userKey)) return null;
+    if (rebuildStale(userKey)) return null;
     // Cookie の本人がローカルのユーザーと違う(ログアウトを経ない再ログインの残り)=本人のセッションが無い
     if (data.user_key !== userKey) {
       setRebuildBackoff(true);
@@ -493,10 +498,11 @@ async function rebuildCacheFromServer(userKey) {
     renderReport({ matches: data.matches }, userKey);
     return true;
   } catch (e) {
+    if (loggedOut()) return null;
     setRebuildBackoff(true);
     throw e;
   } finally {
-    if (ownsStatus) status.style.display = 'none';
+    if (ownsStatus && !loggedOut()) status.style.display = 'none';
   }
 }
 
@@ -615,6 +621,7 @@ async function analyze() {
 
       var statusRes = await fetch('/status/' + jobId);
       var statusData = await statusRes.json();
+      if (loggedOut()) return;
 
       if (statusData.error && statusData.status !== 'error') {
         throw new Error(statusData.error);
@@ -689,7 +696,7 @@ var loginForm = document.getElementById('loginForm');
 if (loginForm) {
   loginForm.addEventListener('submit', function (e) {
     e.preventDefault();
-    analysis.run(analyze);
+    if (!loggingOut) analysis.run(analyze);
   });
   // 資格情報はブラウザに保存しない(入力の補完はパスワードマネージャーに任せる)。以前のバージョンが残した平文を消す(#490)
   try { sessionStorage.removeItem('catalyzer_cred'); } catch (e) {}
@@ -720,6 +727,7 @@ function syncPasskeyConsent() {
 
 // ページロード時: IndexedDBにmatchesがあれば即時表示
 (async function initSession() {
+  var loggedOut = loggedOutSince(runGen);
   var cachedUserKey = null;
   var hasSession = false;
   try {
@@ -776,8 +784,8 @@ function syncPasskeyConsent() {
     fetch('/session').then(function (r) { return r.json(); }).then(function (data) {
       if (!data.valid) {
         // キャッシュ描画済みのレポートを隠し、キーも消して次に開いた人に前ユーザーのレポートを出さない
-        returnToLogin();
-      } else if (!hasLocalData || reloadRun) {
+        if (!loggedOut()) returnToLogin();
+      } else if (!loggedOut() && (!hasLocalData || reloadRun)) {
         analysis.run(function () { return reanalyzeWithSession(true); });
       }
     }).catch(function () {
@@ -808,6 +816,7 @@ async function pullAutoRefresh(opts) {
     // ここに来るのはセッションを保持していた人だけなので、401 は失効。差分取得もしない
     if (touch) {
       var touchRes = await fetch('/auto-refresh/touch', { method: 'POST' });
+      if (loggedOut()) return;
       if (touchRes.status === 401) { returnToLogin(); return; }
     }
     var after = diffAfterParam(await loadMatchesFromDB(userKey));

@@ -134,8 +134,8 @@ export function createServer() {
       return json(res, 200, result);
     }
     if (p === '/reanalyze' && req.method === 'POST') {
-      // Cookie でジョブを選ぶ(?reanalyze=partial|error)。無ければ失効
-      var re = /(?:^|;\s*)preview_reanalyze=(partial|error)(?:;|$)/.exec(req.headers.cookie || '');
+      // Cookie でジョブを選ぶ(?reanalyze=partial|error|busy|scraping)。無ければ失効
+      var re = /(?:^|;\s*)preview_reanalyze=(partial|error|busy|scraping)(?:;|$)/.exec(req.headers.cookie || '');
       if (re) return json(res, 202, { id: 'preview-' + re[1] });
       return json(res, 401, { error: 'セッションが見つかりません。再度ログインしてください。' });
     }
