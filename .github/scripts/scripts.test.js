@@ -269,6 +269,44 @@ describe('image-tag.sh', () => {
   });
 });
 
+describe('no-deploy-label.sh', () => {
+  // 偽の gh。URL ごとに FAKE_* の値を返し、FAIL に一致する URL は失敗させる
+  function label(env) {
+    var bin = fs.mkdtempSync(path.join(os.tmpdir(), 'bin-'));
+    fs.writeFileSync(path.join(bin, 'gh'), `#!/usr/bin/env bash
+[ -n "\${FAIL:-}" ] && [[ $2 == $FAIL ]] && exit 1
+case $2 in
+  repos/o/r/commits/abc) printf '%s\n' "$SUBJECT" ;;
+  repos/o/r/commits/abc/pulls) printf '%s' "\${PULL:-}" ;;
+  repos/o/r/issues/*/labels) [ "$2" = "repos/o/r/issues/$LABELED/labels" ] && printf 'bug\nno-deploy\n'; exit 0 ;;
+  *) exit 97 ;;
+esac
+`, { mode: 0o755 });
+    var r = spawnSync(path.join(DIR, 'no-deploy-label.sh'), ['o/r', 'abc'], {
+      env: { ...process.env, PATH: bin + ':' + process.env.PATH, LABELED: '529', ...env }, encoding: 'utf8',
+    });
+    fs.rmSync(bin, { recursive: true, force: true });
+    return { code: r.status, out: r.stdout.trim(), err: r.stderr };
+  }
+
+  it('マージ・squash・API の順に PR 番号を引き、その PR のラベルで判定する', () => {
+    assert.strictEqual(label({ SUBJECT: 'Merge pull request #529 from o/fix (#520)' }).out, 'no-deploy=true');
+    assert.strictEqual(label({ SUBJECT: '#520 の直し(#520) (#529)' }).out, 'no-deploy=true');
+    assert.strictEqual(label({ SUBJECT: 'fix: (#520) を直す', PULL: '529' }).out, 'no-deploy=true');
+    assert.strictEqual(label({ SUBJECT: 'Merge pull request #530 from o/fix' }).out, 'no-deploy=false');
+    assert.strictEqual(label({ SUBJECT: '直接の push' }).out, 'no-deploy=false');
+  });
+
+  it('API が失敗したら判定を出さず、エラーを見せて止める', () => {
+    for (var fail of ['*/commits/abc', '*/pulls', '*/labels']) {
+      var r = label({ SUBJECT: fail === '*/pulls' ? 'x' : 'Merge pull request #529 from o/fix', FAIL: fail });
+      assert.strictEqual(r.code, 1, fail);
+      assert.strictEqual(r.out, '', fail);
+      assert.match(r.err, /^::error::/, fail);
+    }
+  });
+});
+
 describe('changed.sh', () => {
   function changed(edit, ...args) {
     var root = tmpRepo({ 'static/a.js': '1', 'static/keep.js': 'keep', 'docs/a.md': '1' });
