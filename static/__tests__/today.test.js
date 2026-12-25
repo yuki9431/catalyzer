@@ -29,7 +29,7 @@ describe('端末のタイムゾーン(#519)', function () {
     // 2026-03-08 02:30 は米国の夏時間の切り替えで存在しない時刻
     for (var tz of ['Asia/Tokyo', 'UTC', 'America/New_York', 'Pacific/Kiritimati']) {
       var r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, TZ: tz }, encoding: 'utf8' });
-      assert.deepEqual(JSON.parse(r.stdout || 'null'), ['2026-10-07', '2026-10-08', '2026-03-07', 2, '日', '日'], tz + r.stderr);
+      assert.deepEqual(JSON.parse(r.stdout || 'null'), ['2026-10-07', '2026-10-08', '2026-03-07', 2, '日', '土'], tz + r.stderr);
     }
   });
 });

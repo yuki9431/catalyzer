@@ -162,11 +162,11 @@ export function computeDayOfWeek(matches) {
 
 export function computeDailyTrend(matches) {
   var DOW_NAMES = ['月', '火', '水', '木', '金', '土', '日'];
-  // 年をまたいでも同じ月日を合算しないよう YYYY-MM-DD で集計し、表示だけ MM/DD にする
+  // 年をまたいでも同じ月日を合算しないよう YYYY-MM-DD で集計し、表示だけ MM/DD にする。日の区切りは期間と同じ朝5時
   var daily = {};
   for (var i = 0; i < matches.length; i++) {
     var m = matches[i];
-    var dayKey = m.date.substring(0, 10);
+    var dayKey = playDay(m.date);
     if (!daily[dayKey]) daily[dayKey] = [];
     daily[dayKey].push(m);
   }

@@ -106,6 +106,7 @@ describe('filterByPlayDays', function () {
     assert.deepEqual(one.map(function (m) { return m.date; }), ['2025-06-16 04:59', '2025-06-15 23:00', '2025-06-15 05:00']);
     assert.equal(compareToday(matches, new Date('2025-06-16T04:00:00+09:00')).today.matches, one.length);
     assert.equal(filterByPlayDays(matches, 2).length, 5);
+    assert.deepEqual(computeDailyTrend(matches).days.map(function (d) { return [d.date, d.matches]; }), [['06/14', 2], ['06/15', 3]]);
   });
 
   it('returns all when days exceeds unique dates', function () {
