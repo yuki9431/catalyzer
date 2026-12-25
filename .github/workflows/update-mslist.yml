@@ -121,7 +121,11 @@ jobs:
           # 機体データは develop を経ずに本番へ出す。main に入れた後、同じコミットを develop にも PR で入れて main の変更を戻す
           for base in main develop; do
             head="$BRANCH"
-            [ "$base" = main ] || head="${BRANCH}-to-${base}"
+            if [ "$base" != main ]; then
+              head="${BRANCH}-to-${base}"
+              # チェックの結果はコミットに付く。同じコミットだと main の PR の結果を見て、CI の完了前にマージしようとする
+              git commit --allow-empty -m "chore: MSリストの自動更新を ${base} に反映"
+            fi
             git push origin "HEAD:refs/heads/$head"
             url=$(gh pr create \
               --base "$base" \
@@ -145,7 +149,14 @@ jobs:
               echo "::error::CI checks not detected after 5 minutes"
               exit 1
             fi
-            # CIチェックの完了を待つ
-            gh pr checks "$url" --watch --fail-fast
-            gh pr merge --merge "$url"
+            # 必須チェックが出揃う前は watch が早く終わりマージを拒否されるので、待ち直す
+            for i in $(seq 1 10); do
+              gh pr checks "$url" --watch --fail-fast
+              if gh pr merge --merge "$url"; then
+                continue 2
+              fi
+              sleep 15
+            done
+            echo "::error::マージできなかった: $url"
+            exit 1
           done
