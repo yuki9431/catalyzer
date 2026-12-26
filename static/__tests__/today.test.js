@@ -1,19 +1,36 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { compareToday, currentPlayDay, playDay } from '../analysis/today.js';
 
 function m(date, o) {
   return Object.assign({ date: date, win: true, ms: 'ガンダム', dmg_given: 1000, dmg_taken: 800, ex_dmg: 200, deaths: 1 }, o);
 }
-var NOW = new Date('2026-10-08T22:00:00');
+var NOW = new Date('2026-10-08T22:00:00+09:00');
 
 describe('playDay / currentPlayDay', function () {
   it('朝5時より前は前日のプレイ日に入る', function () {
     assert.equal(playDay('2026-10-08 04:59'), '2026-10-07');
     assert.equal(playDay('2026-10-08 05:00'), '2026-10-08');
     assert.equal(playDay('2026-10-01 00:30'), '2026-09-30');
-    assert.equal(currentPlayDay(new Date('2026-10-08T03:00:00')), '2026-10-07');
+    assert.equal(currentPlayDay(new Date('2026-10-08T03:00:00+09:00')), '2026-10-07');
     assert.equal(currentPlayDay(NOW), '2026-10-08');
+  });
+});
+
+describe('端末のタイムゾーン(#519)', function () {
+  it('どのタイムゾーンでも今日・プレイ日・時間帯・曜日が JST で決まる', function () {
+    var code = `
+      import { currentPlayDay, playDay } from ${JSON.stringify(new URL('../analysis/today.js', import.meta.url).href)};
+      import { computeTimeOfDay, computeDayOfWeek, computeDailyTrend } from ${JSON.stringify(new URL('../analysis/stats.js', import.meta.url).href)};
+      var ms = [{ date: '2026-03-08 02:30', win: true, dmg_given: 1, dmg_taken: 1 }];
+      console.log(JSON.stringify([currentPlayDay(new Date('2026-10-08T04:59:00+09:00')), currentPlayDay(new Date('2026-10-08T05:00:00+09:00')), playDay('2026-03-08 02:30'),
+        computeTimeOfDay(ms).hours[0].hour, computeDayOfWeek(ms).days[0].name, computeDailyTrend(ms).days[0].dow_name]));`;
+    // 2026-03-08 02:30 は米国の夏時間の切り替えで存在しない時刻
+    for (var tz of ['Asia/Tokyo', 'UTC', 'America/New_York', 'Pacific/Kiritimati']) {
+      var r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, TZ: tz }, encoding: 'utf8' });
+      assert.deepEqual(JSON.parse(r.stdout || 'null'), ['2026-10-07', '2026-10-08', '2026-03-07', 2, '日', '土'], tz + r.stderr);
+    }
   });
 });
 

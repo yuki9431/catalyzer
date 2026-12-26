@@ -230,7 +230,7 @@ describe('draft', () => {
     assert.strictEqual(d.partner_ms, '');
   });
   it('todayDraft は今日のプレイ日で、敵機が空なら0欄', () => {
-    var now = new Date(2026, 5, 15, 4, 0);
+    var now = new Date('2026-06-15T04:00:00+09:00');
     assert.strictEqual(todayDraft('', '', now).date, '2026-06-14');
     assert.deepStrictEqual(todayDraft('', '', now).enemies, []);
     assert.deepStrictEqual(todayDraft('A', '', now).enemies, ['A']);
@@ -426,7 +426,7 @@ describe('NoteList・その他画面の受け渡し', () => {
 describe('ホームのピン留め(#689)', () => {
   var comp = fs.readFileSync(new URL('../components/notes.js', import.meta.url), 'utf8');
   var report = fs.readFileSync(new URL('../components/report/report.js', import.meta.url), 'utf8');
-  var NOW = new Date(2026, 5, 15, 4, 0);
+  var NOW = new Date('2026-06-15T04:00:00+09:00');
   // vnode を辿って type が一致するものを集める
   function collect(v, type, out) {
     if (Array.isArray(v)) v.forEach(function (c) { collect(c, type, out); });

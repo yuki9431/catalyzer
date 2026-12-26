@@ -1,4 +1,5 @@
 import { TIMEUP_SEC, isTimeUp, modeLabel } from '../lib/match.js';
+import { playDay } from '../lib/play-day.js';
 
 // --- 分析関数 ---
 // 試合データの配列を受け取り、各種統計・分析結果を返す純粋な計算関数群。
@@ -77,18 +78,19 @@ export function filterByMode(matches, mode) {
   return matches.filter(function (m) { return m.mode === mode; });
 }
 
+// 直近 days プレイ日の試合。日付の区切りはホームの「今日」と同じ朝5時(#517)
 export function filterByPlayDays(matches, days) {
   if (!matches.length) return [];
   var dateSet = {};
   for (var i = 0; i < matches.length; i++) {
-    dateSet[matches[i].date.substring(0, 10)] = true;
+    dateSet[playDay(matches[i].date)] = true;
   }
   var playDates = Object.keys(dateSet).sort().reverse();
   var targetDates = {};
   for (var i = 0; i < Math.min(days, playDates.length); i++) {
     targetDates[playDates[i]] = true;
   }
-  return matches.filter(function (m) { return targetDates[m.date.substring(0, 10)]; });
+  return matches.filter(function (m) { return targetDates[playDay(m.date)]; });
 }
 
 export function computeTimeOfDay(matches) {
@@ -121,14 +123,16 @@ export function computeTimeOfDay(matches) {
   return { hours: hours, tips: tips };
 }
 
+// 'YYYY-MM-DD…' の曜日(月=0)。端末のタイムゾーンを使わない
+function dowOf(date) { return (new Date(date.substring(0, 10) + 'T00:00:00Z').getUTCDay() + 6) % 7; }
+
 export function computeDayOfWeek(matches) {
   var DOW_NAMES = ['月', '火', '水', '木', '金', '土', '日'];
   var daily = {};
   var weekdayData = [], weekendData = [];
   for (var i = 0; i < matches.length; i++) {
     var m = matches[i];
-    var d = new Date(m.date.replace(' ', 'T'));
-    var dow = (d.getDay() + 6) % 7;
+    var dow = dowOf(m.date);
     if (!daily[dow]) daily[dow] = [];
     daily[dow].push(m);
     if (dow < 5) weekdayData.push(m); else weekendData.push(m);
@@ -156,13 +160,14 @@ export function computeDayOfWeek(matches) {
   };
 }
 
-export function computeDailyTrend(matches) {
+// calendarDay は日付指定の期間用。実際の日付で絞った試合を朝5時で区切ると、範囲外の日が出る
+export function computeDailyTrend(matches, calendarDay) {
   var DOW_NAMES = ['月', '火', '水', '木', '金', '土', '日'];
-  // 年をまたいでも同じ月日を合算しないよう YYYY-MM-DD で集計し、表示だけ MM/DD にする
+  // 年をまたいでも同じ月日を合算しないよう YYYY-MM-DD で集計し、表示だけ MM/DD にする。日の区切りは期間と同じ朝5時
   var daily = {};
   for (var i = 0; i < matches.length; i++) {
     var m = matches[i];
-    var dayKey = m.date.substring(0, 10);
+    var dayKey = calendarDay ? m.date.slice(0, 10) : playDay(m.date);
     if (!daily[dayKey]) daily[dayKey] = [];
     daily[dayKey].push(m);
   }
@@ -171,8 +176,7 @@ export function computeDailyTrend(matches) {
   var results = sortedKeys.map(function (dayKey) {
     var ms = daily[dayKey];
     var wr = jsWinRate(ms);
-    var d = new Date(ms[0].date.replace(' ', 'T'));
-    var dow = (d.getDay() + 6) % 7;
+    var dow = dowOf(dayKey);
     return { date: label(dayKey), sort_key: Number(dayKey.replace(/-/g, '')), dow_name: DOW_NAMES[dow], matches: ms.length, win_rate: round1(wr), dmg_efficiency: round3(jsDmgEfficiency(ms)), mark: wr >= 70 ? 'good' : wr <= 40 ? 'bad' : '' };
   });
   var tips = [];

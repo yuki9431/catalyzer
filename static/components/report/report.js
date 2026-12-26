@@ -180,7 +180,7 @@ export function Report({ data, userKey, actions }) {
       share_data: shareItems,
       time_of_day: computeTimeOfDay(filtered),
       day_of_week: computeDayOfWeek(filtered),
-      daily_trend: computeDailyTrend(filtered),
+      daily_trend: computeDailyTrend(filtered, selectedPeriod === 'custom'),
       season: computeSeason(filtered),
       basic_stats: computeBasicStats(filtered),
       win_loss_pattern: computeWinLossPattern(filtered),

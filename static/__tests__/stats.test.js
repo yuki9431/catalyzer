@@ -33,6 +33,7 @@ import {
   bestWorstHour,
   partnerKpi,
 } from '../analysis/stats.js';
+import { compareToday } from '../analysis/today.js';
 
 function makeMatch(overrides) {
   return Object.assign({
@@ -97,6 +98,15 @@ describe('filterByPlayDays', function () {
     var filtered = filterByPlayDays(matches, 2);
     assert.equal(filtered.length, 3);
     assert.ok(filtered.every(function (m) { return m.date.startsWith('2025-06-15') || m.date.startsWith('2025-06-14'); }));
+  });
+
+  it('0〜5時の試合を前日のプレイ日に数え、ホームの今日と件数が一致する(#517)', function () {
+    var matches = ['2025-06-16 04:59', '2025-06-15 23:00', '2025-06-15 05:00', '2025-06-15 04:59', '2025-06-14 20:00'].map(function (d) { return makeMatch({ date: d }); });
+    var one = filterByPlayDays(matches, 1);
+    assert.deepEqual(one.map(function (m) { return m.date; }), ['2025-06-16 04:59', '2025-06-15 23:00', '2025-06-15 05:00']);
+    assert.equal(compareToday(matches, new Date('2025-06-16T04:00:00+09:00')).today.matches, one.length);
+    assert.equal(filterByPlayDays(matches, 2).length, 5);
+    assert.deepEqual(computeDailyTrend(matches).days.map(function (d) { return [d.date, d.matches]; }), [['06/14', 2], ['06/15', 3]]);
   });
 
   it('returns all when days exceeds unique dates', function () {
@@ -185,6 +195,11 @@ describe('computeDailyTrend', function () {
     assert.deepEqual(days.map(function (d) { return d.date; }), ['01/05', '12/31', '01/05']);
     assert.deepEqual(days.map(function (d) { return d.matches; }), [1, 1, 2]);
     assert.deepEqual(days.map(function (d) { return d.sort_key; }), [20250105, 20251231, 20260105]);
+  });
+
+  it('日付指定の期間では、深夜の試合も実際の日付に数える(#517)', function () {
+    var matches = ['2025-06-15 01:00', '2025-06-15 20:00'].map(function (d) { return makeMatch({ date: d }); });
+    assert.deepEqual(computeDailyTrend(matches, true).days.map(function (d) { return [d.date, d.dow_name, d.matches]; }), [['06/15', '日', 2]]);
   });
 
 });
