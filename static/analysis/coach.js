@@ -1,5 +1,5 @@
 // --- 勝率アップミッション: 負け筋の状態とそれ以外の勝率差から、取り組むと勝率が上がりそうな行動を示す ---
-import { COST_FATAL_DEATHS, jsWinRate as winRate, jsAvg as avg, jsGetDeathEvents } from './stats.js';
+import { jsWinRate as winRate, jsAvg as avg, jsGetDeathEvents } from './stats.js';
 import { hasTimeline, goalPattern, testPattern } from './patterns.js';
 
 var MIN_MATCHES = 10;     // これ未満は診断しない
@@ -47,23 +47,6 @@ function candidate(key, bad, good, total, build, weight) {
   if (!c.goal) c.goal = { key: key };
   c.gain_wins = bad.length * gap / 100 * (weight || 1);
   return c;
-}
-
-// 自分の被撃墜だけでコストオーバーになる回数。コスト混在時は回数を1つに決められないため出さない
-function deathCandidate(ms) {
-  var valid = ms.filter(notNull('deaths'));
-  var costs = {};
-  valid.forEach(function (m) { costs[m.ms_cost] = true; });
-  var costKeys = Object.keys(costs);
-  if (costKeys.length !== 1) return null;
-  var limit = COST_FATAL_DEATHS[costKeys[0]];
-  return candidate('deaths', valid.filter(isBad('deaths')), valid.filter(isGood('deaths')), valid.length, function (s) {
-    return {
-      title: '被撃墜を' + (limit - 1) + '回以内に抑える',
-      condition: '被撃墜が' + (limit - 1) + '回以内',
-      detail: limit + '回以上撃墜された試合は' + s.count + '（勝率' + s.badWr + '%）。' + (limit - 1) + '回以内の試合は勝率' + s.goodWr + '%',
-    };
-  });
 }
 
 // 相方より先に撃墜されたか／後に撃墜されたか：勝率の低い方を避ける
@@ -307,8 +290,8 @@ export function computeActionPlan(matches) {
   var ms = matches || [];
   if (ms.length < MIN_MATCHES) return { matches: ms.length, insufficient: true, min_matches: MIN_MATCHES };
   var wr = winRate(ms);
+  // 勝敗がルールで決まる条件(コストオーバー)は、必ず負ける試合との比較になるので候補にしない(#525)
   var candidates = [
-    deathCandidate(ms),
     fallOrderCandidate(ms),
     burstCandidate(ms),
     dmgTakenCandidate(ms),
