@@ -87,7 +87,7 @@ POST /analyze → ジョブ作成（pending）
 - `static/htm-preact-standalone.js` — htm + Preact ライブラリ（スタンドアロン版）
 - `static/chart.umd.min.js` — Chart.js ライブラリ（グラフ描画用）
 - `data/ms_list.json` — MS画像URL→名前・コストのマッピング（コスト: 3000/2500/2000/1500）
-- `data/national_ms_stats.json` — 機体ごとの全国平均勝率・使用率（`cmd/update-mslist` が週次で更新）
+- `data/national_ms_stats.json` — 機体ごとの全国平均勝率・使用率（`cmd/update-mslist` が毎日更新）
 - `data/grade_list.json` — 階級画像URL→階級名・グレードのマッピング（Pilot/Valiant/Ace/Extreme、グレード0=∞）
 - `data/jp_ipv4.csv` / `data/jp_ipv6.csv` — 日本のIP許可リスト（`start,end,country`。CC0のgeo-whois-asn-countryからJP行のみ抽出。国別アクセス制限用）
 - `infra/shared/` — OpenTofu の共有リソース（`main.tf`（backend・state 暗号化・API）/`iam.tf`（SA・WIF・IAM）/`resources.tf`（Artifact Registry・GCS・DNS・Firestore・Secret。Secret の値の版は gcloud で手作業で足し tofu に入れない））。手元から `make tofu-shared-apply` で反映する
