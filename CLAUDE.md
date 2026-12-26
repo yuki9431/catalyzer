@@ -13,11 +13,12 @@ EXVS2IB の戦績分析 Web アプリ。Go（標準 `net/http`）のサーバー
 
 ## 検証コマンド（oracle）
 
-全て成功してから完了とする。Go の変更は build・test・lint、JS の変更は test-js を最低限通す。
+全て成功してから完了とする。Go の変更は build・test・lint、JS の変更は test-js・lint-js を最低限通す。
 
 - **ビルド**: `go build ./cmd/server`（Docker: `make build`）
 - **テスト（Go）**: `go test -race ./internal/...`（Docker: `make test`）
 - **テスト（JS）**: `make test-js`（bash と jq が要る）
+- **未定義参照（JS）**: `make lint-js`
 - **lint**: `golangci-lint run`（無ければ `go vet ./...` を通し、lint は CI で確かめる）
 - **フォーマット**: `gofmt -l .`（差分ゼロ）/ `tofu fmt -check -recursive infra`
 - **振る舞い**: API・画面の振る舞いを変えたら `verify` skill

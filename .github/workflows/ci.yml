@@ -51,6 +51,12 @@ jobs:
       - name: JS test
         run: node --test 'static/__tests__/*.test.js' 'tools/ui-check/*.test.js' '.github/scripts/*.test.js'
 
+      # 描画時にしか落ちない import 漏れを、ui-check より前に落とす
+      - name: Undefined references
+        run: |
+          npm ci --prefix tools/lint --ignore-scripts --no-audit --no-fund
+          tools/lint/node_modules/.bin/eslint -c tools/lint/eslint.config.js .
+
   claude-md-size:
     runs-on: ubuntu-latest
     steps:

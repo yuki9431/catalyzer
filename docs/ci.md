@@ -5,7 +5,7 @@
 ## GitHub Actions
 
 - **ブランチ運用**（既定ブランチは `develop`）: 作業ブランチ → `develop`（マージで stg に自動デプロイ）→ `main`（マージで prod に自動デプロイ）。develop→main はマージコミットで行う（squash・rebase しない）。緊急修正は main 向けPRも可（main の変更は、機体データが変わった日の MSリスト更新の develop 向け PR で一緒に戻る。急ぐとき・ワークフローを変えたときは手動で PR を出す）。main・develop へは bot も直接 push しない
-- CI: `ci.yml`（main/develop 向けPRのみ。Docker build, golangci-lint, go test -race + coverage, JS test, CLAUDE.md の文字数検査 `claude-md-size`, MSリストの検証）
+- CI: `ci.yml`（main/develop 向けPRのみ。Docker build, golangci-lint, go test -race + coverage, JS test, JS の未定義参照の検査（`tools/lint/`。`make lint-js`）, CLAUDE.md の文字数検査 `claude-md-size`, MSリストの検証）
 - Build: `build.yml`（develop/mainへのpush時。develop→stg、main→prod。イメージビルド&プッシュ（content key が同じなら stg で検証済みイメージを再利用）→ deploy.yml 呼び出し。ラベル `no-deploy` でスキップ。手動実行は main なら prod、develop は stg。environment `stg` は main・develop だけなので作業ブランチからは実行できない）
 - Deploy: `deploy.yml`（`infra/app/**` の変更の push（develop→stg、main→prod）or build.yml からの `workflow_dispatch` → `tofu apply`。イメージのタグは git に書かず `.github/scripts/image-tag.sh` が求める: ブランチ先端から遡り、イメージがある最初のコミットのタグを使う（ビルド前・`no-deploy` の変更は飛ばす）。20コミット以内に無ければ state にある稼働中のタグ。手元の `make tofu-app-*` は常に稼働中のタグを使い、イメージを変えない。そのため `no-deploy` で入れた変更も、イメージが既にあれば次の deploy で出る。refresh 付きで実物を読み直してから適用する（手元の plan・apply も同じ）。prod の手動実行は main から、stg は main・develop からのみ）
 - 新しいイメージが前提の設定変更（Job の command・ポート等）は、イメージの PR と分けて後から入れる（同じマージだと、`infra/app/**` の push の deploy が先に古いイメージで当たる）
