@@ -580,6 +580,11 @@ async function analyze() {
         throw new Error(statusData.error);
       }
 
+      // 前の人の印が残ると、再分析やメモが前の人の Cookie で動く。セッションを保存できたら完了時に付け直す
+      if (statusData.logged_in) {
+        try { localStorage.removeItem('catalyzer_has_session'); } catch (e) {}
+      }
+
       statusText.textContent = statusData.message || STATUS_MESSAGES[statusData.status] || statusData.status;
 
       showProgress(statusData);
@@ -729,7 +734,11 @@ function syncPasskeyConsent() {
     if (loginForm) loginForm.style.display = 'none';
     var hasLocalData = renderedFromCache;
 
-    fetch('/session').then(function (r) { return r.json(); }).then(function (data) {
+    fetch('/session').then(function (r) {
+      // 5xx は一時エラー。valid が無い応答を失効と扱ってログアウトさせない(#663)
+      if (!r.ok) throw new Error('session: ' + r.status);
+      return r.json();
+    }).then(function (data) {
       if (!data.valid) {
         // キャッシュ描画済みのレポートを隠し、キーも消して次に開いた人に前ユーザーのレポートを出さない
         returnToLogin();
@@ -737,7 +746,7 @@ function syncPasskeyConsent() {
         analysis.run(function () { return reanalyzeWithSession(true); });
       }
     }).catch(function () {
-      if (loginForm) loginForm.style.display = 'block';
+      if (loginForm && !hasLocalData) loginForm.style.display = 'block';
     });
   }
 })();

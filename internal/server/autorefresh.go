@@ -85,7 +85,7 @@ type autoRefreshAPI struct {
 	limiter     *rateLimiter
 	store       autoRefreshStore
 	now         func() time.Time
-	loadSession func(token string) (userKey string, encryptedJar []byte, err error)
+	loadSession loadSessionFunc
 }
 
 func newAutoRefreshAPI(cfg autorefresh.Config) *autoRefreshAPI {
@@ -149,33 +149,23 @@ func (a *autoRefreshAPI) revokedByGate(st *model.AutoRefreshState) bool {
 	return st != nil && st.Enabled && a.available() && st.PassphraseFP != a.cfg.Gate.Fingerprint()
 }
 
-// sessionOf は Cookie から本人のセッションを解決する。hasCookie は Cookie の有無。
-func (a *autoRefreshAPI) sessionOf(r *http.Request) (token, userKey string, hasCookie bool) {
-	token = getSessionToken(r)
-	if token == "" {
-		return "", "", false
-	}
-	uk, _, err := a.loadSession(token)
-	if err != nil {
-		log.Printf("[WARN] auto-refresh: セッションの読み込みに失敗: %v", err)
-		return token, "", true
-	}
-	return token, uk, true
-}
-
 // handleAutoRefresh は GET(状態取得)と POST(有効化・無効化)を扱う。
 func (a *autoRefreshAPI) handleAutoRefresh(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	token, userKey, hasCookie := a.sessionOf(r)
+	token, userKey, err := sessionUserKey(r, a.loadSession)
+	if err != nil {
+		sendSessionLoadError(w, r, err)
+		return
+	}
 	if r.Method == http.MethodPost {
-		a.postAutoRefresh(w, r, token, userKey, hasCookie)
+		a.postAutoRefresh(w, r, token, userKey)
 		return
 	}
 	if userKey == "" {
-		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
+		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": noSessionMessage})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), storeTimeout)
@@ -205,7 +195,7 @@ type autoRefreshRequest struct {
 	Passphrase string `json:"passphrase"`
 }
 
-func (a *autoRefreshAPI) postAutoRefresh(w http.ResponseWriter, r *http.Request, token, userKey string, hasCookie bool) {
+func (a *autoRefreshAPI) postAutoRefresh(w http.ResponseWriter, r *http.Request, token, userKey string) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1024)
 	var req autoRefreshRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -217,7 +207,7 @@ func (a *autoRefreshAPI) postAutoRefresh(w http.ResponseWriter, r *http.Request,
 
 	if !req.Enabled {
 		if userKey == "" {
-			sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
+			sendJSON(w, http.StatusUnauthorized, map[string]string{"error": noSessionMessage})
 			return
 		}
 		if err := a.store.Disable(ctx, userKey); err != nil {
@@ -234,12 +224,12 @@ func (a *autoRefreshAPI) postAutoRefresh(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	// Cookie が無い=ログイン状態を保持せずにログインしている。保存済み Cookie が無いと自動更新できない
-	if !hasCookie {
+	if token == "" {
 		sendJSON(w, http.StatusConflict, map[string]string{"error": "自動更新にはログイン状態の保持が必要です。「ログイン状態を保持する」を選んでログインし直してください"})
 		return
 	}
 	if userKey == "" {
-		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
+		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": noSessionMessage})
 		return
 	}
 	switch checkPassphrase(a.cfg.Gate, a.limiter, userKey, clientIP(r), req.Passphrase) {
@@ -275,9 +265,8 @@ func (a *autoRefreshAPI) handleTouch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	token, userKey, _ := a.sessionOf(r)
-	if userKey == "" {
-		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
+	token, userKey, ok := requireSession(w, r, a.loadSession)
+	if !ok {
 		return
 	}
 	if !a.available() {

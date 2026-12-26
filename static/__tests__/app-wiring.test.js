@@ -44,6 +44,16 @@ describe('表示中の定期取得(#487)', function () {
   });
 });
 
+describe('パスワードでのログイン(#663)', function () {
+  it('ログインできたら前の人のセッションの印を速報より先に消し、保存できたときだけ付け直す', function () {
+    var b = body('analyze');
+    var clear = b.search(/if \(statusData\.logged_in\) \{\n\s+try \{ localStorage\.removeItem\('catalyzer_has_session'\)/);
+    assert.ok(clear >= 0, '印を消す処理が無い');
+    assert.ok(clear < b.indexOf('takePrelim('), '速報の描画より後に消している');
+    assert.ok(b.search(/if \(resultData\.session_saved\) \{\n\s+try \{ localStorage\.setItem\('catalyzer_has_session'/) > clear);
+  });
+});
+
 describe('パスキーの登録状態の取り直し', function () {
   it('セッション確立の epoch は描画より先に進む', function () {
     var inc = src.indexOf('if (resultData.session_saved) sessionEpoch++;');
