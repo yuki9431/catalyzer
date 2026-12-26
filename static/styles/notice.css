@@ -20,11 +20,6 @@
 .remember-info ul { margin: 0 0 8px; padding-left: 20px; color: var(--text-dim); font-size: 0.875rem; line-height: 1.7; }
 .remember-info li + li { margin-top: 4px; }
 
-/* ===== Modal ===== */
-.modal-backdrop { position: fixed; inset: 0; background: var(--scrim-strong); z-index: 300; display: flex; align-items: center; justify-content: center; overscroll-behavior: contain; }
-.modal-content { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; max-width: 400px; margin: 16px; box-shadow: var(--shadow-modal); }
-.modal-content p { color: var(--text); font-size: 0.875rem; line-height: 1.7; margin-bottom: 10px; }
-
 /* ===== 通知の置き場(#error) ===== */
 .notice-slot { margin: 16px 0; }
 

@@ -331,6 +331,10 @@ func statusResponse(snap model.JobSnapshot) map[string]interface{} {
 	if snap.Error != "" {
 		resp["error"] = snap.Error
 	}
+	// 待てば済む状況。フロントは失敗扱いにせず、ログイン画面に戻さない(#510)
+	if snap.Error == manualLeaseBusyMessage {
+		resp["busy"] = true
+	}
 	if snap.LoggedIn {
 		resp["logged_in"] = true
 	}
