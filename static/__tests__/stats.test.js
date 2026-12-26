@@ -19,6 +19,8 @@ import {
   computeBurstCount,
   computeFallOrder,
   computeConsecutiveFall,
+  computeFallGap,
+  computeScoreRank,
   computeBurstTiming,
   computeBurstType,
   computeBurstCross,
@@ -627,6 +629,48 @@ describe('computeFallOrder', function () {
     var result = computeFallOrder([makeMatch({ actions: [], partner_actions: [] })]);
     assert.equal(result, null);
   });
+});
+
+// --- computeFallGap / computeScoreRank ---
+
+describe('computeFallGap(#419)', function () {
+  function deaths(secs) { return secs.map(function (t) { return { action: 'death', action_start_sec: t }; }); }
+  function fall(my, partner, extra) { return makeMatch(Object.assign({ actions: deaths(my), partner_actions: deaths(partner) }, extra)); }
+  function counts(ms) { return computeFallGap(ms).bands.map(function (b) { return b.matches; }); }
+
+  it('境界ちょうどは短い側の区間に入り、小数の誤差に左右されない', function () {
+    assert.deepEqual(counts([[60, 65], [60, 65.01], [60, 70], [60.23, 75.23], [60, 75.01], [60, 90], [60, 90.01]].map(function (p) { return fall([p[0]], [p[1]]); })), [1, 2, 1, 2, 1]);
+  });
+  it('1試合は最も近い組で1回だけ数え、勝率を区間ごとに出す', function () {
+    var r = computeFallGap([fall([60, 100], [103, 200]), fall([60], [62], { win: false })]);
+    assert.deepEqual([r.total, r.bands[0].matches, r.bands[0].win_rate], [2, 2, 50]);
+    assert.equal(r.bands[1].win_rate, null);
+  });
+  it('試合を終わらせた撃墜と、片方しか落ちていない試合は数えない', function () {
+    var end = { win: false, game_end_sec: 151 };
+    assert.equal(computeFallGap([fall([150], [140], end), fall([60], []), fall([], [])]), null);
+    assert.deepEqual(counts([fall([60, 150], [80, 145], end)]), [0, 0, 0, 1, 0]);
+    assert.deepEqual(counts([fall([80, 145], [60, 150], end)]), [0, 0, 0, 1, 0], '僚機の撃墜で終わった試合');
+  });
+  it('15秒以内の合計は、順落ち(試合継続)の件数と一致する', function () {
+    var end = { win: false, game_end_sec: 151 };
+    var ms = [fall([60], [75]), fall([60], [75.01]), fall([60, 150], [65, 145], end), fall([145], [60, 150], end), fall([10], [])];
+    assert.equal(counts(ms).slice(0, 3).reduce(function (a, b) { return a + b; }), computeConsecutiveFall(ms).mid_fall.count);
+  });
+});
+
+describe('computeScoreRank(#395)', function () {
+  it('順位ごとの試合数と勝率を自分と相方で出し、順位の無い試合は数えない', function () {
+    var r = computeScoreRank([
+      makeMatch({ score_ranking: 1, partner_score_ranking: 2 }),
+      makeMatch({ score_ranking: 1, partner_score_ranking: 4, win: false }),
+      makeMatch({ score_ranking: 0 }), makeMatch({}),
+    ]);
+    assert.equal(r.mine.total, 2);
+    assert.deepEqual(r.mine.ranks.map(function (x) { return [x.matches, x.win_rate]; }), [[2, 50], [0, null], [0, null], [0, null]]);
+    assert.deepEqual(r.partner.ranks.map(function (x) { return x.matches; }), [0, 1, 0, 1]);
+  });
+  it('順位が1件も無ければ null', function () { assert.equal(computeScoreRank([makeMatch({})]), null); });
 });
 
 // --- computeConsecutiveFall ---
