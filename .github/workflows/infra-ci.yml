@@ -79,7 +79,8 @@ jobs:
         env:
           TF_VAR_project: ${{ steps.auth.outputs.project_id }}
         run: |
-          tofu -chdir=infra/shared init -input=false -lockfile=readonly
+          set -o pipefail
+          tofu -chdir=infra/shared init -input=false -lockfile=readonly 2>&1 | .github/scripts/redact-gcp-errors.sh
           .github/scripts/tofu-plan-summary.sh "shared" infra/shared
 
       - name: Plan (app/prod)
@@ -87,7 +88,8 @@ jobs:
         env:
           TF_VAR_project: ${{ steps.auth.outputs.project_id }}
         run: |
-          tofu -chdir=infra/app init -input=false -lockfile=readonly -reconfigure -var-file=prod.tfvars
+          set -o pipefail
+          tofu -chdir=infra/app init -input=false -lockfile=readonly -reconfigure -var-file=prod.tfvars 2>&1 | .github/scripts/redact-gcp-errors.sh
           tag=$(.github/scripts/image-tag.sh deployed prod)
           .github/scripts/tofu-plan-summary.sh "app (prod)" infra/app -var-file=prod.tfvars -var="image_tag=$tag"
 
@@ -96,7 +98,8 @@ jobs:
         env:
           TF_VAR_project: ${{ steps.auth.outputs.project_id }}
         run: |
-          tofu -chdir=infra/app init -input=false -lockfile=readonly -reconfigure -var-file=stg.tfvars
+          set -o pipefail
+          tofu -chdir=infra/app init -input=false -lockfile=readonly -reconfigure -var-file=stg.tfvars 2>&1 | .github/scripts/redact-gcp-errors.sh
           tag=$(.github/scripts/image-tag.sh deployed stg)
           .github/scripts/tofu-plan-summary.sh "app (stg)" infra/app -var-file=stg.tfvars -var="image_tag=$tag"
 
