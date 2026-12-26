@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/hex"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -9,6 +10,7 @@ import (
 func resetCrypto() {
 	encryptionKey = nil
 	keyEnabled = false
+	keyErr = nil
 	keyOnce = sync.Once{}
 }
 
@@ -98,5 +100,34 @@ func TestNotEnabled(t *testing.T) {
 	_, err := Encrypt([]byte("test"))
 	if err == nil {
 		t.Fatal("Encrypt should fail when not enabled")
+	}
+}
+
+func TestCheckKey(t *testing.T) {
+	valid := strings.Repeat("ab", 32)
+	tests := []struct {
+		name, key string
+		wantErr   bool
+		enabled   bool
+	}{
+		{"未設定は機能無効で続ける", "", false, false},
+		{"正しい鍵", valid, false, true},
+		{"末尾の改行", valid + "\n", true, false},
+		{"hex でない", strings.Repeat("zz", 32), true, false},
+		{"短い", strings.Repeat("ab", 16), true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("SESSION_ENCRYPTION_KEY", tt.key)
+			t.Cleanup(resetCrypto)
+			resetCrypto()
+			err := CheckKey()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("CheckKey() = %v, wantErr %v", err, tt.wantErr)
+			}
+			if Enabled() != tt.enabled {
+				t.Errorf("Enabled() = %v, want %v", Enabled(), tt.enabled)
+			}
+		})
 	}
 }
