@@ -325,6 +325,11 @@ describe('msChoices', () => {
     assert.deepStrictEqual(c.enemies.map(function (o) { return o.value; }), ['B', 'A', 'C', 'Y', 'Z']);
     assert.deepStrictEqual(c.mine.map(function (o) { return o.value; }), ['M2', 'M1', 'A', 'Y', 'Z']);
   });
+  it('相手2機が同じ機体の試合は1回と数える', () => {
+    var mirror = { opponent1_ms: 'A', opponent2_ms: 'A' }, b = { opponent1_ms: 'B', opponent2_ms: 'C' };
+    var c = msChoices(null, [mirror, mirror, b, b, b]);
+    assert.deepStrictEqual(c.enemies.map(function (o) { return o.value; }), ['B', 'C', 'A']);
+  });
   it('msImages・matches が無くても動く', () => {
     assert.deepStrictEqual(msChoices(null, null), { enemies: [], mine: [], partners: [] });
   });

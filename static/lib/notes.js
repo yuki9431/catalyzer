@@ -240,7 +240,7 @@ export function msChoices(msImages, matches) {
   (matches || []).forEach(function (m) {
     if (m.ms) myCount[m.ms] = (myCount[m.ms] || 0) + 1;
     if (m.partner_ms) partnerCount[m.partner_ms] = (partnerCount[m.partner_ms] || 0) + 1;
-    [m.opponent1_ms, m.opponent2_ms].forEach(function (e) { if (e) enemyCount[e] = (enemyCount[e] || 0) + 1; });
+    matchEnemies(m).forEach(function (e) { enemyCount[e] = (enemyCount[e] || 0) + 1; });
   });
   var rest = Object.keys(msImages || {}).sort(function (a, b) { return a.localeCompare(b, 'ja'); });
   function build(count) {
