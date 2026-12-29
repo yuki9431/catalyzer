@@ -144,6 +144,7 @@
 │   │   ├── topbar.test.js         # topbar.js テスト
 │   │   ├── runlock.test.js        # runlock.js テスト
 │   │   ├── app-wiring.test.js     # app.js の配線（再構築のロック・定期取得の touch なし）の静的検査
+│   │   ├── calendar.test.js       # ui.js のカレンダーが開く月（タイムゾーン違い）のテスト
 │   │   ├── scope.test.js          # scope.js テスト
 │   │   ├── launch.test.js         # launch.js テスト
 │   │   ├── progress.test.js       # progress.js テスト
