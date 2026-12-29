@@ -428,9 +428,8 @@ describe('computeActionPlan unachieved', function () {
     });
   });
 
-  it('does not treat held_burst or fall_first goals as valid missions', function () {
+  it('does not treat fall_first goals as valid missions', function () {
     assert.equal(isValidGoal({ key: 'fall_first' }), false);
-    assert.equal(isValidGoal({ key: 'held_burst' }), false);
   });
 });
 
@@ -465,6 +464,21 @@ describe('burst-endgame missions', function () {
       assert.equal(a.unachieved, Number(/戦中(\d+)戦/.exec(a.detail)[1]));
       assert.equal(isValidGoal(a.goal), true);
     });
+  });
+  it('覚醒を抱えたまま落ちた試合を候補にし、1機目で覚醒せず落ちた候補と両方並べる(#720)', function () {
+    var ms = build(function (i, bad, win) {
+      var a = [{ action: 'death', action_start_sec: 60, action_end_sec: 0 }];
+      if (bad) a.push({ action: 'ex', action_start_sec: 20, action_end_sec: 60 });
+      else a.push({ action: 'exbst-f', action_start_sec: 20, action_end_sec: 40 });
+      return makeMatch({ date: dateAt(i), win: win, actions: a });
+    });
+    var plan = computeActionPlan(ms);
+    var held = plan.actions.find(function (x) { return x.key === 'held_burst'; });
+    assert.ok(held, 'held_burst action expected');
+    assert.ok(plan.actions.some(function (x) { return x.key === 'burst'; }), 'burst action expected');
+    assert.equal(held.title, '覚醒を抱えたまま落ちない');
+    assert.equal(held.unachieved, ms.filter(function (m) { return testPattern(goalPattern(held.goal), m) === true; }).length);
+    assert.equal(evaluateGoal(held.goal, ms).total, 20);
   });
   it('excludes matches the pattern cannot judge from the missions', function () {
     var ms = build(ovMatch).concat([makeMatch({ date: dateAt(20), actions: [] })]);

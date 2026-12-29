@@ -68,6 +68,11 @@ function exEnd(m, e) {
   return cutByGameEnd ? end + 100 : end;
 }
 
+// 覚醒を使える状態のまま受けた自分の撃墜
+function heldBurstDeaths(m) {
+  return deathsOf(m.actions).filter(function (d) { return exAround(m, d).length > 0; });
+}
+
 function limitDeath(m) {
   var limit = COST_FATAL_DEATHS[m.ms_cost];
   return limit ? deathsOf(m.actions).slice(limit - 1, limit) : [];
@@ -140,6 +145,12 @@ export var PATTERNS = [
     test: function (m) { return neg(burstBeforeDeath(m)); },
     hits: function (m) { return first(deathsOf(m.actions)); },
     note: '覚醒を使う前に {t} で撃墜されています',
+  },
+  {
+    key: 'held_burst', label: '覚醒を抱えたまま落ちた', sheet: true, goal: true,
+    test: function (m) { return hasTimeline(m) ? heldBurstDeaths(m).length > 0 : null; },
+    hits: heldBurstDeaths,
+    note: '覚醒を使えるまま {t} で撃墜されています',
   },
   {
     key: 'consecutive_fall', label: '順落ちした', sheet: true, goal: true,

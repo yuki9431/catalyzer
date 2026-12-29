@@ -20,6 +20,7 @@ function makeMatch(overrides) {
 // key ごとに 当てはまる(t) / 当てはまらない(f) / 判定不能(n) の試合を1つずつ。n が無い定義は null を返さない
 var CASES = [
   { key: 'burst', t: { actions: [death(30)] }, f: { actions: [burst(10, 20), death(30)] }, n: {} },
+  { key: 'held_burst', t: { actions: [ex(10, 50), death(30)] }, f: { actions: [ex(10, 20), death(30)] }, n: {} },
   { key: 'consecutive_fall', t: { actions: [death(30)], partner_actions: [death(40)] }, f: { actions: [death(30)], partner_actions: [death(100)] }, n: { actions: [burst(1, 2)] } },
   { key: 'burst_death', t: { actions: [burst(10, 20), death(15)] }, f: { actions: [burst(10, 20), death(50)] }, n: { actions: [death(30)] } },
   { key: 'ov_solo', t: { actions: [burst(10, 20), ov(30, 40)] }, f: { actions: [burst(10, 20), ov(15, 25)] }, n: { actions: [burst(10, 20)] } },
@@ -36,15 +37,15 @@ var CASES = [
 ];
 
 describe('PATTERNS', function () {
-  it('covers all 14 definitions with unique keys', function () {
-    assert.equal(PATTERNS.length, 14);
-    assert.equal(new Set(PATTERNS.map(function (p) { return p.key; })).size, 14);
+  it('covers all 15 definitions with unique keys', function () {
+    assert.equal(PATTERNS.length, 15);
+    assert.equal(new Set(PATTERNS.map(function (p) { return p.key; })).size, 15);
     assert.deepEqual(CASES.map(function (c) { return c.key; }).sort(), PATTERNS.map(function (p) { return p.key; }).sort());
   });
 
   it('lists the sheet items in the specified order', function () {
     var labels = PATTERNS.filter(function (p) { return p.sheet; }).map(function (p) { return patternLabel({ key: p.key }); });
-    assert.deepEqual(labels, ['1機目で覚醒せず落ちた', '順落ちした', '覚醒中に撃墜された', 'オーバーリミットを覚醒と重ねずに使った', '最後のコストで覚醒が無かった', '先落ちした', '後落ちした', '先落ちして覚醒1回', '与ダメが被ダメを下回った']);
+    assert.deepEqual(labels, ['1機目で覚醒せず落ちた', '覚醒を抱えたまま落ちた', '順落ちした', '覚醒中に撃墜された', 'オーバーリミットを覚醒と重ねずに使った', '最後のコストで覚醒が無かった', '先落ちした', '後落ちした', '先落ちして覚醒1回', '与ダメが被ダメを下回った']);
   });
 
   CASES.forEach(function (c) {
@@ -61,6 +62,30 @@ describe('PATTERNS', function () {
     assert.equal(testPattern({ key: 'dmg_given', line: Infinity }, makeMatch()), null);
     assert.equal(testPattern(null, makeMatch()), null);
     assert.equal(testPattern({ key: 'valueOf' }, makeMatch()), null);
+  });
+});
+
+describe('held_burst', function () {
+  function held(actions, over) { return testPattern({ key: 'held_burst' }, makeMatch(Object.assign({ actions: actions }, over))); }
+  it('区間の始まりちょうどは含まず、終わりちょうどは含む', function () {
+    assert.deepEqual([held([ex(10, 50), death(10)]), held([ex(10, 50), death(50)]), held([ex(10, 50), death(51)])], [false, true, false]);
+  });
+  it('試合を終わらせた撃墜は、切り捨てられた終了時刻の1秒後まで含む', function () {
+    assert.equal(held([ex(135, 170), death(170.52)], { game_end_sec: 170 }), true);
+    assert.equal(held([ex(135, 170), death(171.01)], { game_end_sec: 170 }), false);
+  });
+  it('覚醒を発動した後の撃墜は含まない。撃墜されなかった試合は当てはまらない', function () {
+    assert.equal(held([ex(10, 20), burst(20, 40), death(30)]), false);
+    assert.equal(held([ex(10, 60)]), false);
+  });
+  it('1機目で覚醒せず落ちた試合とは、ゲージが溜まっていたときだけ重なる', function () {
+    var both = function (actions) { return ['burst', 'held_burst'].map(function (k) { return testPattern({ key: k }, makeMatch({ actions: actions })); }); };
+    assert.deepEqual(both([ex(10, 60), death(30)]), [true, true]);
+    assert.deepEqual(both([death(30)]), [true, false]);
+    assert.deepEqual(both([ex(5, 10), burst(10, 20), death(30), ex(60, 90), death(80)]), [false, true]);
+  });
+  it('抱えたまま落ちた撃墜を全て並べる', function () {
+    assert.equal(patternReason({ key: 'held_burst' }, makeMatch({ actions: [ex(10, 50), death(20), death(40), death(90)] })), '撃墜 0:20・0:40');
   });
 });
 
@@ -202,7 +227,7 @@ describe('goalPattern', function () {
     assert.equal(goalPattern({ key: 'dmg_given', line: Infinity }), null);
     assert.equal(goalPattern({ key: 'dmg_given' }), null);
     assert.equal(goalPattern({ key: 'fall_first' }), null);
-    assert.equal(goalPattern({ key: 'held_burst' }), null);
+    assert.deepEqual(goalPattern({ key: 'held_burst' }), { key: 'held_burst' });
     assert.deepEqual(goalPattern({ key: 'ov_solo' }), { key: 'ov_solo' });
     assert.deepEqual(goalPattern({ key: 'last_cost_burst' }), { key: 'last_cost_burst' });
     assert.equal(goalPattern({ key: 'valueOf' }), null);

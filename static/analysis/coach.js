@@ -83,6 +83,18 @@ function burstCandidate(ms) {
   });
 }
 
+// 覚醒を使える状態のまま撃墜された試合。1機目で覚醒せず落ちた試合とは重なるが、2機目以降も数えるので別の候補にする(#720)
+function heldBurstCandidate(ms) {
+  var valid = ms.filter(function (m) { return jsGetDeathEvents(m.actions).length > 0; });
+  return candidate('held_burst', valid.filter(isBad('held_burst')), valid.filter(isGood('held_burst')), valid.length, function (s) {
+    return {
+      title: '覚醒を抱えたまま落ちない',
+      condition: '覚醒を使える状態のまま撃墜されない（撃墜されなかった試合も達成）',
+      detail: '覚醒を抱えたまま撃墜された試合は' + s.count + '（勝率' + s.badWr + '%）。抱えずに撃墜された試合は勝率' + s.goodWr + '%',
+    };
+  });
+}
+
 // 順落ち：自分と相方が続けて撃墜された試合
 function consecutiveFallCandidate(ms) {
   var valid = ms.filter(notNull('consecutive_fall'));
@@ -285,6 +297,7 @@ export function computeActionPlan(matches) {
   var candidates = [
     fallOrderCandidate(ms),
     burstCandidate(ms),
+    heldBurstCandidate(ms),
     dmgTakenCandidate(ms),
     dmgGivenCandidate(ms),
     consecutiveFallCandidate(ms),
