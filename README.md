@@ -141,7 +141,8 @@
 │   │   ├── popover.test.js        # popover.js テスト
 │   │   ├── chart-canvas.test.js   # chart-canvas.js テスト
 │   │   ├── skeleton-actions.test.js # Skeleton/AppShell/MoreView への props 渡し忘れ検査
-│   │   ├── shell.test.js          # タブ定義と画面状態の読み出し
+│   │   ├── helpers/fake-dom.js    # 描画結果を調べるテスト用の DOM のまね
+│   │   ├── shell.test.js          # タブ定義と画面状態の読み出し・MoreView の描画結果
 │   │   ├── autorefresh.test.js    # autorefresh.js テスト
 │   │   ├── topbar.test.js         # topbar.js テスト
 │   │   ├── runlock.test.js        # runlock.js テスト
