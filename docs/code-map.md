@@ -68,7 +68,7 @@ POST /analyze → ジョブ作成（pending）
 - `static/components/search.js` — 試合一覧ビュー（SearchView。シートの期間・日付・対戦形式はレポートと共有する値（`scope`/`onScope`）。試合の展開欄・×で外せるタグ・理由ラベル・詳細の✕とOL発動の強調と一文）。絞り込みの全画面シート（`FilterSheet`。層は popover.js の `Layer`）＋適用中タグ＋結果一覧（`ResultItem`。対戦形式と連勝数の表示・機体サムネイル `MsThumb`・左端の勝敗の色帯・日付順のとき日付区切り・メモがある試合に印 `NoteMark`。絞り込みシートにメモのチップ。並べ替えシート・ページ送り）＋全画面の試合詳細（`MatchDetail`。結果の直後にメモ（`notes` props。メモが使えるときだけ。上部バー右端の鉛筆 `MatchWriteButton` からメモ欄を開かずに書ける）・4人の比較・スコア・試合経過）
 - `static/components/charts.js` — Chart.jsグラフ＋レポートセクション（WinRateRowList（onSelect と entry の mark/expand/key を受ける）/EnemyMatchupSection/PartnerSection/時間帯・曜日・日別・シーズンChart等）
 - `static/lib/db.js` — IndexedDBキャッシュ（試合データの保存・読み込み・差分取得・ログアウト時の全消去 `clearAllMatches`。保存は書き込み直前に `cancelled` を見て、ログアウト後の書き戻しを止める）
-- `static/lib/format.js` — 書式ヘルパー（数値フォーマット・色分け・SVGアイコン・共有テキスト生成 `buildShareText`。課題を入れるときは X の文字数（日本語は1字で2、上限280。`xTextLength`）に収まるまで戦績の行を減らす）
+- `static/lib/format.js` — 書式ヘルパー（数値フォーマット・色分け・SVGアイコン・共有テキスト生成 `buildShareText`。課題も入れられる。X の文字数（日本語は1字で2、上限280。`xTextLength`）に収まるまで戦績の行を減らす）
 - `static/lib/autorefresh.js` — 自動更新の純粋ロジック（`diffAfterParam`・`shouldPull`・表示中だけ touch なしで差分を取る定期取得の開始停止 `createPeriodicPull`・状態表示の文言 `describeStatus`・`errorMessage`）。通信と描画は持たない
 - `static/lib/theme.js` — canvas/Chart.js 用に CSS 定義を読む `themeReader`（1描画1回 getComputedStyle を呼び読み取り関数を返す）
 - `static/lib/gantt.js` — 試合経過ガントの目盛りの純粋ロジック（`ganttTicks`。終了ラベルと重なる目盛りを画面幅別に間引く）。import を持たない
