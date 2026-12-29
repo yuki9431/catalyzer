@@ -1,6 +1,6 @@
 import { html } from '../../htm-preact-standalone.js';
 import { Panel } from '../ui.js';
-import { BurstCountContent, BurstCrossContent, BurstEndDeathContent, BurstTimingContent, BurstTypeContent, OverlimitContent, WinRateBarChart } from '../charts.js';
+import { BurstCountContent, BurstCrossContent, BurstEndDeathContent, BurstTimingContent, BurstTypeContent, OverlimitContent, WinRateBarChart, WinRateHeatmap } from '../charts.js';
 
 export function BurstPane({ frontendData }) {
   var burstCount = frontendData.burst_count;
@@ -22,6 +22,10 @@ export function BurstPane({ frontendData }) {
     ${countItems.length > 0 && html`<${Panel} title="覚醒回数と勝率">
       <${WinRateBarChart} items=${countItems} />
       <${BurstCountContent} countData=${burstCount} />
+    <//>`}
+
+    ${frontendData.burst_deaths && html`<${Panel} title="覚醒回数と被撃墜数">
+      <${WinRateHeatmap} table=${frontendData.burst_deaths} corner="覚醒＼被撃墜" />
     <//>`}
 
     ${typeItems.length > 0 && html`<${Panel} title="覚醒タイプ別傾向">

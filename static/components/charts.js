@@ -209,38 +209,24 @@ function heatColor(wr) {
   return 'rgba(var(--terrible-rgb),' + (0.15 + 0.7 * tBad).toFixed(3) + ')';
 }
 
-export function TeamDeathsHeatmap({ teamDeaths }) {
-  var groups = (teamDeaths && teamDeaths.groups) || [];
-  if (!groups.length) return null;
-
-  // matrix[self][partner] = {win_rate, matches}
-  var matrix = {};
-  var partnerLabels = {};
-  groups.forEach(function (g) {
-    matrix[g.self] = {};
-    (g.partners || []).forEach(function (p) {
-      partnerLabels[p.partner] = p.partner_label;
-      matrix[g.self][p.partner] = { win_rate: p.win_rate, matches: p.matches };
-    });
-  });
-  var partnerKeys = Object.keys(partnerLabels).map(Number).sort(function (a, b) { return a - b; });
-
-  return html`<div class="heatmap-wrap">
+// 2軸の勝率表。table={rows,cols,cells}(stats.js の crossTable の形)。corner は左上の見出し
+export function WinRateHeatmap({ table, corner }) {
+  return html`<div class="heatmap-wrap" data-ui="heatmap">
     <div class="table-wrap"><table class="heatmap">
       <thead><tr>
-        <th>自機＼僚機</th>
-        ${partnerKeys.map(function (pk) { return html`<th>僚機${partnerLabels[pk]}</th>`; })}
+        <th>${corner}</th>
+        ${table.cols.map(function (c) { return html`<th>${c.label}</th>`; })}
       </tr></thead>
       <tbody>
-        ${groups.map(function (g) {
+        ${table.rows.map(function (r) {
           return html`<tr>
-            <th>自機${g.self_label}</th>
-            ${partnerKeys.map(function (pk) {
-              var cell = matrix[g.self][pk];
+            <th>${r.label}</th>
+            ${table.cols.map(function (c) {
+              var cell = table.cells[r.key][c.key];
               if (!cell) {
                 return html`<td class="heatmap-cell heatmap-cell-empty">−</td>`;
               }
-              var title = '自機' + g.self_label + '×僚機' + partnerLabels[pk] + ': 勝率' + cell.win_rate + '% (' + cell.matches + '戦)';
+              var title = r.label + '×' + c.label + ': 勝率' + cell.win_rate + '% (' + cell.matches + '戦)';
               return html`<td class="heatmap-cell" style=${'background:' + heatColor(cell.win_rate) + ';'} title=${title}>
                 <div class="heatmap-wr">${cell.win_rate}%</div>
                 <div class="heatmap-matches">${cell.matches}戦</div>
@@ -256,6 +242,22 @@ export function TeamDeathsHeatmap({ teamDeaths }) {
       <span>高</span>
     </div>
   </div>`;
+}
+
+export function TeamDeathsHeatmap({ teamDeaths }) {
+  var groups = (teamDeaths && teamDeaths.groups) || [];
+  if (!groups.length) return null;
+  var cells = {}, partnerLabels = {};
+  groups.forEach(function (g) {
+    cells[g.self] = {};
+    (g.partners || []).forEach(function (p) {
+      partnerLabels[p.partner] = p.partner_label;
+      cells[g.self][p.partner] = { win_rate: p.win_rate, matches: p.matches };
+    });
+  });
+  var cols = Object.keys(partnerLabels).map(Number).sort(function (a, b) { return a - b; }).map(function (k) { return { key: k, label: '僚機' + partnerLabels[k] }; });
+  var rows = groups.map(function (g) { return { key: g.self, label: '自機' + g.self_label }; });
+  return html`<${WinRateHeatmap} corner="自機＼僚機" table=${{ rows: rows, cols: cols, cells: cells }} />`;
 }
 
 // --- Fall order / Burst before death ---

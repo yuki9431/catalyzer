@@ -8,7 +8,7 @@ import { Popover, usePopover } from '../popover.js';
 import { useThemeName } from '../chart-canvas.js';
 import { EnemyNotes } from '../notes.js';
 import { notesForEnemy } from '../../lib/notes.js';
-import { CompareRadar, CostPairSubSection, EnemyMatchupSection, MsPairSubSection, PartnerSection, WinRateRowList } from '../charts.js';
+import { CompareRadar, CostPairSubSection, EnemyMatchupSection, MsPairSubSection, PartnerSection, WinRateHeatmap, WinRateRowList } from '../charts.js';
 
 function entry(name, e) { return { name: name, winRate: e.win_rate, matches: e.matches }; }
 
@@ -29,6 +29,21 @@ function OpponentGradePanel({ data }) {
     ${data.partners.length > 0 && html`<h3>相方の階級</h3><${ToggleGroup} options=${options} value=${partner} onChange=${state[1]} label="相方の階級" ui="grade-partner" />`}
     <${WinRateRowList} entries=${entries} />
     <${Tips} tips=${tips} />
+  <//>`;
+}
+
+var ENEMY_BY_GRADE_MAX = 10;
+
+function EnemyByGradePanel({ bands }) {
+  var state = useState(null);
+  var band = bands.find(function (b) { return b.key === state[0]; }) || bands[0];
+  var entries = band.enemies.slice(0, ENEMY_BY_GRADE_MAX).map(function (e) {
+    return { name: e.ms, winRate: e.win_rate, sub: e.matches + '試合・' + e.losses + '敗' + (e.matches < FEW_MATCHES ? '（少ない）' : '') };
+  });
+  return html`<${Panel} title="相手の階級ごとの敵機">
+    <${ToggleGroup} options=${bands.map(function (b) { return { value: b.key, label: b.label }; })} value=${band.key} onChange=${state[1]} label="相手の階級" ui="enemy-grade" />
+    <${WinRateRowList} entries=${entries} />
+    <${Tips} tips=${['負けた数の多い順に' + ENEMY_BY_GRADE_MAX + '機まで（3試合以上）', '相手2人の階級の平均で分けています。∞は2人とも∞の試合です']} />
   <//>`;
 }
 
@@ -163,6 +178,8 @@ export function MatchupPane({ frontendData, lens, notes, selectedMs, lastMs }) {
 
     ${frontendData.opponent_grade && html`<${OpponentGradePanel} data=${frontendData.opponent_grade} />`}
 
+    ${frontendData.enemy_by_grade.length > 0 && html`<${EnemyByGradePanel} bands=${frontendData.enemy_by_grade} />`}
+
     ${partnerData && partnerData.length > 0 && html`<${Panel} title="僚機との相性">
       <${WinRateRowList} entries=${partnerEntries} />
       <${SubSection} title="表で見る"><${PartnerSection} partners=${partnerData} /><//>
@@ -182,6 +199,11 @@ export function MatchupPane({ frontendData, lens, notes, selectedMs, lastMs }) {
     ${costPairData && costPairData.length > 0 && html`<${Panel} title="コスト編成別勝率">
       <${WinRateRowList} entries=${costPairEntries} />
       <${SubSection} title="表で見る"><${CostPairSubSection} costPair=${costPairData} /><//>
+    <//>`}
+
+    ${frontendData.partner_cost_grade && html`<${Panel} title="相方のコストと相手の階級">
+      <${WinRateHeatmap} table=${frontendData.partner_cost_grade} corner="相方＼相手" />
+      <${Tips} tips=${['相手2人の階級の平均で分けています。階級が分からない試合は含めていません']} />
     <//>`}
   </div>`;
 }

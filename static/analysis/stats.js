@@ -399,6 +399,76 @@ export function computeOpponentGrade(matches) {
   return { by_partner: byPartner, partners: partners, unknown: matches.length - known.length };
 }
 
+// 相手2人の平均(opponentGradeBand と同じ)を、表と切り替えに収まる粗い段で分ける
+function opponentCoarseBand(m) {
+  if (!m.opponent1_grade || !m.opponent2_grade) return null;
+  return gradeBand(PARTNER_GRADE_BANDS, Math.floor((m.opponent1_grade + m.opponent2_grade) / 2));
+}
+
+// 相手の階級の段ごとの敵機別の勝率。対策の優先順が分かるよう負けた数の多い順。minMatches 試合に届く敵機が無い段は出さない
+export function computeEnemyByGrade(matches, minMatches) {
+  if (minMatches === undefined) minMatches = 3;
+  return PARTNER_GRADE_BANDS.map(function (b) {
+    var byEnemy = groupByEnemy(matches.filter(function (m) { return opponentCoarseBand(m) === b.key; }));
+    var enemies = Object.keys(byEnemy).filter(function (ms) { return byEnemy[ms].length >= minMatches; }).map(function (ms) {
+      return { ms: ms, matches: byEnemy[ms].length, losses: jsWinsLosses(byEnemy[ms])[1], win_rate: round1(jsWinRate(byEnemy[ms])) };
+    });
+    enemies.sort(function (a, b) { return b.losses - a.losses || a.win_rate - b.win_rate || (a.ms < b.ms ? -1 : 1); });
+    return { key: b.key, label: b.label, enemies: enemies };
+  }).filter(function (r) { return r.enemies.length > 0; });
+}
+
+// 2軸の集計。rows・cols は {key, label} の並びで、1試合も無い行・列は落とす。cells[行][列] = {matches, win_rate}。どちらかの軸が null の試合は数えない
+function crossTable(matches, rows, cols, rowOf, colOf) {
+  var groups = {}, usedCols = {};
+  matches.forEach(function (m) {
+    var r = rowOf(m), c = colOf(m);
+    if (r == null || c == null) return;
+    if (!groups[r]) groups[r] = {};
+    (groups[r][c] = groups[r][c] || []).push(m);
+    usedCols[c] = true;
+  });
+  var cells = {};
+  Object.keys(groups).forEach(function (r) {
+    cells[r] = {};
+    Object.keys(groups[r]).forEach(function (c) { cells[r][c] = { matches: groups[r][c].length, win_rate: round1(jsWinRate(groups[r][c])) }; });
+  });
+  var usedRows = rows.filter(function (r) { return cells[r.key]; });
+  return usedRows.length ? { rows: usedRows, cols: cols.filter(function (c) { return usedCols[c.key]; }), cells: cells } : null;
+}
+
+// 相方のコスト×相手の階級
+export function computePartnerCostGrade(matches) {
+  var costs = [3000, 2500, 2000, 1500].map(function (c) { return { key: c, label: COST_LABEL[c] }; });
+  return crossTable(matches, costs, PARTNER_GRADE_BANDS, function (m) { return COST_LABEL[m.partner_cost] ? m.partner_cost : null; }, opponentCoarseBand);
+}
+
+// 覚醒回数×被撃墜数。タイムラインの無い試合は覚醒回数が分からないので数えない
+export function computeBurstDeaths(matches) {
+  var MAX = 3;
+  function axis(unit) { return [0, 1, 2, 3].map(function (n) { return { key: n, label: n + unit + (n === MAX ? '以上' : '') }; }); }
+  return crossTable(matches, axis('回'), axis('落ち'),
+    function (m) { return m.actions && m.actions.length ? Math.min(m.bursts || 0, MAX) : null; },
+    function (m) { return m.deaths == null ? null : Math.min(m.deaths, MAX); });
+}
+
+// 直前までの連敗数ごとの、次の試合の勝率。連敗は同じプレイ日の中で数える。
+// 連敗数は絞り込む前の試合(played)から数え、勝率は絞り込んだ試合(matches)だけで出す
+export function computeAfterLosses(matches, played) {
+  var MAX = 4;
+  var before = new Map(), day = null, losses = 0;
+  played.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (m) {
+    var d = playDay(m.date);
+    if (d !== day) { day = d; losses = 0; }
+    before.set(m, losses);
+    losses = m.win ? 0 : losses + 1;
+  });
+  return ['連敗なし', '1敗の後', '2連敗の後', '3連敗の後', '4連敗以上の後'].map(function (label, n) {
+    var ms = matches.filter(function (m) { return Math.min(before.get(m), MAX) === n; });
+    return { losses: n, label: label, matches: ms.length, win_rate: round1(jsWinRate(ms)) };
+  }).filter(function (r) { return r.matches > 0; });
+}
+
 export function computePartner(matches, minMatches) {
   if (minMatches === undefined) minMatches = 3;
   var partnerStats = {};

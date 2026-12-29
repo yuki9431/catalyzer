@@ -1,5 +1,5 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../htm-preact-standalone.js';
-import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays } from '../../analysis/stats.js';
+import { PERIOD_DAYS, computeAfterLosses, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstDeaths, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyByGrade, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computePartnerCostGrade, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays } from '../../analysis/stats.js';
 import { computeActionPlan } from '../../analysis/coach.js';
 import { buildReportMarkdown, exportMsOptions } from '../../analysis/report-export.js';
 import { emptyFilters } from '../../analysis/search.js';
@@ -180,6 +180,7 @@ export function Report({ data, userKey, actions }) {
       ms_summary: msSummary,
       share_data: shareItems,
       time_of_day: computeTimeOfDay(filtered),
+      after_losses: computeAfterLosses(filtered, periodFiltered),
       day_of_week: computeDayOfWeek(filtered),
       daily_trend: computeDailyTrend(filtered, selectedPeriod === 'custom'),
       season: computeSeason(filtered),
@@ -187,12 +188,15 @@ export function Report({ data, userKey, actions }) {
       win_loss_pattern: computeWinLossPattern(filtered),
       enemy_matchup: computeEnemyMatchup(filtered),
       opponent_grade: computeOpponentGrade(filtered),
+      enemy_by_grade: computeEnemyByGrade(filtered),
+      partner_cost_grade: computePartnerCostGrade(filtered),
       partner: computePartner(filtered),
       cost_pair: computeCostPair(filtered),
       ms_pair: computeMsPair(filtered),
       dmg_contribution: computeDmgContribution(filtered),
       team_deaths: computeTeamDeathsImpact(filtered),
       burst_count: computeBurstCount(filtered),
+      burst_deaths: computeBurstDeaths(filtered),
       fall_order: computeFallOrder(filtered),
       consecutive_fall: computeConsecutiveFall(filtered),
       fall_gap: computeFallGap(filtered),

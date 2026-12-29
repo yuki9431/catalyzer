@@ -30,6 +30,10 @@ import {
   computeGameDuration,
   computeFixedPartners,
   computeOpponentGrade,
+  computeEnemyByGrade,
+  computePartnerCostGrade,
+  computeBurstDeaths,
+  computeAfterLosses,
   opponentGradeBand,
   burstKpi,
   enemyKpi,
@@ -463,6 +467,73 @@ describe('computeDmgContribution', function () {
 });
 
 // --- computeTeamDeathsImpact ---
+
+// --- クロス集計 ---
+
+function withGrade(o1, o2, over) { return makeMatch(Object.assign({ opponent1_grade: o1, opponent2_grade: o2 }, over)); }
+
+describe('computeEnemyByGrade', function () {
+  it('相手の階級の段ごとに、負けた数の多い順で返す', function () {
+    var ms = [];
+    for (var i = 0; i < 4; i++) ms.push(withGrade(41, 41, { win: i === 0, opponent1_ms: 'A', opponent2_ms: 'B' }));
+    for (i = 0; i < 6; i++) ms.push(withGrade(41, 41, { win: i < 4, opponent1_ms: 'C', opponent2_ms: 'B' }));
+    ms.push(withGrade(41, 41, { win: false, opponent1_ms: 'D', opponent2_ms: 'D' }));
+    for (i = 0; i < 3; i++) ms.push(withGrade(41, 40, { win: true, opponent1_ms: 'A', opponent2_ms: 'A' }));
+    var r = computeEnemyByGrade(ms);
+    assert.deepEqual(r.map(function (b) { return b.key; }), ['inf', 'e1']);
+    assert.deepEqual(r[0].enemies, [
+      { ms: 'B', matches: 10, losses: 5, win_rate: 50 },
+      { ms: 'A', matches: 4, losses: 3, win_rate: 25 },
+      { ms: 'C', matches: 6, losses: 2, win_rate: 66.7 },
+    ]);
+    assert.deepEqual(r[1].enemies, [{ ms: 'A', matches: 3, losses: 0, win_rate: 100 }]);
+  });
+  it('階級が分からない試合だけなら空', function () {
+    assert.deepEqual(computeEnemyByGrade([makeMatch({}), makeMatch({}), makeMatch({})]), []);
+  });
+});
+
+describe('computePartnerCostGrade', function () {
+  it('相方のコスト×相手の階級で数え、無い行・列と不明な試合を落とす', function () {
+    var t = computePartnerCostGrade([
+      withGrade(41, 41, { partner_cost: 2500, win: true }), withGrade(41, 41, { partner_cost: 2500, win: false }),
+      withGrade(20, 20, { partner_cost: 3000, win: true }), withGrade(41, 41, { partner_cost: 0 }), makeMatch({ partner_cost: 1500 }),
+    ]);
+    assert.deepEqual(t.rows.map(function (r) { return r.key; }), [3000, 2500]);
+    assert.deepEqual(t.cols.map(function (c) { return c.key; }), ['inf', 'low']);
+    assert.deepEqual(t.cells, { 2500: { inf: { matches: 2, win_rate: 50 } }, 3000: { low: { matches: 1, win_rate: 100 } } });
+    assert.equal(computePartnerCostGrade([makeMatch({})]), null);
+  });
+});
+
+describe('computeBurstDeaths', function () {
+  it('覚醒回数×被撃墜数。3以上はまとめ、タイムラインの無い試合は数えない', function () {
+    var act = [{ type: 'ex' }];
+    var t = computeBurstDeaths([
+      makeMatch({ actions: act, bursts: 0, deaths: 2, win: false }), makeMatch({ actions: act, bursts: 4, deaths: 5, win: true }),
+      makeMatch({ actions: act, bursts: 3, deaths: 3, win: false }), makeMatch({ actions: [], bursts: 0, deaths: 0 }), makeMatch({ actions: act, bursts: 1, deaths: null }),
+    ]);
+    assert.deepEqual([t.rows, t.cols].map(function (a) { return a.map(function (x) { return x.label; }); }), [['0回', '3回以上'], ['2落ち', '3落ち以上']]);
+    assert.deepEqual(t.cells, { 0: { 2: { matches: 1, win_rate: 0 } }, 3: { 3: { matches: 2, win_rate: 50 } } });
+  });
+});
+
+describe('computeAfterLosses', function () {
+  function day(d, h, results) { return results.map(function (w, i) { return makeMatch({ date: d + ' ' + h + ':' + String(i * 5).padStart(2, '0'), win: w === 'W', ms: i % 2 ? 'X' : 'Y' }); }); }
+  function rows(r) { return r.map(function (x) { return [x.losses, x.matches, x.win_rate]; }); }
+  it('連敗数ごとに次の試合の勝率を出し、4連敗以上はまとめる', function () {
+    var ms = day('2026-06-01', '20', 'LLLLLWL'.split(''));
+    assert.deepEqual(rows(computeAfterLosses(ms, ms.slice().reverse())), [[0, 2, 0], [1, 1, 0], [2, 1, 0], [3, 1, 0], [4, 2, 50]]);
+  });
+  it('プレイ日(朝5時区切り)が変わると数え直し、深夜0時では切らない', function () {
+    var ms = day('2026-06-01', '23', ['L', 'L']).concat(day('2026-06-02', '00', ['W']), day('2026-06-02', '01', ['L']), day('2026-06-02', '20', ['W']));
+    assert.deepEqual(rows(computeAfterLosses(ms, ms)), [[0, 3, 33.3], [1, 1, 0], [2, 1, 100]]);
+  });
+  it('連敗は絞り込む前の試合で数える', function () {
+    var ms = day('2026-06-01', '20', ['L', 'L', 'W']);
+    assert.deepEqual(rows(computeAfterLosses([ms[2]], ms)), [[2, 1, 100]]);
+  });
+});
 
 describe('computeTeamDeathsImpact', function () {
   function findGroup(result, self) {
