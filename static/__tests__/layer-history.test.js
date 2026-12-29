@@ -80,16 +80,26 @@ describe('createLayerHistory', () => {
     assert.deepStrictEqual(log, ['b']);
   });
 
-  it('層を開いたまま再読み込みした後は、残った履歴を使い回す', () => {
-    var b = fakeBrowser({ layerDepth: 1 }), open = createLayerHistory(b), log = [];
-    layer(open, log, 'detail'); b.flush();
-    assert.strictEqual(b.pos(), 1);
+  it('層を開いたまま再読み込みした後は、残った履歴を先に戻しておく', () => {
+    var b = fakeBrowser({ layerDepth: 1 });
+    createLayerHistory(b); b.flush();
+    assert.strictEqual(b.pos(), 0);
   });
 
-  it('進む操作で深さだけ戻っても何も開かず閉じず、次に開いた層は戻る操作で閉じる', () => {
+  it('戻る操作で閉じなかった層は積み直し、次の戻る操作で閉じられる', () => {
+    var b = fakeBrowser(), open = createLayerHistory(b), calls = 0;
+    var leave = open(function () { if (++calls === 2) leave(); }); b.flush();
+    b.back();
+    assert.deepStrictEqual([calls, b.pos()], [1, 2]);
+    b.back();
+    assert.deepStrictEqual([calls, b.pos()], [2, 1]);
+  });
+
+  it('進む操作では何も開かず閉じず元の位置へ戻り、次に開いた層は戻る操作で閉じる', () => {
     var b = fakeBrowser(), open = createLayerHistory(b), log = [];
     layer(open, log, 'a'); b.flush(); b.back(); b.forward();
     assert.deepStrictEqual(log, ['a']);
+    assert.strictEqual(b.pos(), 1);
     layer(open, log, 'b'); b.flush(); b.back();
     assert.deepStrictEqual(log, ['a', 'b']);
     assert.strictEqual(b.pos(), 1);

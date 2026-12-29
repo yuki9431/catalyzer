@@ -86,7 +86,8 @@ export function createLayerStack() {
 }
 
 var layerStack = createLayerStack();
-var openLayerHistory = createLayerHistory({
+// Node のテストには window が無い
+var openLayerHistory = typeof window === 'undefined' ? null : createLayerHistory({
   get history() { return window.history; },
   onPop: function (fn) { window.addEventListener('popstate', fn); },
   defer: function (fn) { setTimeout(fn, 0); },
@@ -102,7 +103,11 @@ export function Layer({ ui, label, head, foot, footUi, onClose, children }) {
   // document の keydown は全ての層が聞くので、最上位でなければ何もしない
   useDismiss(true, null, function () { if (layerStack.isTop(tokenRef.current) && !hasOpenPopup(ref.current)) onClose(); });
   useEffect(function () {
-    var leaveHistory = openLayerHistory(function () { closeRef.current(); });
+    // 戻る操作も Esc と同じく、層の中のポップアップが開いていればそれだけを閉じる
+    var leaveHistory = openLayerHistory(function () {
+      if (hasOpenPopup(ref.current)) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      else closeRef.current();
+    });
     var y = window.scrollY, back = document.activeElement;
     var b = document.body.style.overflow, h = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden'; document.documentElement.style.overflow = 'hidden';

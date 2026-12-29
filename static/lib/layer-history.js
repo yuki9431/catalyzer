@@ -4,11 +4,11 @@ var KEY = 'layerDepth';
 // env: { history, onPop(fn), defer(fn) }
 export function createLayerHistory(env) {
   var closers = [];
-  var moving = false, scheduled = false, listening = false;
+  var moving = false, scheduled = false;
 
   function depth() { var s = env.history.state; return (s && s[KEY]) || 0; }
 
-  // 同じ描画で層が入れ替わる(閉じて開く)ことがあるので、差分をまとめて履歴へ反映する
+  // 続けて起きた開閉は、まとめて1回で履歴へ反映する
   function schedule() {
     if (scheduled) return;
     scheduled = true;
@@ -30,11 +30,16 @@ export function createLayerHistory(env) {
     // 自分で戻した分の popstate では層を閉じない。戻る間に開いた層があれば積み直す
     if (moving) { moving = false; schedule(); return; }
     closers.slice(depth()).reverse().forEach(function (c) { c(); });
+    // 閉じなかった層は積み直し、進む操作で来た層の無い履歴からは戻る
+    schedule();
   }
+
+  env.onPop(onPop);
+  // 層を開いたまま再読み込みすると、層の無い履歴に乗った状態で始まる
+  if (depth() > 0) schedule();
 
   // 層を開いたら呼ぶ。戻り値は層を閉じたときに呼ぶ関数
   return function open(close) {
-    if (!listening) { listening = true; env.onPop(onPop); }
     function closer() { close(); }
     closers.push(closer);
     schedule();
