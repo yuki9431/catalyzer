@@ -551,7 +551,6 @@ var PAGE_SIZES = [10, 20, 50, 100, 200];
 
 // 並べ替えシート。項目・並び順・1ページの件数を1枚にまとめ、項目を選んでも閉じない。
 function SortSheet({ sortKey, desc, pageSize, onSortKey, onDir, onPageSize }) {
-  // lockScroll 部品はマウント時に body.overflow を書くので、件数に関係なく常時マウントする
   var pop = usePopover({ mode: 'sheet-bottom', lockScroll: true });
   var dirOptions = [{ value: 'desc', label: sortDirLabel(sortKey, true) }, { value: 'asc', label: sortDirLabel(sortKey, false) }];
   return html`<div class="search-sort" ref=${pop.rootRef}>

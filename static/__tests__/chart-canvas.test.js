@@ -39,7 +39,7 @@ describe('テーマ切替の再描画', () => {
 
   it('ChartCanvas は theme を effect の deps に含める', () => {
     const src = files.find(([f]) => f === 'chart-canvas.js')[1];
-    assert.ok(src.includes('deps.concat([inView, theme])'));
+    assert.ok(src.includes('(deps || []).concat([inView, theme])'));
   });
 
   it('themeReader() で色を解決するコンポーネントのファイルは useThemeName() を同数以上呼ぶ', () => {

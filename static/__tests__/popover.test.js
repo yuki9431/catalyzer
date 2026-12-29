@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { popoverStyle, createLayerStack, isEscape, hasOpenPopup } from '../components/popover.js';
+import { popoverStyle, createLayerStack, isEscape, hasOpenPopup, restoreFocus } from '../components/popover.js';
 
 var RECT = { bottom: 100 };
 
@@ -58,6 +58,8 @@ describe('isEscape', () => {
     assert.strictEqual(isEscape({ key: 'Enter' }), false);
     assert.strictEqual(isEscape({ key: 'Escape', isComposing: true }), false);
     assert.strictEqual(isEscape({ key: 'Escape', keyCode: 229 }), false);
+    assert.strictEqual(isEscape({ key: 'Escape', target: { tagName: 'SELECT' } }), false);
+    assert.strictEqual(isEscape({ key: 'Escape', target: { tagName: 'BUTTON' } }), true);
   });
 });
 
@@ -69,5 +71,23 @@ describe('hasOpenPopup', () => {
     assert.strictEqual(hasOpenPopup({ querySelector: function () { return null; } }), false);
     assert.strictEqual(hasOpenPopup(null), false);
     assert.deepStrictEqual(seen, ['[aria-haspopup][aria-expanded="true"]']);
+  });
+});
+
+describe('restoreFocus', () => {
+  const body = {};
+  const button = () => ({ focused: 0, focus() { this.focused++; } });
+  it('フォーカスが body に落ちていたら開く前の場所へ戻す', () => {
+    const back = button();
+    restoreFocus({ body, activeElement: body }, back);
+    restoreFocus({ body, activeElement: null }, back);
+    assert.strictEqual(back.focused, 2);
+  });
+  it('別の部品へ移っていれば動かさず、戻す先が無ければ何もしない', () => {
+    const back = button();
+    restoreFocus({ body, activeElement: button() }, back);
+    assert.strictEqual(back.focused, 0);
+    restoreFocus({ body, activeElement: body }, body);
+    restoreFocus({ body, activeElement: body }, null);
   });
 });

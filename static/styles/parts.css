@@ -64,6 +64,7 @@ a.ui-row-btn, a.ui-row-btn:hover { color: var(--text); text-decoration: none; }
 .ui-row-bar-bad { background: var(--terrible); }
 .ui-row-bar-marker { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
 
+[role="dialog"][tabindex="-1"]:focus { outline: none; }
 .ui-sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .ui-sheet-head h3 { margin: 0; color: var(--text); font-size: 1rem; }
 .ui-sheet-close { width: auto; min-height: 44px; padding: 0 4px; border: none; background: none; color: var(--accent); font-size: 0.875rem; font-weight: normal; cursor: pointer; transition: none; }
