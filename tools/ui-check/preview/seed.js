@@ -39,6 +39,8 @@ if (location.search.includes('session=valid')) {
   localStorage.setItem('catalyzer_has_session', '1');
   document.cookie = 'preview_session=valid; path=/';
 }
+// ?refreshing=1 はサーバーが公式サイトから取得中の状態にする(Cookie でモックの /auto-refresh が返す)
+if (new URLSearchParams(location.search).get('refreshing') === '1') document.cookie = 'preview_refreshing=1; path=/';
 // ?pins=N はメモのピン留め件数を N 件にする(Cookie でモックの GET /notes が返す)
 var pinsP = new URLSearchParams(location.search).get('pins');
 if (pinsP !== null) document.cookie = 'preview_pins=' + Number(pinsP) + '; path=/';

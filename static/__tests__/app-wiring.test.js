@@ -121,3 +121,16 @@ describe('パスキーの登録状態の取り直し', function () {
     assert.match(shell, /\}, \[epoch\]\);/);
   });
 });
+
+describe('取得中は再分析を止める(#485)', function () {
+  it('手動の再分析は、取得中なら通信を始めない', function () {
+    assert.match(body('reAnalyze'), /^  if \(analysisBusy\(\) \|\| refreshWatch\.active\(\)\) return;/);
+  });
+  it('409 か touch の応答で止め始め、自分の分析中の touch は見ない', function () {
+    assert.match(body('reanalyzeWithSession'), /if \(res\.status === 409 && usedCache\) refreshWatch\.start\(\);/);
+    assert.match(body('pullAutoRefresh'), /if \(touched\.refreshing && !loggedOut\(\) && !analysisBusy\(\)\) refreshWatch\.start\(\);/);
+  });
+  it('ログアウトと失効で止める', function () {
+    assert.match(body('clearUserState'), /^  refreshWatch\.stop\(\);/);
+  });
+});
