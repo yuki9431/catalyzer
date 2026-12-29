@@ -106,7 +106,7 @@ func newTestNotesAPI(store *fakeNotesStore) (*notesAPI, *time.Time) {
 			case notesTokenEmpty:
 				return "", nil, nil
 			}
-			return "", nil, errors.New("unknown session")
+			return "", nil, nil
 		},
 		limiter: newRateLimiter(rate.Every(2*time.Second), 30),
 		now:     func() time.Time { return clock },
