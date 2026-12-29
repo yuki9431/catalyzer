@@ -60,3 +60,50 @@ export function loadTrophies(userKey) {
 export function saveTrophies(userKey, list) {
   try { localStorage.setItem(TROPHY_KEY, JSON.stringify({ user_key: userKey, list: list })); } catch (e) {}
 }
+
+// 端末とサーバーの突き合わせ。端末に必ず残し、ログイン状態を保持していればサーバーに無い分を1件ずつ送る。
+// 送れなかった分は、次の sync(分析の完了時・開き直したとき・次の獲得時)で送り直す
+export function createTrophyStore(userKey, api, onChange) {
+  var list = loadTrophies(userKey), saved = null, refused = [], busy = false, closed = false;
+  function unsent() { return unsavedTrophies(list, saved.concat(refused)); }
+  function status() {
+    if (!api || !api.available()) return 'local';
+    if (saved === null) return busy ? 'loading' : 'pending';
+    return unsavedTrophies(list, saved).length ? 'pending' : 'synced';
+  }
+  function changed() { onChange({ list: list, status: status() }); }
+  // 別のタブで増えた分を消さないよう、端末の保存と合わせてから書く
+  function put(more) {
+    list = mergeTrophies(more, mergeTrophies(list, loadTrophies(userKey)));
+    saveTrophies(userKey, list);
+  }
+  async function exchange() {
+    if (saved === null) {
+      var res = await api.list();
+      if (closed || res.status !== 200 || !res.body || res.body.user_key !== userKey || !Array.isArray(res.body.trophies)) return;
+      saved = res.body.trophies;
+      put(saved);
+    }
+    for (var t = unsent()[0]; t; t = unsent()[0]) {
+      var r = await api.add(Object.assign({ user_key: userKey }, t));
+      if (closed) return;
+      if (r.status === 200) saved = saved.concat([t]);
+      // 何度送っても通らない(値が不正・件数の上限)
+      else if (r.status === 400 || r.status === 409) refused.push(t);
+      else return;
+    }
+  }
+  function sync() {
+    if (busy || closed || !userKey || !api || !api.available()) return Promise.resolve();
+    busy = true;
+    changed();
+    return exchange().then(function () { busy = false; if (!closed) changed(); });
+  }
+  function award(t) {
+    if (list.some(function (x) { return trophyId(x) === trophyId(t); })) return Promise.resolve();
+    put([t]);
+    changed();
+    return sync();
+  }
+  return { state: function () { return { list: list, status: status() }; }, sync: sync, award: award, close: function () { closed = true; } };
+}

@@ -113,13 +113,13 @@ export function ActionPlanPanel({ plan, selectedMs, modeFiltered, matches, userK
     setFocusState({ scope: scope, value: f });
   }
   function choose(a) {
-    setFocus({ goal: a.goal, title: a.title, condition: a.condition, since: focusSince(matches), win_rate_from: a.win_rate_from, win_rate_to: a.win_rate_to });
+    setFocus({ goal: a.goal, title: a.title, condition: a.condition, since: focusSince(matches, new Date()), win_rate_from: a.win_rate_from, win_rate_to: a.win_rate_to });
   }
   var title = '勝率アップミッション';
   if (focus) {
     return html`<${Panel} title=${title}>
       <${FocusCard} focus=${focus} matches=${matches} selectedMs=${selectedMs} onClear=${function () { setFocus(null); }}
-        onContinue=${function () { setFocus(Object.assign({}, focus, { since: focusSince(matches) })); }} onShowMatches=${onShowMatches} trophies=${trophies} onShowTrophies=${onShowTrophies} />
+        onContinue=${function () { setFocus(Object.assign({}, focus, { since: focusSince(matches, new Date()) })); }} onShowMatches=${onShowMatches} trophies=${trophies} onShowTrophies=${onShowTrophies} />
     <//>`;
   }
   if (plan.insufficient) {

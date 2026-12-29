@@ -1,48 +1,17 @@
-import { html, useEffect, useRef, useState } from '../htm-preact-standalone.js';
-import { loadDecision, responseOutcome } from '../lib/notes.js';
-import { RANKS, TROPHY_MATCHES, countByRank, loadTrophies, mergeTrophies, rankOf, saveTrophies, trophyId, unsavedTrophies } from '../lib/trophies.js';
+import { html, useEffect, useMemo, useState } from '../htm-preact-standalone.js';
+import { RANKS, TROPHY_MATCHES, countByRank, createTrophyStore, rankOf, trophyId } from '../lib/trophies.js';
 import { Notice, RowList } from './parts.js';
 import { Panel } from './ui.js';
 
-// 獲得済みのトロフィー。端末に必ず残し、ログイン状態を保持していればサーバーにも保存する。api は app.js の TROPHY_ACTIONS
+// 獲得済みのトロフィー {list, status, award}。api は app.js の TROPHY_ACTIONS
 export function useTrophies(userKey, api, data) {
-  var ref = useState(function () { return { list: loadTrophies(userKey), synced: false }; });
-  var state = ref[0], setState = ref[1];
-  var latest = useRef(state.list);
-  var settled = useRef(null), loading = useRef(null), alive = useRef(true);
-  useEffect(function () {
-    alive.current = true;
-    return function () { alive.current = false; };
-  }, []);
-
-  function put(list, synced) {
-    latest.current = list;
-    saveTrophies(userKey, list);
-    setState(function (prev) { return { list: list, synced: synced === undefined ? prev.synced : synced }; });
-  }
-
-  // 初回ログインでは分析の完了時に使えるようになるため、data の更新でも判定し直す
-  useEffect(function () {
-    var available = !!(api && api.available());
-    if (loadDecision(userKey, available, settled.current, loading.current) !== 'load') return;
-    loading.current = userKey;
-    api.list().then(function (res) {
-      loading.current = null;
-      if (!alive.current || responseOutcome(userKey, userKey, res) !== 'on' || !Array.isArray(res.body.trophies)) return;
-      settled.current = userKey;
-      unsavedTrophies(latest.current, res.body.trophies).forEach(function (t) { api.add(t); });
-      put(mergeTrophies(res.body.trophies, latest.current), true);
-    });
-  }, [userKey, data]);
-
-  // 保存に失敗しても端末には残り、次に開いたときに送り直す
-  function award(t) {
-    if (latest.current.some(function (x) { return trophyId(x) === trophyId(t); })) return;
-    put(mergeTrophies([t], latest.current));
-    if (api && api.available()) api.add(t);
-  }
-
-  return { list: state.list, synced: state.synced, award: award };
+  var ref = useState(null);
+  var store = useMemo(function () { return createTrophyStore(userKey, api, ref[1]); }, [userKey]);
+  // ログアウトの後に届いた応答で、消した端末の保存を書き戻さない
+  useEffect(function () { return store.close; }, [store]);
+  // 初回ログインでは分析の完了時に使えるようになるため、data の更新でも突き合わせる
+  useEffect(function () { store.sync(); }, [store, data]);
+  return Object.assign({ award: store.award }, ref[0] || store.state());
 }
 
 export function TrophyIcon({ rank }) {
@@ -50,6 +19,11 @@ export function TrophyIcon({ rank }) {
 }
 
 export var RANK_RULE = TROPHY_MATCHES + '戦中、' + RANKS.slice().reverse().map(function (r) { return r.min + '戦達成で' + r.label; }).join('、');
+
+var NOTICE = {
+  local: 'この端末に保存した分だけを出しています。ログイン状態を保持すると、他の端末でも見られます。ログアウトすると、この端末の分は消えます。',
+  pending: 'サーバーに保存できていないトロフィーがあります。次に開いたときに送り直します。それまでにログアウトすると消えます。',
+};
 
 export function TrophiesView({ trophies }) {
   var list = trophies.list;
@@ -66,7 +40,7 @@ export function TrophiesView({ trophies }) {
       <ul class="trophy-counts" data-ui="trophy-counts">${countByRank(list).map(function (c) {
         return html`<li><${TrophyIcon} rank=${c.rank} /><span>${c.rank.label}</span><strong>${c.count}個</strong></li>`;
       })}</ul>
-      ${!trophies.synced && html`<${Notice}>この端末に保存した分だけを出しています。ログイン状態を保持すると、他の端末でも見られます。ログアウトすると、この端末の分は消えます。</${Notice}>`}
+      ${NOTICE[trophies.status] && html`<${Notice}>${NOTICE[trophies.status]}</${Notice}>`}
       ${list.length ? html`<div data-ui="trophy-list"><${RowList} rows=${rows} /></div>` : html`<p class="action-empty" data-ui="trophy-empty">まだトロフィーがありません。</p>`}
     </${Panel}>
   </div>`;

@@ -55,7 +55,7 @@ func serveTrophies(a *trophiesAPI, method, token, body string) *httptest.Respons
 	return rec
 }
 
-const validTrophyBody = `{"title":"与ダメ1200以上を取る","goal_key":"dmg_given","ms":"","since":"2026-10-01 20:00","completed":"2026-10-02 21:30","achieved":8}`
+const validTrophyBody = `{"user_key":"userA","title":"与ダメ1200以上を取る","goal_key":"dmg_given","ms":"","since":"2026-10-01 20:00","completed":"2026-10-02 21:30","achieved":8}`
 
 func listTrophies(t *testing.T, a *trophiesAPI, token string) []trophyJSON {
 	t.Helper()
@@ -110,9 +110,9 @@ func TestTrophiesRejectInvalid(t *testing.T) {
 		"機体名が長い":     replace(`"ms":""`, `"ms":"`+strings.Repeat("あ", noteMSMax+1)+`"`),
 		"開始の形式が不正":   replace("2026-10-01 20:00", "2026-13-01 20:00"),
 		"完了が開始より前":   replace("2026-10-02 21:30", "2026-09-30 21:30"),
-		"達成0":        replace(`"achieved":8`, `"achieved":0`),
+		"段階に届かない達成数": replace(`"achieved":8`, `"achieved":5`),
 		"達成が試合数を超える": replace(`"achieved":8`, `"achieved":11`),
-		"大きすぎる本文":    replace("与ダメ1200以上を取る", strings.Repeat("a", trophyBodyMax)),
+		"大きすぎる本文":    replace(`"ms":""`, `"ms":"","x":"`+strings.Repeat("a", trophyBodyMax)+`"`),
 	} {
 		if rec := serveTrophies(a, http.MethodPost, notesTokenA, body); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: status = %d, want 400", name, rec.Code)
@@ -147,5 +147,27 @@ func TestTrophiesGuards(t *testing.T) {
 	store.err = errors.New("down")
 	if rec := serveTrophies(a, http.MethodGet, notesTokenA, ""); rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "down") {
 		t.Errorf("読み込み失敗 = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestTrophiesAcceptMaxLength(t *testing.T) {
+	a, _ := newTestTrophiesAPI(30)
+	body := strings.Replace(validTrophyBody, "与ダメ1200以上を取る", strings.Repeat("あ", trophyTitleMax), 1)
+	body = strings.Replace(body, `"ms":""`, `"ms":"`+strings.Repeat("あ", noteMSMax)+`"`, 1)
+	if rec := serveTrophies(a, http.MethodPost, notesTokenA, body); rec.Code != http.StatusOK {
+		t.Errorf("上限ちょうど = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// 画面の利用者と Cookie の本人が違えば、どちらにも保存しない
+func TestTrophiesRejectOtherUser(t *testing.T) {
+	a, store := newTestTrophiesAPI(30)
+	for _, body := range []string{validTrophyBody, strings.Replace(validTrophyBody, `"user_key":"userA",`, "", 1)} {
+		if rec := serveTrophies(a, http.MethodPost, notesTokenB, body); rec.Code != http.StatusForbidden {
+			t.Errorf("status = %d, want 403", rec.Code)
+		}
+	}
+	if len(store.items) != 0 {
+		t.Errorf("保存された: %v", store.items)
 	}
 }

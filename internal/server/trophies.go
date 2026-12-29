@@ -22,6 +22,7 @@ const (
 	trophyCountMax   = 1000
 	trophyTitleMax   = 100
 	trophyMatchesMax = 10 // 1回の挑戦の試合数(static/lib/trophies.js の TROPHY_MATCHES と同じ)
+	trophyMinimum    = 6  // これより少ない達成数ではもらえない(同ファイルの RANKS の最小と同じ)
 	trophyBodyMax    = 2 << 10
 	trophyTimeLayout = "2006-01-02 15:04"
 )
@@ -74,7 +75,7 @@ func validTrophy(t trophyJSON) bool {
 		trophyGoalKeyRE.MatchString(t.GoalKey) &&
 		utf8.RuneCountInString(t.MS) <= noteMSMax && !hasBadControl(t.MS) &&
 		validTrophyTime(t.Since) && validTrophyTime(t.Completed) && t.Since < t.Completed &&
-		t.Achieved >= 1 && t.Achieved <= trophyMatchesMax
+		t.Achieved >= trophyMinimum && t.Achieved <= trophyMatchesMax
 }
 
 // trophyID は同じ挑戦なら同じ値になる ID。送り直しで重複させない
@@ -118,13 +119,21 @@ func (a *trophiesAPI) handleTrophies(w http.ResponseWriter, r *http.Request) {
 	if !requireJSON(w, r) {
 		return
 	}
-	var req trophyJSON
+	var req struct {
+		trophyJSON
+		UserKey string `json:"user_key"`
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, trophyBodyMax)
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !validTrophy(req) {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !validTrophy(req.trophyJSON) {
 		sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid request body"})
 		return
 	}
-	switch err := a.store.Add(ctx, userKey, trophyID(req), model.Trophy(req)); {
+	// 別のタブで別の人がログインすると、画面の利用者と Cookie の本人がずれる。保存先は Cookie の本人だけで決め、ずれていたら断る
+	if req.UserKey != userKey {
+		sendJSON(w, http.StatusForbidden, map[string]string{"error": "ログイン中の利用者が替わりました"})
+		return
+	}
+	switch err := a.store.Add(ctx, userKey, trophyID(req.trophyJSON), model.Trophy(req.trophyJSON)); {
 	case errors.Is(err, firestore.ErrTrophyLimit):
 		sendJSON(w, http.StatusConflict, map[string]string{"error": "トロフィーの保存件数が上限に達しています"})
 	case err != nil:

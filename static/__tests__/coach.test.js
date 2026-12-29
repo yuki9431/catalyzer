@@ -490,12 +490,13 @@ describe('burst-endgame missions', function () {
 });
 
 describe('focusSince', function () {
-  it('最新の試合日時を返す（10戦を超えて貯まった試合も次の10戦に持ち越さない）', function () {
-    var ms = [{ date: '2026/11/01 10:00' }, { date: '2026/11/03 21:30' }, { date: '2026/11/02 12:00' }];
-    assert.equal(focusSince(ms), '2026/11/03 21:30');
+  var NOW = new Date('2026-11-03T21:00:00+09:00');
+  it('挑戦を始めた時刻(JST)を起点にし、まだ取り込んでいない過去の試合を数えない', function () {
+    assert.equal(focusSince([makeMatch({ date: '2026-11-03 19:30' })], NOW), '2026-11-03 21:00');
+    assert.equal(focusSince([], NOW), '2026-11-03 21:00');
+    assert.equal(focusSince(null, NOW), '2026-11-03 21:00');
   });
-  it('試合が無ければ空文字（全試合が対象）', function () {
-    assert.equal(focusSince([]), '');
-    assert.equal(focusSince(null), '');
+  it('端末の時計が遅れていれば、最新の試合を起点にする', function () {
+    assert.equal(focusSince([makeMatch({ date: '2026-11-03 21:30' }), makeMatch({ date: '2026-11-03 20:00' })], NOW), '2026-11-03 21:30');
   });
 });

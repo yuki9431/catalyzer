@@ -276,6 +276,8 @@ var SCREEN_DEFS = [
     required: [[CURRENT, 'ホーム'], ['[data-ui="focus-review"]', '✗ の試合を見返す'], ['[data-ui="focus-review"]', '3戦']], tap: ['[data-ui="focus-review"]'] },
   { id: 'mobile-home-trophy', home: true, viewport: M, full: true, start: 'report-focus-done', clock: HOME_CLOCK, ops: [{ wait: ['[data-ui="trophy-result"]'] }],
     required: [['[data-ui="trophy-result"]', 'シルバーのトロフィーを獲得'], ['[data-ui="home"]', '10戦中8戦']], tap: ['[data-ui="trophy-result"]'] },
+  { id: 'mobile-home-trophy-none', home: true, viewport: M, full: true, start: 'report-focus-failed', clock: HOME_CLOCK, ops: [{ wait: ['[data-ui="trophy-result"]'] }],
+    required: [['[data-ui="trophy-result"]', 'ブロンズのトロフィーまで、あと2戦の達成でした']] },
   { id: 'mobile-trophies', home: true, viewport: M, full: true, start: 'report-focus-done', clock: HOME_CLOCK,
     ops: [{ wait: ['[data-ui="trophy-result"]'] }, { click: ['[data-ui="trophy-result"]'] }, { wait: ['[data-ui="trophy-list"]'] }],
     required: [[CURRENT, 'その他'], ['[data-ui="trophies-back"]', 'その他'], ['[data-ui="trophy-counts"] li', '1個', 3], ['[data-ui="trophy-list"] li', '戦中', 3], ['[data-ui="trophy-list"]', 'ガルーダ零'], ['[data-ui="trophy-list"]', '与ダメ12500以上を取る']],

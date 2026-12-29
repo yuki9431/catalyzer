@@ -1,7 +1,7 @@
 // --- 勝率アップミッション: 負け筋の状態とそれ以外の勝率差から、取り組むと勝率が上がりそうな行動を示す ---
 import { groupByEnemy, jsWinRate as winRate, jsAvg as avg, jsGetDeathEvents } from './stats.js';
 import { hasTimeline, goalPattern, testPattern } from './patterns.js';
-import { playDay } from '../lib/play-day.js';
+import { nowJst, playDay } from '../lib/play-day.js';
 
 var MIN_MATCHES = 10;     // これ未満は診断しない
 var MIN_SIDE = 4;         // 二分した各側の最低試合数
@@ -318,9 +318,10 @@ export function isValidGoal(goal) {
   return goalPattern(goal) !== null;
 }
 
-// ミッションの判定の起点。挑戦開始・続行の時点の最新試合より後だけを数え、貯まった試合を持ち越さない
-export function focusSince(matches) {
-  var since = '';
+// ミッションの判定の起点。最新試合より後で、かつ挑戦を始めた時刻より後の試合だけを数える。
+// 最新試合だけを見ると、遊び終えてまだ取り込んでいない試合で達成できてしまう
+export function focusSince(matches, now) {
+  var since = nowJst(now);
   (matches || []).forEach(function (m) { if (m.date > since) since = m.date; });
   return since;
 }

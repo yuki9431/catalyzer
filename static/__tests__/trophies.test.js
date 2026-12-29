@@ -1,6 +1,6 @@
-import { describe, it, afterEach } from 'node:test';
+import { describe, it, afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { TROPHY_KEY, countByRank, loadTrophies, mergeTrophies, rankOf, saveTrophies, trophyFrom, unsavedTrophies } from '../lib/trophies.js';
+import { TROPHY_KEY, countByRank, createTrophyStore, loadTrophies, mergeTrophies, rankOf, saveTrophies, trophyFrom, unsavedTrophies } from '../lib/trophies.js';
 
 function trophy(over) { return Object.assign({ title: '与ダメ1200以上を取る', goal_key: 'dmg_given', ms: '', since: '2026-10-01 20:00', completed: '2026-10-02 21:00', achieved: 8 }, over); }
 function result(n, achieved) {
@@ -44,5 +44,84 @@ describe('端末への保存', function () {
     assert.deepEqual([loadTrophies('a'), loadTrophies('b')], [[trophy()], []]);
     store[TROPHY_KEY] = '{';
     assert.deepEqual(loadTrophies('a'), []);
+  });
+});
+
+describe('端末とサーバーの突き合わせ', function () {
+  var server, opts, last;
+  beforeEach(function () {
+    var store = {};
+    globalThis.localStorage = { getItem: function (k) { return k in store ? store[k] : null; }, setItem: function (k, v) { store[k] = v; } };
+    server = { user: 'a', items: [], posts: [] };
+    opts = { available: true, add: 200 };
+    last = null;
+  });
+  afterEach(function () { delete globalThis.localStorage; });
+  function open(key) {
+    return createTrophyStore(key || 'a', {
+      available: function () { return opts.available; },
+      list: function () { return Promise.resolve({ status: opts.list || 200, body: { user_key: server.user, trophies: server.items.slice() } }); },
+      add: function (t) { server.posts.push(t); if (opts.add === 200) server.items.push(t); return Promise.resolve({ status: opts.add }); },
+    }, function (s) { last = s; });
+  }
+  var T1 = trophy(), T2 = trophy({ ms: 'ザク' }), T3 = trophy({ ms: 'ジム' });
+
+  it('獲得を端末とサーバーに1回だけ保存し、送るときは利用者を添える', async function () {
+    var s = open();
+    await s.sync();
+    await s.award(T1);
+    await s.award(T1);
+    assert.deepEqual(server.posts, [Object.assign({ user_key: 'a' }, T1)]);
+    assert.deepEqual([last.status, loadTrophies('a')], ['synced', [T1]]);
+  });
+  it('サーバーの分と端末の分を合わせ、サーバーに無い分だけを送る', async function () {
+    server.items = [T1];
+    saveTrophies('a', [T1, T2]);
+    await open().sync();
+    assert.deepEqual(server.posts.map(function (t) { return t.ms; }), ['ザク']);
+    assert.equal(loadTrophies('a').length, 2);
+  });
+  it('一時的な失敗は未送信として残し、次の機会に送り直す', async function () {
+    var s = open();
+    opts.add = 503;
+    await s.award(T1);
+    assert.deepEqual([last.status, server.posts.length], ['pending', 1]);
+    opts.add = 200;
+    await s.sync();
+    assert.deepEqual([last.status, server.items.length], ['synced', 1]);
+  });
+  it('断られた分は繰り返し送らず、残りは送る', async function () {
+    var s = open();
+    opts.add = 409;
+    await s.award(T1);
+    opts.add = 200;
+    await s.award(T2);
+    await s.sync();
+    assert.deepEqual([server.posts.length, server.items.length, last.status], [2, 1, 'pending']);
+  });
+  it('応答が別の利用者のものなら、何も送らず取り込まない', async function () {
+    server.user = 'b'; server.items = [T2];
+    var s = open();
+    await s.award(T1);
+    assert.deepEqual([server.posts, loadTrophies('a')], [[], [T1]]);
+  });
+  it('ログイン状態を保持していなければ、端末にだけ残す', async function () {
+    opts.available = false;
+    await open().award(T1);
+    assert.deepEqual([server.posts, last.status, loadTrophies('a')], [[], 'local', [T1]]);
+  });
+  it('閉じた後に届いた応答では、端末の保存を書き換えない', async function () {
+    server.items = [T1];
+    var s = open(), p = s.sync();
+    s.close();
+    await p;
+    assert.deepEqual(loadTrophies('a'), []);
+  });
+  it('別のタブで増えた分を消さない', async function () {
+    opts.available = false;
+    var s = open();
+    saveTrophies('a', [T3]);
+    await s.award(T1);
+    assert.equal(loadTrophies('a').length, 2);
   });
 });
