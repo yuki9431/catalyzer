@@ -20,6 +20,8 @@ import {
   computeBurstCount,
   computeFallOrder,
   computeConsecutiveFall,
+  computeFallGap,
+  computeScoreRank,
   computeBurstTiming,
   computeBurstType,
   computeBurstCross,
@@ -665,6 +667,48 @@ describe('computeFallOrder', function () {
   });
 });
 
+// --- computeFallGap / computeScoreRank ---
+
+describe('computeFallGap(#419)', function () {
+  function deaths(secs) { return secs.map(function (t) { return { action: 'death', action_start_sec: t }; }); }
+  function fall(my, partner, extra) { return makeMatch(Object.assign({ actions: deaths(my), partner_actions: deaths(partner) }, extra)); }
+  function counts(ms) { return computeFallGap(ms).bands.map(function (b) { return b.matches; }); }
+
+  it('境界ちょうどは短い側の区間に入り、小数の誤差に左右されない', function () {
+    assert.deepEqual(counts([[60, 65], [60, 65.01], [60, 70], [60.23, 75.23], [60, 75.01], [60, 90], [60, 90.01]].map(function (p) { return fall([p[0]], [p[1]]); })), [1, 2, 1, 2, 1]);
+  });
+  it('1試合は最も近い組で1回だけ数え、勝率を区間ごとに出す', function () {
+    var r = computeFallGap([fall([60, 100], [103, 200]), fall([60], [62], { win: false })]);
+    assert.deepEqual([r.total, r.bands[0].matches, r.bands[0].win_rate], [2, 2, 50]);
+    assert.equal(r.bands[1].win_rate, null);
+  });
+  it('試合を終わらせた撃墜と、片方しか落ちていない試合は数えない', function () {
+    var end = { win: false, game_end_sec: 151 };
+    assert.equal(computeFallGap([fall([150], [140], end), fall([60], []), fall([], [])]), null);
+    assert.deepEqual(counts([fall([60, 150], [80, 145], end)]), [0, 0, 0, 1, 0]);
+    assert.deepEqual(counts([fall([80, 145], [60, 150], end)]), [0, 0, 0, 1, 0], '僚機の撃墜で終わった試合');
+  });
+  it('15秒以内の合計は、順落ち(試合継続)の件数と一致する', function () {
+    var end = { win: false, game_end_sec: 151 };
+    var ms = [fall([60], [75]), fall([60], [75.01]), fall([60, 150], [65, 145], end), fall([145], [60, 150], end), fall([10], [])];
+    assert.equal(counts(ms).slice(0, 3).reduce(function (a, b) { return a + b; }), computeConsecutiveFall(ms).mid_fall.count);
+  });
+});
+
+describe('computeScoreRank(#395)', function () {
+  it('順位ごとの試合数と勝率を自分と相方で出し、順位の無い試合は数えない', function () {
+    var r = computeScoreRank([
+      makeMatch({ score_ranking: 1, partner_score_ranking: 2 }),
+      makeMatch({ score_ranking: 1, partner_score_ranking: 4, win: false }),
+      makeMatch({ score_ranking: 0 }), makeMatch({}),
+    ]);
+    assert.equal(r.mine.total, 2);
+    assert.deepEqual(r.mine.ranks.map(function (x) { return [x.matches, x.win_rate]; }), [[2, 50], [0, null], [0, null], [0, null]]);
+    assert.deepEqual(r.partner.ranks.map(function (x) { return x.matches; }), [0, 1, 0, 1]);
+  });
+  it('順位が1件も無ければ null', function () { assert.equal(computeScoreRank([makeMatch({})]), null); });
+});
+
 // --- computeConsecutiveFall ---
 
 describe('computeConsecutiveFall', function () {
@@ -994,15 +1038,14 @@ describe('computeFixedPartners', function () {
 
 describe('burstKpi', function () {
   it('returns nulls for null / empty input', function () {
-    var empty = { rate2: null, winRate2: null, matches2: null, rate0: null, winRate0: null, matches0: null };
+    var empty = { total: null, winRate2: null, matches2: null, winRate0: null, matches0: null };
     assert.deepEqual(burstKpi(null), empty);
     assert.deepEqual(burstKpi({ by_count: [] }), empty);
     assert.deepEqual(burstKpi({}), empty);
   });
 
-  it('computes 2覚醒以上/未覚醒 の割合と加重勝率', function () {
-    // count>=2: 2回(4試合,勝率50) + 3回(1試合,勝率100) → 5/10=50%, 加重勝率=(2+1)/5=60%
-    // count==0: 2試合,勝率0 → 2/10=20%, 勝率0
+  it('2覚醒以上・未覚醒の試合数と加重勝率を返す', function () {
+    // count>=2: 2回(4試合,勝率50) + 3回(1試合,勝率100) → 加重勝率=(2+1)/5=60%
     var burstCount = {
       by_count: [
         { count: 0, matches: 2, win_rate: 0 },
@@ -1012,17 +1055,18 @@ describe('burstKpi', function () {
       ],
     };
     var r = burstKpi(burstCount);
-    assert.equal(r.rate2, 50);
+    assert.equal(r.total, 10);
+    assert.equal(r.matches2, 5);
     assert.equal(r.winRate2, 60);
-    assert.equal(r.rate0, 20);
+    assert.equal(r.matches0, 2);
     assert.equal(r.winRate0, 0);
   });
 
-  it('winRate は該当試合が無ければ null（割合は 0）', function () {
+  it('winRate は該当試合が無ければ null', function () {
     var r = burstKpi({ by_count: [{ count: 1, matches: 5, win_rate: 40 }] });
-    assert.equal(r.rate2, 0);
+    assert.equal(r.matches2, 0);
     assert.equal(r.winRate2, null);
-    assert.equal(r.rate0, 0);
+    assert.equal(r.matches0, 0);
     assert.equal(r.winRate0, null);
   });
 
@@ -1042,7 +1086,7 @@ describe('burstKpi', function () {
   it('computeBurstCount の実出力を受け取れる', function () {
     var matches = makeMatches(3, { bursts: 2, win: true, actions: [{ event: 'x' }] });
     var r = burstKpi(computeBurstCount(matches));
-    assert.equal(r.rate2, 100);
+    assert.equal(r.matches2, 3);
     assert.equal(r.winRate2, 100);
   });
 });
@@ -1317,7 +1361,7 @@ describe('アドバイス文言', function () {
     var result = computeFallOrder(falls(3, 30, 60, false).concat(falls(2, 60, 30, true)));
     assert.deepEqual(result.tips, [
       '**後落ち**の試合の勝率は先落ちの試合より **100%** 高い',
-      '自機が撃墜された試合のうち、先落ちは **60%**',
+      '自機が撃墜された5試合のうち、先落ちは **3試合**',
     ]);
   });
 
