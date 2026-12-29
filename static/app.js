@@ -1,5 +1,6 @@
 import { html, render } from './htm-preact-standalone.js';
 import { loadMatchesFromDB, saveMatchesToDB, replaceMatchesForUser, clearAllMatches, needsRebuild } from './lib/db.js';
+import { NOTE_DRAFTS_KEY } from './lib/note-drafts.js';
 import { FOCUS_KEY } from './components/report/action-plan.js';
 import { CLASS_RECORD_KEY, Report, Skeleton } from './components/report/report.js';
 import { VIEW_KEY } from './components/shell.js';
@@ -436,7 +437,7 @@ function setRebuildBackoff(active) {
 function clearUserState() {
   [
     'catalyzer_user_key', 'catalyzer_has_session', ANALYSIS_STARTED_KEY, ANALYSIS_FINISHED_KEY,
-    CLASS_RECORD_KEY, FOCUS_KEY, VIEW_KEY, TAB_SEEN_KEY,
+    CLASS_RECORD_KEY, FOCUS_KEY, VIEW_KEY, TAB_SEEN_KEY, NOTE_DRAFTS_KEY,
   ].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
   try { sessionStorage.removeItem('catalyzer_cred'); } catch (e) {}
 }

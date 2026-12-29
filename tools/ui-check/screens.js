@@ -224,6 +224,10 @@ var SCREEN_DEFS = [
   { id: 'note-sheet', viewport: D, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET, required: NOTE_SHEET_REQUIRED, absent: [MY_MS_FILLED] },
   { id: 'mobile-note-saved', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat(WRITE_NOTE, [{ click: ['[data-ui="note-save"]'] }]),
     required: [['[data-ui="match-notes"] [data-ui="note-item"]', NOTE_TEXT], ['[data-ui="match-notes"] h3', 'ストームレイダー・ヴァルキュリア']], absent: [['[data-ui="note-sheet"]']] },
+  { id: 'mobile-note-sheet-restored', viewport: M, full: false, start: 'report-session-valid',
+    ops: OPEN_NOTE_SHEET.concat(WRITE_NOTE, [{ click: ['[data-ui="sheet-close"]'] }, { waitGone: ['[data-ui="note-sheet"]'] }, { click: ['[data-ui="match-note-write"]'] }]),
+    required: [['[data-ui="note-sheet"] [data-ui="notice"]', '書きかけのメモを戻しました'], ['[data-ui="note-count"]', NOTE_TEXT.length + ' / '], ['[data-ui="note-save"]:not([disabled])']],
+    tap: ['[data-ui="note-sheet"] [data-ui="notice-action"]'] },
   { id: 'mobile-note-sheet-error', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat([{ type: ['[data-ui="note-sheet"] textarea', '保存エラー'] }, { click: ['[data-ui="note-save"]'] }]), expectConsole: ['status of 500'],
     required: [['[data-ui="note-sheet"] [data-ui="notice"][role="alert"]', 'メモを保存できませんでした'], ['[data-ui="note-save"]:not([disabled])']] },
   // ホームのピン留めしたメモ(#689)。pins3=ピン3件・pins0=ピン0件

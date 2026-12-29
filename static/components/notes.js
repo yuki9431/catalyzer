@@ -5,6 +5,7 @@ import {
   validateDraft, canAddEnemy, enemyOptions, withValue, pinnedCount, upsertNote, removeNoteById, loadDecision, responseOutcome,
   swipeAxis, swipeOffset, swipeOpens, createTapGuard,
 } from '../lib/notes.js';
+import { dropNoteDraft, keepNoteDraft, restoreNoteDraft } from '../lib/note-drafts.js';
 import { Layer } from './popover.js';
 import { ToggleGroup, Notice } from './parts.js';
 import { Dropdown } from './ui.js';
@@ -67,6 +68,7 @@ export function useNotes(userKey, api, data) {
     return call.then(function (res) {
       var note = res.body && res.body.note ? sanitizeNotes([res.body.note])[0] : null;
       if ((res.status === 200 || res.status === 201) && note) {
+        if (!fromRow) dropNoteDraft(userKey, d.id);
         if (alive.current) { apply(function (list) { return upsertNote(list, note); }); if (!fromRow) setDraft(null); }
         return '';
       }
@@ -78,6 +80,7 @@ export function useNotes(userKey, api, data) {
   function remove(id, fromRow) {
     return api.remove(id).then(function (res) {
       if (res.status === 200 || res.status === 404) {
+        dropNoteDraft(userKey, id);
         if (alive.current) { apply(function (list) { return removeNoteById(list, id); }); if (!fromRow) setDraft(null); }
         return '';
       }
@@ -89,7 +92,8 @@ export function useNotes(userKey, api, data) {
 
   return {
     status: state.status, list: state.list, limits: state.limits, draft: draft,
-    open: setDraft, close: function () { setDraft(null); }, save: save, remove: remove, reload: reload,
+    open: setDraft, keep: function (d, base) { keepNoteDraft(userKey, d, base); },
+    restore: function (id) { return restoreNoteDraft(userKey, id, state.list, state.limits); }, close: function () { setDraft(null); }, save: save, remove: remove, reload: reload,
   };
 }
 
@@ -289,8 +293,10 @@ export function MatchNotesPanel({ notes, match }) {
 }
 
 function NoteSheetBody({ notes, choices }) {
-  var init = notes.draft;
-  var dRef = useState(init);
+  var base = notes.draft;
+  var keptRef = useState(function () { return notes.restore(base.id); });
+  var kept = keptRef[0], setKept = keptRef[1];
+  var dRef = useState(kept || base);
   var draft = dRef[0], setDraft = dRef[1];
   var busyRef = useState(false);
   var busy = busyRef[0], setBusy = busyRef[1];
@@ -307,7 +313,9 @@ function NoteSheetBody({ notes, choices }) {
   var over = !!limits.text_max && len > limits.text_max;
   var editing = !!draft.id;
 
-  function patch(p) { setDraft(function (prev) { return Object.assign({}, prev, p); }); }
+  // 閉じ方や、アプリごと閉じられた場合によらず残るよう、変えるたびに残す
+  function update(d) { notes.keep(d, base); setDraft(d); }
+  function patch(p) { update(Object.assign({}, draft, p)); }
   function setEnemy(i, v) { patch({ enemies: draft.enemies.map(function (e, k) { return k === i ? v : e; }) }); }
   function removeEnemy(i) { patch({ enemies: draft.enemies.filter(function (e, k) { return k !== i; }) }); }
   function done(p) {
@@ -332,6 +340,7 @@ function NoteSheetBody({ notes, choices }) {
   var partners = withValue(choices.partners, draft.partner_ms);
   return html`<${Layer} ui="note-sheet" label=${editing ? 'メモを編集' : 'メモを書く'} head=${head} foot=${foot} footUi="note-foot" onClose=${notes.close}>
     <div class="note-form">
+      ${kept && html`<${Notice} action=${{ label: '書きかけを捨てる', onClick: function () { setKept(null); update(base); } }}>書きかけのメモを戻しました</${Notice}>`}
       <div class="search-field">
         <label class="search-label" for="noteText">メモ</label>
         <textarea id="noteText" class="note-text" rows="6" placeholder="対策を書く（例: 着地を見てから射撃を合わせる）"
