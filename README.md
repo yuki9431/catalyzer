@@ -144,6 +144,7 @@
 │   │   ├── topbar.test.js         # topbar.js テスト
 │   │   ├── runlock.test.js        # runlock.js テスト
 │   │   ├── app-wiring.test.js     # app.js の配線（再構築のロック・定期取得の touch なし）の静的検査
+│   │   ├── calendar.test.js       # ui.js のカレンダーが開く月（タイムゾーン違い）のテスト
 │   │   ├── scope.test.js          # scope.js テスト
 │   │   ├── launch.test.js         # launch.js テスト
 │   │   ├── progress.test.js       # progress.js テスト
@@ -161,6 +162,7 @@
 │   ├── htm-preact-standalone.js   # htm + Preactライブラリ
 │   └── chart.umd.min.js          # Chart.jsライブラリ
 ├── tools/ui-check/                # UIプレビュー（サンプルデータ）と画面確認スクリプト（ダーク・ライト両テーマで撮影。依存ゼロ・要Chrome）
+├── tools/lint/                    # JSの未定義参照の検査（ESLint の no-undef だけ。CI と手元だけで使う）
 ├── data/
 │   ├── ms_list.json               # 機体名・コストマッピング
 │   └── grade_list.json            # 階級画像URL→階級名・グレードマッピング
@@ -195,6 +197,7 @@
 │       ├── build.yml              # ビルド&デプロイ（developマージ→stg、mainマージ→prod）
 │       ├── deploy.yml             # デプロイ（tofu apply）
 │       ├── infra-ci.yml           # インフラCI（tofu fmt・tofu plan）
+│       ├── ui-check.yml           # 画面確認（全画面の撮影と検査）
 │       ├── renovate.yml           # Renovate（毎時。自前の GitHub App で実行）
 │       └── update-mslist.yml      # MSリスト自動更新
 ├── renovate.json5                 # Renovate設定（依存更新。公開7日後にPR、minor/patchは自動マージ）

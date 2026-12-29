@@ -31,8 +31,10 @@ export function matchRecordId(userKey, match) {
   return userKey + '_' + (match.match_id || match.date);
 }
 
-export function saveMatchesToDB(userKey, matches, schemaVersion) {
+// cancelled は書き込みの直前に見る。ログアウトの全消去より後に書き戻さないため(#512)
+export function saveMatchesToDB(userKey, matches, schemaVersion, cancelled) {
   return openMatchDB().then(function (db) {
+    if (cancelled && cancelled()) return;
     return new Promise(function (resolve, reject) {
       var tx = db.transaction(MATCH_STORE, 'readwrite');
       var store = tx.objectStore(MATCH_STORE);
@@ -52,8 +54,9 @@ export function saveMatchesToDB(userKey, matches, schemaVersion) {
 
 // replaceMatchesForUser は指定ユーザーの既存レコードを1トランザクションで全削除してから
 // 新規matchesをputする（スキーマ不一致時の全件再構築で孤児レコードを残さないため）。
-export function replaceMatchesForUser(userKey, matches, schemaVersion) {
+export function replaceMatchesForUser(userKey, matches, schemaVersion, cancelled) {
   return openMatchDB().then(function (db) {
+    if (cancelled && cancelled()) return;
     return new Promise(function (resolve, reject) {
       var tx = db.transaction(MATCH_STORE, 'readwrite');
       var store = tx.objectStore(MATCH_STORE);
