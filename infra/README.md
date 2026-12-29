@@ -91,4 +91,4 @@ read -rs P && printf '%s' "$P" | gcloud secrets versions add official-site-passw
 
 ## 鍵と権限
 
-ローカルは ADC、CI は WIF で連合した SA(PR の plan は `gha-pr`、ビルドと stg は `gha-stg`、prod は `github-actions`)が KMS 鍵で state を復号・暗号化する。OpenTofu の state 暗号化は plan でも Encrypt を呼ぶので、`gha-pr` にも暗号化の権限がある。KMS 鍵・cloudbuild バケット・`github-actions` の KMS 付与は tofu の管理外(#599)。
+ローカルは ADC、CI は WIF で連合した SA(PR の plan は `gha-pr`、ビルドと stg は `gha-stg`、prod は `github-actions`)が KMS 鍵で state を復号・暗号化する。OpenTofu の state 暗号化は plan でも Encrypt を呼ぶので、`gha-pr` にも暗号化の権限がある。KMS 鍵と cloudbuild バケットは tofu の管理外(#599)。
