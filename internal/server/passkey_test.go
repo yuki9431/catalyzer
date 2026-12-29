@@ -227,12 +227,12 @@ func TestPasskeyDeleteRateLimitedBeforeSession(t *testing.T) {
 // /analyze の要求が RegisterPasskey に配線される
 func TestApplyAnalyzeFlags(t *testing.T) {
 	j := &pipeline.Job{}
-	applyAnalyzeFlags(j, analyzeRequest{Remember: true, Passkey: true}, true)
-	if !j.RegisterPasskey || !j.Remember || j.SessionToken == "" {
+	applyAnalyzeFlags(j, analyzeRequest{Remember: true, Passkey: true}, "old", true)
+	if !j.RegisterPasskey || !j.Remember || j.SessionToken == "" || j.PrevSessionToken != "old" {
 		t.Errorf("%+v", j)
 	}
 	j = &pipeline.Job{}
-	applyAnalyzeFlags(j, analyzeRequest{Remember: false, Passkey: true}, true)
+	applyAnalyzeFlags(j, analyzeRequest{Remember: false, Passkey: true}, "", true)
 	if j.RegisterPasskey || j.Remember {
 		t.Errorf("remember なしで登録される: %+v", j)
 	}
