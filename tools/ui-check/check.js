@@ -157,9 +157,16 @@ async function runScreen(conn, origin, screen, theme) {
       }
     }
 
+    var waitDepth = async function (cond) {
+      for (var end = Date.now() + WAIT_MS; !(await evalJs('((history.state&&history.state.layerDepth)||0)' + cond));) {
+        if (Date.now() > end) return false;
+        await sleep(50);
+      }
+      return true;
+    };
     for (var i = 0; i < screen.ops.length; i++) {
       var op = screen.ops[i], kind = Object.keys(op)[0], a = op[kind];
-      if (!['click', 'type', 'scroll', 'wait', 'reload', 'scrollBy', 'pull', 'swipe', 'touchTap', 'release', 'absentNow', 'waitGone', 'colorScheme', 'key', 'resume'].includes(kind)) throw new InfraError('未知の操作: ' + kind);
+      if (!['click', 'type', 'scroll', 'wait', 'reload', 'scrollBy', 'pull', 'swipe', 'touchTap', 'release', 'absentNow', 'waitGone', 'colorScheme', 'key', 'resume', 'back', 'layerDepth'].includes(kind)) throw new InfraError('未知の操作: ' + kind);
       if ((kind === 'scrollBy' || kind === 'pull') && typeof a[0] !== 'number') throw new InfraError(kind + ' の第1引数は数値');
       if (kind === 'waitGone') {
         for (var goneEnd = Date.now() + WAIT_MS; await evalJs(countExpr(a[0], a[1] || null));) {
@@ -190,6 +197,16 @@ async function runScreen(conn, origin, screen, theme) {
           await evalJs('document.dispatchEvent(new Event("visibilitychange"))');
           await sleep(100);
         }
+        continue;
+      }
+      if (kind === 'layerDepth') {
+        if (!(await waitDepth('===' + Number(a[0])))) return fail('層の履歴が ' + a[0] + ' 件にならない');
+        continue;
+      }
+      if (kind === 'back') {
+        // 履歴への反映は描画の後なので、積まれるのを待ってから戻る
+        if (!(await waitDepth('>0'))) return fail('戻る操作の前に層の履歴が積まれない');
+        await evalJs('new Promise(function(r){addEventListener("popstate",function(){requestAnimationFrame(function(){requestAnimationFrame(r)})},{once:true});setTimeout(r,' + WAIT_MS + ');history.back()})', true);
         continue;
       }
       if (kind === 'absentNow') {

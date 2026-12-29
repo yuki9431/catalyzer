@@ -1,8 +1,8 @@
-// 画面定義。必須要素 = [selector, 含むテキスト|null, 最小件数(既定1)]。操作 = { click | type | scroll | wait: [selector, ...] } | { scrollBy | pull: [dy, 'release'?] } | { swipe: [selector, dx] }(要素の中央から横に dx px 指を滑らせて離す) | { touchTap: [selector, テキスト?] }(指で1回タップする) | { release: true }(保持中のタッチを離す) | { absentNow: [selector] }(その時点で要素が無いこと) | { waitGone: [selector, テキスト?] }(要素が消えるまで待つ) | { reload: true } | { key: [キー名] }(例: 'Escape') | { resume: [ms] }(ms 経った後に前面へ戻し、モックに新しい試合を返させる。clock が要る) | { colorScheme: ['dark'|'light'] }(端末の配色を切り替える)。expectConsole = 許す console エラーの部分文字列(応答自体が主題の 4xx のみ)。inview = [[selector, テキスト?]...] 操作後に最初の可視一致要素が画面内で他に隠されていないことを検査 / outview = 同形式で、在るが画面内に見えないことを検査 / absent = 同形式で、レイアウトを持つ要素が1件も無いことを検査 / clock = 画面の Date を指定 ISO 日時から進む時計に固定 / standalone = ホーム画面アプリ(navigator.standalone)として開く / fixedMax = 固定高さ(上部バー下端+タブバー)の上限px と帯 0px の検査 / oneRow = 可視の子が1段に並ぶことを検査する selector 群 / tap = 高さ44px以上を検査する selector 群
+// 画面定義。必須要素 = [selector, 含むテキスト|null, 最小件数(既定1)]。操作 = { click | type | scroll | wait: [selector, ...] } | { scrollBy | pull: [dy, 'release'?] } | { swipe: [selector, dx] }(要素の中央から横に dx px 指を滑らせて離す) | { touchTap: [selector, テキスト?] }(指で1回タップする) | { release: true }(保持中のタッチを離す) | { absentNow: [selector] }(その時点で要素が無いこと) | { waitGone: [selector, テキスト?] }(要素が消えるまで待つ) | { reload: true } | { key: [キー名] }(例: 'Escape') | { resume: [ms] }(ms 経った後に前面へ戻し、モックに新しい試合を返させる。clock が要る) | { back: true }(ブラウザの戻る操作。popstate まで待つ) | { layerDepth: [n] }(全画面の層の履歴が n 件になるまで待つ) | { colorScheme: ['dark'|'light'] }(端末の配色を切り替える)。expectConsole = 許す console エラーの部分文字列(応答自体が主題の 4xx のみ)。inview = [[selector, テキスト?]...] 操作後に最初の可視一致要素が画面内で他に隠されていないことを検査 / outview = 同形式で、在るが画面内に見えないことを検査 / absent = 同形式で、レイアウトを持つ要素が1件も無いことを検査 / clock = 画面の Date を指定 ISO 日時から進む時計に固定 / standalone = ホーム画面アプリ(navigator.standalone)として開く / fixedMax = 固定高さ(上部バー下端+タブバー)の上限px と帯 0px の検査 / oneRow = 可視の子が1段に並ぶことを検査する selector 群 / tap = 高さ44px以上を検査する selector 群
 export var THEMES = ['dark', 'light'];
 var D = { width: 1280, height: 800 };
 var M = { width: 390, height: 844 };
-var HERO = { overview: '勝率', playstyle: '先落ち率', burst: '平均覚醒回数', matchup: '得意な敵機', time: '最も勝率が高い時間帯' };
+var HERO = { overview: '勝率', playstyle: '先落ちした試合', burst: '平均覚醒回数', matchup: '得意な敵機', time: '最も勝率が高い時間帯' };
 var SUMMARY = function (tab) { return [['[data-ui="summary-hero"]', HERO[tab]], ['[data-ui="summary"] dt', null, 4], ['[data-ui="report-scope"]', '全期間・60試合']]; };
 var TABS = { playstyle: '立ち回り', burst: '覚醒', matchup: '相性', time: '時間帯' };
 var TABBAR_ITEM = '[data-ui="tabbar-item"]';
@@ -111,7 +111,7 @@ var SCREEN_DEFS = [
   { id: 'mobile-home-badges', home: true, viewport: M, full: false, start: 'report-seen', clock: '2026-10-08T22:00:00+09:00', ops: [{ wait: ['[data-ui="tabbar-dot"]'] }],
     required: [[CURRENT, 'ホーム'], ['[data-ui="tabbar-dot"]', null, 2]],
     absent: [['[data-ui="tabbar-item"]:nth-child(4) [data-ui="tabbar-dot"]'], ['[data-ui="tabbar-item"]:nth-child(5) [data-ui="tabbar-dot"]']] },
-  report('report-playstyle', 'playstyle', ['被撃墜と勝率', 'ダメージ貢献率', '試合時間と勝率']),
+  report('report-playstyle', 'playstyle', ['被撃墜と勝率', 'スコア順位と勝率', 'ダメージ貢献率', '試合時間と勝率'], [['[data-ui="panel"] h3', '自機と僚機の被撃墜の間隔別の勝率']]),
   report('report-burst', 'burst', ['覚醒回数と勝率', '覚醒タイミング', 'クロスバーストと勝率', '覚醒が切れた直後の被撃墜と勝率', 'OLスタンバイの順番と勝率']),
   report('report-matchup', 'matchup', ['敵機との相性', '相手の階級別勝率', '僚機との相性', '固定相方'], [['details[open] table'], ['[data-ui="panel"] [data-ui="row-list"]', null, 3]], [{ click: ['summary', '表で見る'] }]),
   { id: 'mobile-report-grade', viewport: M, full: false, start: 'report',
@@ -174,6 +174,18 @@ var SCREEN_DEFS = [
     required: [['[data-ui="match-result"]', 'タイムアップ'], ['[data-ui="gantt-end"]', '230秒'], ['[data-ui="gantt-tick"]', '120'], ['[data-ui="gantt-tick"]', '180']] },
   { id: 'mobile-match-detail-timeup', viewport: M, full: false, start: 'report-timeup', ops: OPEN_DETAIL.concat([{ scroll: ['[data-ui="gantt"]'] }]),
     required: [['[data-ui="gantt-end"]', '230秒'], ['[data-ui="gantt-tick"]', '120']], absent: [['[data-ui="gantt-tick"]', '180']] },
+  // 戻る操作で詳細だけが閉じて一覧に戻る。✕で閉じたら積んだ分も戻っている(#508)
+  { id: 'mobile-match-detail-history-back', viewport: M, full: false, start: 'report',
+    ops: OPEN_DETAIL.concat([{ click: ['[data-ui="match-detail-back"]'] }, { waitGone: ['[data-ui="match-detail"]'] }, { layerDepth: [0] }, { click: ['[data-ui="search-result"]'] }, { wait: ['[data-ui="match-detail"]'] }, { back: true }]),
+    required: [[CURRENT, '試合一覧'], ['[data-ui="search-result"]', null, 20]], absent: [['[data-ui="match-detail"]'], ['[data-ui="search-filter"][inert]']], inview: [[TABBAR]] },
+  // 詳細に重ねたメモのシートは、戻る操作でシートだけが閉じる(#508)
+  { id: 'mobile-note-sheet-history-back', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat([{ wait: ['[data-ui="note-sheet"]'] }, { layerDepth: [2] }, { back: true }]),
+    required: [['[data-ui="match-detail"]']], absent: [['[data-ui="note-sheet"]'], ['[data-ui="match-detail"][inert], [inert] [data-ui="match-detail"]']] },
+  // シートの中の選択肢を開いていても、戻る操作1回でシートごと閉じる
+  { id: 'mobile-note-popup-history-back', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat([{ click: ['[data-ui="note-my"] [data-ui="select-trigger"]'] }, { wait: ['[data-ui="select-panel"]'] }, { layerDepth: [2] }, { back: true }, { layerDepth: [1] }]),
+    required: [['[data-ui="match-detail"]']], absent: [['[data-ui="select-panel"]'], ['[data-ui="note-sheet"]']] },
+  { id: 'mobile-search-filter-history-back', viewport: M, full: false, start: 'report', ops: OPEN_FILTER.concat([{ click: [SHEET + ' [data-ui="select-trigger"]'] }, { wait: ['[data-ui="select-panel"]'] }, { back: true }, { layerDepth: [0] }]),
+    required: [['[data-ui="search-total"]', '27試合'], ['[data-ui="search-applied"]', '勝敗: 勝利']], absent: [[SHEET]] },
   // 連勝中の勝ちは詳細にも連勝数を出す。負けの詳細には出さない(mobile-match-detail)
   { id: 'mobile-match-detail-streak', viewport: M, full: false, start: 'report', ops: OPEN_SEARCH.concat([{ click: ['[data-ui="search-result"]', '2連勝'] }]),
     required: [['[data-ui="match-result"]', '勝利'], ['[data-ui="match-result"] [data-ui="win-streak"]', '2連勝']], outview: [[TABBAR]] },

@@ -97,12 +97,17 @@ export function xAxis(cssVar, ticks, extra) {
   }, extra);
 }
 
-export function pctAxis(cssVar, extra) {
+function pctAxis(cssVar, extra) {
   return Object.assign({
     min: 0, max: 100,
     ticks: { color: cssVar('--chart-text'), callback: function (v) { return v + '%'; } },
     grid: { color: cssVar('--chart-grid-strong') },
   }, extra);
+}
+
+// 全体を1とした割合の軸(% は勝率だけに付ける。#457)
+export function ratioAxis(cssVar) {
+  return pctAxis(cssVar, { max: 1, ticks: { color: cssVar('--chart-text'), callback: function (v) { return v.toFixed(1); } } });
 }
 
 export function countAxis(cssVar) {
