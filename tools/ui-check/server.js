@@ -31,12 +31,13 @@ var AUTO_REFRESH_PASSPHRASE = 'preview-pass';
 var AUTO_REFRESH_OFF = { available: true, passphrase_required: true, enabled: false, status: 'off' };
 
 // 分析のモック。username でジョブ id を選び、id で status/result を返す(preview-prelim-error だけ status の回数で速報→失敗に進む)
-var JOB_BY_USER = { 'prelim@example.com': 'preview-prelim', 'partial@example.com': 'preview-partial', 'error@example.com': 'preview-error', 'prelim-error@example.com': 'preview-prelim-error' };
+var JOB_BY_USER = { 'prelim@example.com': 'preview-prelim', 'partial@example.com': 'preview-partial', 'error@example.com': 'preview-error', 'prelim-error@example.com': 'preview-prelim-error', 'busy@example.com': 'preview-busy' };
 var JOB_STATUS = {
   'preview-job': { status: 'scraping', progress: 37, progress_total: 120 },
   'preview-prelim': { status: 'scraping', progress: 37, progress_total: 120, logged_in: true, has_preliminary_report: true, preliminary_version: 1 },
   'preview-partial': { status: 'done' },
   'preview-error': { status: 'error', error: 'データの取得に失敗しました。時間をおいて再度お試しいただき、解決しない場合は開発者までお問い合わせください。' },
+  'preview-busy': { status: 'error', busy: true, error: '自動更新で最新の試合を取得中です。30秒ほど待ってから再度お試しください。' },
 };
 var RESULT_FLAG = { 'preview-prelim': 'preliminary', 'preview-partial': 'partial', 'preview-prelim-error': 'preliminary' };
 
@@ -132,7 +133,12 @@ export function createServer() {
       result[flag] = true;
       return json(res, 200, result);
     }
-    if (p === '/reanalyze' && req.method === 'POST') return json(res, 401, { error: 'セッションが見つかりません。再度ログインしてください。' });
+    if (p === '/reanalyze' && req.method === 'POST') {
+      // Cookie でジョブを選ぶ(?reanalyze=partial|error|busy|scraping)。無ければ失効
+      var re = /(?:^|;\s*)preview_reanalyze=(partial|error|busy|scraping)(?:;|$)/.exec(req.headers.cookie || '');
+      if (re) return json(res, 202, { id: 'preview-' + re[1] });
+      return json(res, 401, { error: 'セッションが見つかりません。再度ログインしてください。' });
+    }
     if (get && p === '/favicon.ico') return send(res, 204, 'image/x-icon', '');
     if (get && p === '/health') return send(res, 200, 'text/plain', 'ok');
     if (!get) return send(res, 405, 'text/plain', 'method not allowed');

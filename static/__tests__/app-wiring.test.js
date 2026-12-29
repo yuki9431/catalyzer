@@ -23,6 +23,59 @@ describe('試合データの取得し直し(#486)', function () {
   });
 });
 
+describe('起動時の自動再構築(#664)', function () {
+  it('分析の多重起動ロックの中で走り、再読み込みでの再分析に譲る', function () {
+    assert.match(src, /if \(reloadRun\) return;[\s\S]{0,200}analysis\.run\(function \(\) \{ return rebuildCacheFromServer\(cachedUserKey\); \}\)/);
+    var calls = src.match(/rebuildCacheFromServer\(/g).length, locked = src.match(/analysis\.run\([^\n]*rebuildCacheFromServer\(/g).length;
+    assert.equal(calls - 1, locked, 'ロックの外からの呼び出しがある');
+  });
+  it('自動更新の取り込みは、取得中に始まった分析・再構築があれば書き込まない', function () {
+    var b = body('pullAutoRefresh');
+    assert.match(b, /function stale\(\) \{ return loggedOut\(\) \|\| analysis\.busy\(\) \|\| rebuildStale\(userKey\); \}/);
+    assert.match(b, /if \(stale\(\)\) return;\n\s+await saveMatchesToDB\(/);
+  });
+});
+
+describe('ログアウト後に終わった分析(#503・#512)', function () {
+  it('ログアウトは await より先に世代を進める', function () {
+    var b = body('logout');
+    assert.ok(b.indexOf('runGen++;') >= 0 && b.indexOf('runGen++;') < b.indexOf('await '));
+  });
+  it('IndexedDB への保存はすべてログアウトの判定を渡す', function () {
+    var saves = src.match(/(?:saveMatchesToDB|replaceMatchesForUser)\([^\n]*\);/g);
+    assert.equal(saves.length, 5);
+    saves.forEach(function (c) { assert.match(c, /, (?:loggedOut|stale)\);$/, c); });
+  });
+  it('応答を待つ間にログアウトしたら、進捗・ログイン画面・再試行の抑止に触らない', function () {
+    ['analyze', 'reanalyzeWithSession'].forEach(function (name) {
+      assert.match(body(name), /await statusRes\.json\(\);\n\s+if \(loggedOut\(\)\) return;/, name);
+    });
+    var rebuild = body('rebuildCacheFromServer');
+    assert.match(rebuild, /await fetch\('\/matches'\);\n\s+if \(loggedOut\(\)\) return null;/);
+    assert.match(rebuild, /catch \(e\) \{\n\s+if \(loggedOut\(\)\) return null;/);
+    assert.match(rebuild, /finally \{\n\s+if \(!loggedOut\(\)\) status\.style\.display = 'none';/);
+  });
+  it('ログアウト後に終わった再構築は、再ログイン後の画面に通知を出さない', function () {
+    assert.match(body('rebuildCache'), /if \(loggedOut\(\)\) return;\n\s+if \(rebuilt === null\)/);
+  });
+  it('パスワードの分析が取得中で断られたときの「再分析」は、入力した人の分析をやり直す', function () {
+    assert.match(body('analyze'), /busy \? \{ label: '再分析', onClick: function \(\) \{ if \(!analysisBusy\(\)\) analysis\.run\(analyze\); \} \} : null/);
+  });
+  it('自動更新の案内のタイマーは、文言が案内のままのときだけ消す', function () {
+    assert.match(body('reanalyzeWithSession'), /setTimeout\(function \(\) \{ if \(statusText\.textContent === busyText\) status\.style\.display = 'none'; \}, 4000\)/);
+  });
+  it('ログアウトの処理中は新しい分析を始めない', function () {
+    assert.match(src, /function analysisBusy\(\) \{ return loggingOut \|\| /);
+    assert.match(src, /if \(!loggingOut\) analysis\.run\(analyze\);/);
+  });
+  it('分析の finally はログアウト後なら進捗表示に触らない', function () {
+    ['analyze', 'reanalyzeWithSession'].forEach(function (name) {
+      var fin = body(name).split('} finally {')[1].trim();
+      assert.match(fin, /^if \(!loggedOut\(\)\) \{/, name);
+    });
+  });
+});
+
 describe('表示中の定期取得(#487)', function () {
   it('touch は touch: false のときに送らない', function () {
     var b = body('pullAutoRefresh');
