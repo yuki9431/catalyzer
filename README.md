@@ -119,6 +119,7 @@
 │   │   ├── play-day.js            # プレイ日（朝5時区切り・JST）の計算
 │   │   ├── scope.js               # 期間・対戦形式を全画面で共有するための変換
 │   │   ├── tabseen.js             # 下部タブの更新の点（最後に見たときの値との比較）
+│   │   ├── layer-history.js       # 全画面の層とブラウザの履歴を揃える（戻る操作で層を閉じる）
 │   │   ├── launch.js              # 起動経路の判定（再読み込み・ホーム画面アプリ・再分析の抑止）
 │   │   ├── progress.js            # 分析の進み具合の段階判定（読み込み/取得/集計）
 │   │   ├── userkey.js             # ユーザーキーの導出（サーバーの model.UserKey と同じ）
@@ -147,6 +148,7 @@
 │   │   ├── app-wiring.test.js     # app.js の配線（再構築のロック・定期取得の touch なし）の静的検査
 │   │   ├── calendar.test.js       # ui.js のカレンダーが開く月（タイムゾーン違い）のテスト
 │   │   ├── scope.test.js          # scope.js テスト
+│   │   ├── layer-history.test.js  # layer-history.js テスト
 │   │   ├── launch.test.js         # launch.js テスト
 │   │   ├── progress.test.js       # progress.js テスト
 │   │   ├── userkey.test.js        # userkey.js テスト
