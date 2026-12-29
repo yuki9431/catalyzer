@@ -1,6 +1,7 @@
 // --- 勝率アップミッション: 負け筋の状態とそれ以外の勝率差から、取り組むと勝率が上がりそうな行動を示す ---
 import { groupByEnemy, isPeerMatch, jsWinRate as winRate, jsAvg as avg, jsGetDeathEvents } from './stats.js';
 import { hasTimeline, goalPattern, testPattern } from './patterns.js';
+import { playDay } from '../lib/play-day.js';
 
 var MIN_MATCHES = 10;     // これ未満は診断しない
 var MIN_SIDE = 4;         // 二分した各側の最低試合数
@@ -228,12 +229,12 @@ function weakEnemy(ms) {
   return best;
 }
 
-// 同日内で TILT_STREAK 連敗した直後の試合の勝率。休憩の有無をデータで判定できずミッションにできないため参考情報として返す
+// 同じプレイ日(朝5時区切り)の中で TILT_STREAK 連敗した直後の試合の勝率。休憩の有無をデータで判定できずミッションにできないため参考情報として返す
 function afterStreak(ms) {
   var after = [], normal = [];
   var streak = 0, day = null;
   sortByDate(ms).forEach(function (m) {
-    var d = m.date.substring(0, 10);
+    var d = playDay(m.date);
     if (d !== day) { day = d; streak = 0; }
     (streak >= TILT_STREAK ? after : normal).push(m);
     streak = m.win ? 0 : streak + 1;

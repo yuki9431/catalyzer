@@ -53,6 +53,7 @@ type Job struct {
 	UserKey            string          `json:"-"`
 	Remember           bool            `json:"-"`
 	SessionToken       string          `json:"-"`
+	PrevSessionToken   string          `json:"-"` // パスワードでの分析を始めたとき、ブラウザに残っていたセッション
 	SavedJar           http.CookieJar  `json:"-"`
 	RegisterPasskey    bool            `json:"-"` // パスキー登録に同意した(パスワードログイン時だけ登録する)
 	PasskeyResult      string          `json:"-"` // passkey.Result。登録を試みなければ空
