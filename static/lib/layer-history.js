@@ -29,7 +29,8 @@ export function createLayerHistory(env) {
   function onPop() {
     // 自分で戻した分の popstate では層を閉じない。戻る間に開いた層があれば積み直す
     if (moving) { moving = false; schedule(); return; }
-    closers.slice(depth()).reverse().forEach(function (c) { c(); });
+    // 閉じなかった層(false を返す)があれば、その下の層も閉じない
+    closers.slice(depth()).reverse().some(function (c) { return c() === false; });
     // 閉じなかった層は積み直し、進む操作で来た層の無い履歴からは戻る
     schedule();
   }
@@ -38,9 +39,9 @@ export function createLayerHistory(env) {
   // 層を開いたまま再読み込みすると、層の無い履歴に乗った状態で始まる
   if (depth() > 0) schedule();
 
-  // 層を開いたら呼ぶ。戻り値は層を閉じたときに呼ぶ関数
+  // 層を開いたら呼ぶ。close は閉じなかったとき false を返す。戻り値は層を閉じたときに呼ぶ関数
   return function open(close) {
-    function closer() { close(); }
+    function closer() { return close(); }
     closers.push(closer);
     schedule();
     return function () {

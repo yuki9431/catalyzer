@@ -95,6 +95,15 @@ describe('createLayerHistory', () => {
     assert.deepStrictEqual([calls, b.pos()], [2, 1]);
   });
 
+  it('上の層が閉じなかったら、一度に2件戻っても下の層は閉じない', () => {
+    var b = fakeBrowser(), open = createLayerHistory(b), log = [];
+    layer(open, log, 'detail'); b.flush();
+    open(function () { log.push('popup'); return false; }); b.flush();
+    b.history.go(-2); b.flush();
+    assert.deepStrictEqual(log, ['popup']);
+    assert.strictEqual(b.pos(), 3);
+  });
+
   it('進む操作では何も開かず閉じず元の位置へ戻り、次に開いた層は戻る操作で閉じる', () => {
     var b = fakeBrowser(), open = createLayerHistory(b), log = [];
     layer(open, log, 'a'); b.flush(); b.back(); b.forward();

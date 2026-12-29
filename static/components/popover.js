@@ -105,8 +105,9 @@ export function Layer({ ui, label, head, foot, footUi, onClose, children }) {
   useEffect(function () {
     // 戻る操作も Esc と同じく、層の中のポップアップが開いていればそれだけを閉じる
     var leaveHistory = openLayerHistory(function () {
-      if (hasOpenPopup(ref.current)) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-      else closeRef.current();
+      if (!hasOpenPopup(ref.current)) { closeRef.current(); return true; }
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      return false;
     });
     var y = window.scrollY, back = document.activeElement;
     var b = document.body.style.overflow, h = document.documentElement.style.overflow;

@@ -152,7 +152,7 @@ var SCREEN_DEFS = [
   // 詳細に重ねたメモのシートは、戻る操作でシートだけが閉じる(#508)
   { id: 'mobile-note-sheet-history-back', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat([{ wait: ['[data-ui="note-sheet"]'] }, { layerDepth: [2] }, { back: true }]),
     required: [['[data-ui="match-detail"]']], absent: [['[data-ui="note-sheet"]'], ['[data-ui="match-detail"][inert], [inert] [data-ui="match-detail"]']] },
-  // シートの中の選択肢を開いているときは選択肢だけが閉じ、書きかけのメモは残る
+  // シートの中の選択肢を開いているときは選択肢だけが閉じ、シートは残る
   { id: 'mobile-note-popup-history-back', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat([{ click: ['[data-ui="note-my"] [data-ui="select-trigger"]'] }, { wait: ['[data-ui="select-panel"]'] }, { layerDepth: [2] }, { back: true }, { waitGone: ['[data-ui="select-panel"]'] }, { layerDepth: [2] }]),
     required: [['[data-ui="note-sheet"] textarea']], absent: [['[data-ui="select-panel"]']] },
   { id: 'mobile-search-filter-history-back', viewport: M, full: false, start: 'report', ops: OPEN_FILTER.concat([{ back: true }]),
