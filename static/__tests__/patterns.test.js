@@ -70,7 +70,7 @@ describe('held_burst', function () {
   it('溜まって3.5秒以内の撃墜は含まず、区間の終わりちょうどは含む', function () {
     assert.deepEqual([13.5, 13.51, 50, 51].map(function (t) { return held([ex(10, 50), death(t)]); }), [false, true, true, false]);
   });
-  it('同じ撃墜が「最後のコストで覚醒が無かった」と両方には当てはまらない', function () {
+  it('最後のコストで溜まってすぐ落ちた撃墜は、覚醒が無かった側にだけ数える', function () {
     var m = makeMatch({ game_end_sec: 100, actions: [death(30), ex(99, 100), death(100.4)] });
     assert.deepEqual(['last_cost_burst', 'held_burst'].map(function (k) { return testPattern({ key: k }, m); }), [true, false]);
   });
