@@ -72,9 +72,9 @@ export function usePopover(opts) {
   // 中の部品の useEffect が先にフォーカスを移すので、その前に走る useLayoutEffect で覚える
   useLayoutEffect(function () {
     if (!isOpen) return;
-    var back = document.activeElement;
-    // Safari はボタンを押してもフォーカスを移さない
-    if ((!back || back === document.body) && rootRef.current) back = triggerRef.current || rootRef.current.querySelector('[aria-haspopup]');
+    // Safari はボタンを押してもフォーカスを移さないので、開いたボタンを先に使う
+    var own = triggerRef.current || (rootRef.current && rootRef.current.querySelector('[aria-haspopup]'));
+    var back = own || document.activeElement;
     return function () { restoreFocus(document, back); };
   }, [isOpen]);
 

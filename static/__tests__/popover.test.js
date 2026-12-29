@@ -98,14 +98,14 @@ describe('usePopover と見出しのあるシート', () => {
   const wait = () => new Promise((r) => setTimeout(r, 200));
   let doc, pop, trigger, prev;
   // 描く。effect を流し切ってから開かないと、順番の誤りが隠れる
-  async function mount(width, before) {
+  async function mount(width, before, withTrigger) {
     prev = { document: globalThis.document, window: globalThis.window };
     doc = globalThis.document = fakeDocument();
     globalThis.window = { innerWidth: width };
     if (before) before();
     function Box() {
       pop = usePopover({ mode: 'sheet-bottom', lockScroll: true });
-      return html`<div ref=${pop.rootRef}><button ref=${(e) => { trigger = e; }}>開く</button><${Popover} pop=${pop} title="期間" ui="panel" /></div>`;
+      return html`<div ref=${pop.rootRef}><button ref=${(e) => { trigger = e; if (withTrigger) pop.triggerRef.current = e; }}>開く</button><${Popover} pop=${pop} title="期間" ui="panel" /></div>`;
     }
     const root = doc.createElement('div');
     render(html`<${Box} />`, root);
@@ -121,6 +121,15 @@ describe('usePopover と見出しのあるシート', () => {
     pop.open();
     await wait();
     assert.strictEqual(doc.activeElement.localName, 'div');
+    await close();
+    assert.strictEqual(doc.activeElement, trigger);
+    done();
+  });
+
+  it('フォーカスを移さずに開いても(Safari)、開いたボタンへ戻る', async () => {
+    const done = await mount(1280, null, true);
+    pop.open();
+    await wait();
     await close();
     assert.strictEqual(doc.activeElement, trigger);
     done();
