@@ -1,6 +1,6 @@
 import { html, useEffect, useState } from '../../htm-preact-standalone.js';
-import { isPeerMatch, PEER_FEW } from '../../analysis/stats.js';
-import { evaluateGoal, focusSince, isValidGoal } from '../../analysis/coach.js';
+import { PEER_FEW } from '../../analysis/stats.js';
+import { evaluateGoal, focusSince, focusTargets, isValidGoal } from '../../analysis/coach.js';
 import { pct } from '../../lib/format.js';
 import { ToggleGroup } from '../parts.js';
 import { Panel } from '../ui.js';
@@ -50,7 +50,7 @@ function MatchesLink({ ui, label, count, onClick }) {
 }
 
 function FocusCard({ focus, matches, selectedMs, onClear, onContinue, onShowMatches }) {
-  var targets = (matches || []).filter(function (m) { return m.date > focus.since && (!selectedMs || m.ms === selectedMs) && (!focus.peer || isPeerMatch(m) === true); });
+  var targets = focusTargets(focus, matches, selectedMs);
   var ev = evaluateGoal(focus.goal, targets, FOCUS_SLOTS);
   var marks = ev.marks, achieved = ev.achieved, streak = ev.streak;
   var complete = marks.length >= FOCUS_SLOTS;
@@ -77,7 +77,7 @@ function FocusCard({ focus, matches, selectedMs, onClear, onContinue, onShowMatc
       if (!x) return html`<span class="focus-mark empty">${k + 1}</span>`;
       return html`<span class=${'focus-mark' + (x.ok ? ' ok' : '')} title=${x.date}>${x.ok ? '✓' : '✗'}</span>`;
     })}</div>
-    <div class="focus-caption">${marks.length ? '✓ 達成 / ✗ 未達成。試合ごとに左から埋まります' : '次の試合から、試合ごとに左から埋まります'}</div>
+    <div class="focus-caption">${marks.length ? '✓ 達成 / ✗ 未達成。試合ごとに左から埋まります' : focus.peer ? '次の同格の試合から、左から埋まります' : '次の試合から、試合ごとに左から埋まります'}</div>
     ${missed > 0 && html`<${MatchesLink} ui="focus-review" label="✗ の試合を見返す" count=${missed} onClick=${review} />`}
     <div class="focus-actions">
       ${complete && html`<button class="focus-btn" onClick=${function () { onContinue(); }}>もう${FOCUS_SLOTS}戦続ける</button>`}
@@ -116,7 +116,7 @@ export function ActionPlanPanel({ plan, peerOnly, onPeerOnly, selectedMs, modeFi
     <//>`;
   }
   var scopeToggle = html`<${ToggleGroup} options=${SCOPES} value=${peerOnly ? 'peer' : 'all'} onChange=${function (v) { onPeerOnly(v === 'peer'); }} label="診断する試合" ui="mission-scope" />
-    ${peerOnly && html`<p class="action-hint" data-ui="mission-scope-note">相手2人の階級の平均が自分以上の試合だけで診断します。${plan.matches < PEER_FEW ? '同格の試合が' + plan.matches + '戦と少ないので、目安として見てください（' + PEER_FEW + '戦以上が目安）。' : ''}</p>`}`;
+    ${peerOnly && html`<p class="action-hint" data-ui="mission-scope-note">相手2人の階級の平均が自分以上の試合だけで診断します。${!plan.insufficient && plan.matches < PEER_FEW ? '同格の試合が' + plan.matches + '戦と少ないので、目安として見てください（' + PEER_FEW + '戦以上が目安）。' : ''}</p>`}`;
   if (plan.insufficient) {
     return html`<${Panel} title=${title}>
       ${scopeToggle}
@@ -142,7 +142,7 @@ export function ActionPlanPanel({ plan, peerOnly, onPeerOnly, selectedMs, modeFi
       return html`<li>
         <div class="action-title">${a.title}<span class=${'action-impact ' + a.level}>影響度 ${IMPACT_LABEL[a.level]}</span></div>
         <div class="action-detail">${a.detail}</div>
-        ${a.peer_only && html`<div class="action-detail" data-ui="peer-only"><strong>同格戦だけで差が出る癖</strong>（格下戦では、達成できなかった時も勝率${a.peer_only.bad_win_rate}%、達成した時${a.peer_only.good_win_rate}%）</div>`}
+        ${a.small_gap_lower && html`<div class="action-detail" data-ui="peer-only"><strong>格下戦では差が小さい癖</strong>（格下戦${a.small_gap_lower.matches}戦: 達成できなかった時の勝率${a.small_gap_lower.bad_win_rate}%、達成した時${a.small_gap_lower.good_win_rate}%）</div>`}
         <${WinRateGain} from=${a.win_rate_from} to=${a.win_rate_to} />
         ${a.unachieved > 0 && html`<${MatchesLink} ui="mission-matches" label="達成できなかった試合を見る" count=${a.unachieved} onClick=${function () { onShowMatches({ goal: a.goal, peer: peerOnly }); }} />`}
         ${userKey && html`<button class="focus-btn" onClick=${function () { choose(a); }}>このミッションに挑戦</button>`}

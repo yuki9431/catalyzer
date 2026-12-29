@@ -41,7 +41,7 @@ function TodayCompare({ matches, selectedMs }) {
 // 総合と同格の勝率を並べる。格下と当たる割合が増えただけで総合が上がって見えるのに気づけるように(#719)
 function PeerCompare({ rates }) {
   function cell(r) { return r ? html`${pct(r.win_rate)}<div class="peer-count">${r.matches}戦</div>` : '-'; }
-  var few = !rates.peer.recent || rates.peer.recent.matches < PEER_FEW;
+  var few = !rates.peer.recent || rates.peer.recent.matches < PEER_FEW || (rates.peer.prev && rates.peer.prev.matches < PEER_FEW);
   return html`<${Panel} title="総合と同格の勝率">
     <table class="today-cmp" data-ui="peer-compare">
       <thead><tr><th></th><td class="prev">その前の${rates.days}日</td><td>直近${rates.days}日</td><td></td></tr></thead>
@@ -51,7 +51,7 @@ function PeerCompare({ rates }) {
           <td class=${!d ? 'flat' : d > 0 ? 'up' : 'down'}>${d === null ? '' : signed(d, 1) + '%'}</td></tr>`;
       })}</tbody>
     </table>
-    <p class="action-hint">同格は、相手2人の階級の平均が自分以上の試合です。日数は遊んだ日で数え、階級が分からない試合は同格に含めません。${few ? '直近の同格の試合は' + (rates.peer.recent ? rates.peer.recent.matches : 0) + '戦と少なめです。' : ''}</p>
+    <p class="action-hint">同格は、相手2人の階級の平均が自分以上の試合です。日数は遊んだ日で数え、階級が分からない試合は同格に含めません。${few ? '同格の試合が' + PEER_FEW + '戦に届かない期間は、勝率が大きく振れます。' : ''}</p>
   <//>`;
 }
 

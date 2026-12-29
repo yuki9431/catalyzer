@@ -386,12 +386,14 @@ export function isPeerMatch(m) {
 export var PEER_FEW = 30;   // 同格の試合がこれ未満なら少ないと示す
 var PEER_DAYS = 30;
 
-// 総合と同格の勝率を、直近 PEER_DAYS プレイ日とその前の PEER_DAYS プレイ日で比べる。階級の分かる試合が無ければ null
-export function computePeerRates(matches) {
+// 総合と同格の勝率を、直近 PEER_DAYS プレイ日とその前の PEER_DAYS プレイ日で比べる。階級の分かる試合が無ければ null。
+// 期間はレポートと同じく、機体・形式で絞る前の試合(all)のプレイ日で決める
+export function computePeerRates(matches, all) {
   if (!matches.some(function (m) { return isPeerMatch(m) !== null; })) return null;
-  var recent = filterByPlayDays(matches, PEER_DAYS);
-  var used = new Set(recent);
-  var prev = filterByPlayDays(matches.filter(function (m) { return !used.has(m); }), PEER_DAYS);
+  var inRecent = new Set(filterByPlayDays(all, PEER_DAYS));
+  var inPrev = new Set(filterByPlayDays(all.filter(function (m) { return !inRecent.has(m); }), PEER_DAYS));
+  var recent = matches.filter(function (m) { return inRecent.has(m); });
+  var prev = matches.filter(function (m) { return inPrev.has(m); });
   function rate(ms) { return ms.length ? { matches: ms.length, win_rate: round1(jsWinRate(ms)) } : null; }
   function row(pick) {
     var r = rate(recent.filter(pick)), p = rate(prev.filter(pick));

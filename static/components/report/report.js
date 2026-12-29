@@ -1,6 +1,6 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../htm-preact-standalone.js';
-import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computePeerRates, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays, isPeerMatch } from '../../analysis/stats.js';
-import { computeActionPlan, markPeerOnly } from '../../analysis/coach.js';
+import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computePeerRates, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays } from '../../analysis/stats.js';
+import { computeActionPlan, computePeerPlan } from '../../analysis/coach.js';
 import { buildReportMarkdown, exportMsOptions } from '../../analysis/report-export.js';
 import { emptyFilters } from '../../analysis/search.js';
 import { loadMatchesFromDB } from '../../lib/db.js';
@@ -238,10 +238,9 @@ export function Report({ data, userKey, actions }) {
   var peerRef = useState(false);
   var peerOnly = peerRef[0], setPeerOnly = peerRef[1];
   var homePlan = useMemo(function () {
-    if (!peerOnly) return computeActionPlan(homeTargets);
-    return markPeerOnly(computeActionPlan(homeTargets.filter(function (m) { return isPeerMatch(m) === true; })), homeTargets.filter(function (m) { return isPeerMatch(m) === false; }));
+    return peerOnly ? computePeerPlan(homeTargets) : computeActionPlan(homeTargets);
   }, [homeTargets, peerOnly]);
-  var peerRates = useMemo(function () { return computePeerRates(homeTargets); }, [homeTargets]);
+  var peerRates = useMemo(function () { return computePeerRates(homeTargets, allMatches || []); }, [homeTargets]);
   // ホームで選んだ形式に無い機体は外す(レポートの解除と同じ。チップが「1機選択」のまま空にならないように)
   useEffect(function () {
     if (view !== 'home' || !selectedMs || !homeMatches.length) return;

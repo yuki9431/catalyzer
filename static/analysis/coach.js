@@ -1,5 +1,5 @@
 // --- 勝率アップミッション: 負け筋の状態とそれ以外の勝率差から、取り組むと勝率が上がりそうな行動を示す ---
-import { groupByEnemy, jsWinRate as winRate, jsAvg as avg, jsGetDeathEvents } from './stats.js';
+import { groupByEnemy, isPeerMatch, jsWinRate as winRate, jsAvg as avg, jsGetDeathEvents } from './stats.js';
 import { hasTimeline, goalPattern, testPattern } from './patterns.js';
 
 var MIN_MATCHES = 10;     // これ未満は診断しない
@@ -312,17 +312,35 @@ export function computeActionPlan(matches) {
   };
 }
 
-// 同格だけの診断 plan に、格下戦では勝率差が小さい癖の印を付ける。lower は格下の試合
-export function markPeerOnly(plan, lower) {
+// goal の bad/good を、診断の候補と同じ母集団で分ける(testPattern の false には自分が撃墜されなかった試合も入る)
+export function splitByGoal(goal, ms) {
+  if (goal.key === 'fall_order') {
+    var first = ms.filter(isBad('fall_first')), second = ms.filter(isBad('fall_second'));
+    return goal.avoid === 'first' ? { bad: first, good: second } : { bad: second, good: first };
+  }
+  var valid = goal.key === 'burst' ? ms.filter(function (m) { return jsGetDeathEvents(m.actions).length > 0; }) : ms;
+  return { bad: valid.filter(isBad(goal.key, goal.line)), good: valid.filter(isGood(goal.key, goal.line)) };
+}
+
+// 同格の試合だけの診断。格下戦では勝率差が小さい癖に small_gap_lower の印を付ける。
+// 間の格下戦を飛ばすと連敗にならないので、連敗直後の勝率は出さない
+export function computePeerPlan(matches) {
+  var plan = computeActionPlan(matches.filter(function (m) { return isPeerMatch(m) === true; }));
   if (!plan.actions) return plan;
-  return Object.assign({}, plan, { actions: plan.actions.map(function (a) {
-    var cond = goalPattern(a.goal);
-    var bad = lower.filter(function (m) { return testPattern(cond, m) === true; });
-    var good = lower.filter(function (m) { return testPattern(cond, m) === false; });
-    if (bad.length < MIN_SIDE || good.length < MIN_SIDE) return a;
-    if (round1(winRate(good) - winRate(bad)) >= MIN_GAP) return a;
-    return Object.assign({}, a, { peer_only: { bad_win_rate: Math.round(winRate(bad)), good_win_rate: Math.round(winRate(good)) } });
+  var lower = matches.filter(function (m) { return isPeerMatch(m) === false; });
+  return Object.assign({}, plan, { after_streak: null, actions: plan.actions.map(function (a) {
+    var s = splitByGoal(a.goal, lower);
+    if (s.bad.length < MIN_SIDE || s.good.length < MIN_SIDE) return a;
+    if (Math.abs(round1(winRate(s.good) - winRate(s.bad))) >= MIN_GAP) return a;
+    return Object.assign({}, a, { small_gap_lower: { matches: s.bad.length + s.good.length, bad_win_rate: Math.round(winRate(s.bad)), good_win_rate: Math.round(winRate(s.good)) } });
   }) });
+}
+
+// 挑戦中のミッションの判定に使う試合。peer で始めた挑戦は同格の試合だけを数える(peer の無い古い保存値は全試合)
+export function focusTargets(focus, matches, selectedMs) {
+  return (matches || []).filter(function (m) {
+    return m.date > focus.since && (!selectedMs || m.ms === selectedMs) && (!focus.peer || isPeerMatch(m) === true);
+  });
 }
 
 // 保存値などから復元した goal が判定に必要な項目を備えているか

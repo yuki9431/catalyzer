@@ -478,13 +478,20 @@ describe('同格の試合', function () {
       var date = new Date(Date.UTC(2026, 0, 1 + d)).toISOString().slice(0, 10) + ' 20:0';
       ms.push(g(35, 35, 35, { date: date + '0', win: d < 10 }), g(35, 20, 20, { date: date + '1', win: d >= 10 }));
     }
-    var r = computePeerRates(ms);
+    var r = computePeerRates(ms, ms);
     assert.deepEqual(r.all, { recent: { matches: 60, win_rate: 50 }, prev: { matches: 20, win_rate: 50 }, diff: 0 });
     assert.deepEqual(r.peer, { recent: { matches: 30, win_rate: 0 }, prev: { matches: 10, win_rate: 100 }, diff: -100 });
   });
+  it('期間は絞り込む前の全試合のプレイ日で決める', function () {
+    var ms = [];
+    for (var d = 0; d < 40; d++) ms.push(g(35, 35, 35, { date: new Date(Date.UTC(2026, 0, 1 + d)).toISOString().slice(0, 10) + ' 20:00', ms: d % 10 ? 'A' : 'B' }));
+    var r = computePeerRates(ms.filter(function (m) { return m.ms === 'B'; }), ms);
+    assert.deepEqual([r.all.recent.matches, r.all.prev.matches], [3, 1]);
+  });
   it('階級の分かる試合が無ければ null、片側に試合が無ければ差を出さない', function () {
-    assert.equal(computePeerRates([makeMatch({})]), null);
-    var r = computePeerRates([g(35, 20, 20, {}), makeMatch({})]);
+    assert.equal(computePeerRates([makeMatch({})], [makeMatch({})]), null);
+    var two = [g(35, 20, 20, {}), makeMatch({})];
+    var r = computePeerRates(two, two);
     assert.deepEqual([r.peer.recent, r.all.prev, r.all.diff, r.all.recent.matches], [null, null, null, 2]);
   });
 });

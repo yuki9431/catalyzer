@@ -21,7 +21,7 @@ if (focusN > 0) {
   var sorted = matches.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   var goal = { key: 'dmg_given', line: 12500 };
   localStorage.setItem('catalyzer_focus', JSON.stringify({ user_key: USER_KEY, by_ms: { '': {
-    goal: goal, title: '与ダメ12500以上を取る', condition: '与ダメ12500以上', since: sorted[sorted.length - focusN - 1].date, win_rate_from: 50, win_rate_to: 58,
+    goal: goal, title: '与ダメ12500以上を取る', condition: '与ダメ12500以上', peer: new URLSearchParams(location.search).get('peer') === '1', since: sorted[sorted.length - focusN - 1].date, win_rate_from: 50, win_rate_to: 58,
   } } }));
 }
 // ?legacy=1 は全試合の対戦形式と連勝数を消し、それらの記録前に取り込んだデータだけの状態を再現する(形式不明なら階級も無い)
