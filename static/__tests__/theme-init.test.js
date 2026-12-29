@@ -62,6 +62,11 @@ describe('theme-init', () => {
     assert.strictEqual(r.attrs['data-theme'], 'light');
   });
 
+  it('index.html に、適用先の meta がある', () => {
+    const h = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    ['theme-color', 'color-scheme'].forEach((n) => assert.ok(h.includes('<meta name="' + n + '"'), n));
+  });
+
   it('matchMedia が無ければダーク', () => {
     assert.strictEqual(load({ noMatchMedia: true }).attrs['data-theme'], 'dark');
   });
@@ -70,6 +75,8 @@ describe('theme-init', () => {
     let r = load();
     r.api.set('light');
     assert.deepStrictEqual([r.store.v, r.attrs['data-theme']], ['light', 'light']);
+    r.api.set('dark');
+    assert.strictEqual(r.scheme.content, 'dark');
     r = load({ setItemThrows: true });
     r.api.set('light');
     assert.strictEqual(r.attrs['data-theme'], 'light');

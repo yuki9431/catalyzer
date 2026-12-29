@@ -73,7 +73,7 @@ function failures(tokens) {
 function graphicPairs() {
   const out = [];
   ['bg', 'panel', 'panel-2'].forEach((b) => out.push(['input-border', null, b]));
-  ['ex', 'f', 's', 'e', 'ov-border', 'ov-on'].forEach((g) => ['ally', 'enemy'].forEach((t) => out.push(['gantt-' + g, 'gantt-team-' + t, 'bg'])));
+  ['ex-border', 'f', 's', 'e', 'ov-border', 'ov-on'].forEach((g) => ['ally', 'enemy'].forEach((t) => out.push(['gantt-' + g, 'gantt-team-' + t, 'bg'])));
   ['great', 'terrible', 'accent-2'].forEach((c) => out.push([c, null, 'bg']));
   return out;
 }
@@ -91,10 +91,18 @@ describe('contrast', () => {
 
   it('入力欄の枠は --input-border を使う', () => {
     const read = (f) => readFileSync(new URL('../styles/' + f, import.meta.url), 'utf8');
-    [['base.css', 'input[type="text"], input[type="password"] {'], ['notice.css', '.remember-check {'], ['filters.css', '.panel-select-trigger {'], ['period.css', '.time-select {'], ['notes.css', '.note-text {'], ['notes.css', '.note-search input {']].forEach(([f, sel]) => {
+    [['base.css', 'input[type="text"], input[type="password"] {'], ['notice.css', '.remember-check {'], ['filters.css', '.panel-select-trigger {'], ['period.css', '.time-select {'], ['notes.css', '.note-text {'], ['notes.css', '.note-search input {'], ['notes.css', '.note-date {'], ['search.css', '.search-num, .search-date, .search-text {']].forEach(([f, sel]) => {
       const s = read(f), i = s.indexOf(sel);
       assert.ok(i >= 0 && s.slice(i, s.indexOf('}', i)).includes('solid var(--input-border)'), sel);
     });
+  });
+
+  it('撃墜の印は背景色で縁取り、強調の円は下に背景色を敷く', () => {
+    const s = readFileSync(new URL('../styles/gantt.css', import.meta.url), 'utf8');
+    const rule = (sel) => { const i = s.indexOf('\n' + sel + ' {'); assert.ok(i >= 0, sel); return s.slice(i, s.indexOf('}', i)); };
+    assert.match(rule('.gantt-death'), /text-shadow: 1px 0 var\(--bg\)/);
+    ['.gantt-ov-hit', '.gantt-death-hit'].forEach((sel) => assert.match(rule(sel), /var\(--terrible-a15\)\), var\(--bg\); box-shadow: 0 0 0 1px var\(--bg\)/, sel));
+    assert.match(rule('.gantt-ex'), /border: 1px solid var\(--gantt-ex-border\)/);
   });
 
   it('比の計算が WCAG の値と一致する', () => {
@@ -143,6 +151,11 @@ describe('contrast', () => {
 
 describe('ロゴとファビコンの配色', () => {
   const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  it('ロゴは選んだテーマの配色を CSS から指定する', () => {
+    const logo = read('logo.svg'), base = read('styles/base.css');
+    ['light', 'dark'].forEach((id) => { assert.ok(logo.includes(`<g id="${id}"/>`), id); assert.ok(base.includes(`content: url("../logo.svg#${id}")`), id); });
+    assert.ok(read('index.html').includes('src="logo.svg"') && read('components/shell.js').includes('src="logo.svg"'));
+  });
   it('tokens.css の色と一致する', () => {
     const logo = read('logo.svg');
     ['--text', '--accent', '--muted'].forEach((t) => {

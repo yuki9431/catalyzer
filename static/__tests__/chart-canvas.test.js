@@ -19,6 +19,7 @@ describe('winRateComboConfig', () => {
     assert.deepEqual(c.data.datasets.map((d) => d.type || c.type), ['bar', 'line']);
     assert.equal(c.data.datasets[1].backgroundColor, '--accent-2-a10');
     assert.equal(c.data.datasets[0].backgroundColor[1], '--terrible-a70');
+    assert.deepEqual([c.data.datasets[0].borderColor, c.data.datasets[0].borderWidth], [['--great', '--terrible'], 1]);
     assert.equal(c.options.scales.y.min, 0);
     assert.equal(c.options.scales.y.max, 100);
     assert.equal(c.options.scales.y1.ticks.stepSize, 1);

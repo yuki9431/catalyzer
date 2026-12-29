@@ -36,7 +36,7 @@
 /* 期間トリガー: プルダウン風。クリックで下にカレンダーを開く */
 .search-date-trigger.open + .cal { margin-top: 8px; }
 .search-num, .search-date, .search-text {
-  width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px;
+  width: 100%; padding: 9px 10px; border: 1px solid var(--input-border); border-radius: 8px;
   background: var(--bg); color: var(--text); font-size: 0.875rem;
 }
 /* 自前の候補ドロップダウン（入力直下に表示） */
