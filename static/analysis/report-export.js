@@ -22,6 +22,7 @@ var GLOSSARY = [
   '- 順落ち: 自機と僚機が15秒以内に続けて撃墜されること',
   '- OL(オーバーリミット): 撃墜されたら負けるコストになるとそのチームの2機が自動でスタンバイし、被弾・命中で自動発動する強化',
   '- シャッフル/固定: 相方が毎回ランダム/固定の対戦形式。不明は形式の記録より前の試合',
+  '- 「直近N日」と日別の表は、日付を朝5時で区切る(5時より前の試合は前の日に数える)。対象の日付・曜日・時間帯は実際の日時',
   '- 勝率の差は「%」で書く。試合数の少ない行は偶然の偏りが大きい',
 ];
 
@@ -103,7 +104,7 @@ function winLoss(ms) {
 function enemies(ms) {
   var e = computeEnemyMatchup(ms, MIN_ROW);
   var rows = e.strong.concat(e.even, e.weak).sort(function (a, b) { return b.matches - a.matches || (a.ms < b.ms ? -1 : 1); }).slice(0, MAX_ENEMY);
-  return '敵機ごとに、その機体が相手チームにいた試合を数える(相手が2機とも同じ機体の試合は2回数える。' + MIN_ROW + '試合以上・試合数の多い順に' + MAX_ENEMY + '機まで)。\n\n' +
+  return '敵機ごとに、その機体が相手チームにいた試合を数える(相手が2機とも同じ機体の試合も1回と数える。' + MIN_ROW + '試合以上・試合数の多い順に' + MAX_ENEMY + '機まで)。\n\n' +
     table(['敵機', '試合', '勝率', '与被ダメ比'], rows.map(function (r) { return [r.ms, r.matches, pct(r.win_rate), n2(r.dmg_efficiency)]; }));
 }
 

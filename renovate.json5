@@ -68,7 +68,7 @@
       enabled: false,
     },
     {
-      // go.mod・Dockerfile・CI・Makefile・Cloud Build の Go の版を1本の PR で揃える。minor 以上は CLAUDE.md・README の版も直すので手動
+      // go.mod・Dockerfile・CI・Makefile・Cloud Build の Go の版を1本の PR で揃える。minor 以上は README の版も直すので手動
       matchDepNames: ['go', 'golang'],
       groupName: 'Go',
     },

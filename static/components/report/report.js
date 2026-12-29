@@ -41,7 +41,8 @@ function scopeText(periodKey, periods, ms, lens, mode) {
 
 // 広い画面の再分析ボタン(スマホ幅は CSS で非表示)。分析中は押せない
 function reanalyzeButton(actions) {
-  return html`<button type="button" class="controls-reanalyze" data-ui="reanalyze-button" disabled=${actions.canReanalyze ? !actions.canReanalyze() : false} onClick=${actions.onReanalyze}>再分析</button>`;
+  // 分析中の判定は押したときに行う。描画時に無効にすると、分析の終わりに再描画が無く無効のまま残る
+  return html`<button type="button" class="controls-reanalyze" data-ui="reanalyze-button" onClick=${actions.onReanalyze}>再分析</button>`;
 }
 
 function pullAction(actions) { return actions.pullEnabled ? actions.onReanalyze : null; }
@@ -180,7 +181,7 @@ export function Report({ data, userKey, actions }) {
       share_data: shareItems,
       time_of_day: computeTimeOfDay(filtered),
       day_of_week: computeDayOfWeek(filtered),
-      daily_trend: computeDailyTrend(filtered),
+      daily_trend: computeDailyTrend(filtered, selectedPeriod === 'custom'),
       season: computeSeason(filtered),
       basic_stats: computeBasicStats(filtered),
       win_loss_pattern: computeWinLossPattern(filtered),

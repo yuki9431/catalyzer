@@ -116,6 +116,7 @@
 │   │   ├── format.js              # 書式・色分け・共有テキスト生成
 │   │   ├── topbar.js              # 上部バーの純粋ロジック（引っ張り再分析・絞り込み行の隠す/出す）
 │   │   ├── runlock.js             # 分析の多重起動ロック
+│   │   ├── play-day.js            # プレイ日（朝5時区切り・JST）の計算
 │   │   ├── scope.js               # 期間・対戦形式を全画面で共有するための変換
 │   │   ├── tabseen.js             # 下部タブの更新の点（最後に見たときの値との比較）
 │   │   ├── launch.js              # 起動経路の判定（再読み込み・ホーム画面アプリ・再分析の抑止）
@@ -144,6 +145,7 @@
 │   │   ├── topbar.test.js         # topbar.js テスト
 │   │   ├── runlock.test.js        # runlock.js テスト
 │   │   ├── app-wiring.test.js     # app.js の配線（再構築のロック・定期取得の touch なし）の静的検査
+│   │   ├── calendar.test.js       # ui.js のカレンダーが開く月（タイムゾーン違い）のテスト
 │   │   ├── scope.test.js          # scope.js テスト
 │   │   ├── launch.test.js         # launch.js テスト
 │   │   ├── progress.test.js       # progress.js テスト
@@ -161,6 +163,7 @@
 │   ├── htm-preact-standalone.js   # htm + Preactライブラリ
 │   └── chart.umd.min.js          # Chart.jsライブラリ
 ├── tools/ui-check/                # UIプレビュー（サンプルデータ）と画面確認スクリプト（ダーク・ライト両テーマで撮影。依存ゼロ・要Chrome）
+├── tools/lint/                    # JSの未定義参照の検査（ESLint の no-undef だけ。CI と手元だけで使う）
 ├── data/
 │   ├── ms_list.json               # 機体名・コストマッピング
 │   └── grade_list.json            # 階級画像URL→階級名・グレードマッピング
@@ -175,16 +178,19 @@
 │       ├── run.tf                 # Cloud Run・ドメインマッピング・自動更新の Job と Scheduler
 │       └── prod.tfvars, stg.tfvars # env
 ├── docs/
-│   ├── code-map.md                # ファイルごとの役割と制約・エンドポイント一覧
+│   ├── code-map.md                # ファイルごとの役割と制約・分析の流れ・エンドポイント一覧
 │   ├── ci.md                      # CI/CD・UI oracle・コンテナイメージ
 │   ├── tech-notes.md              # スクレイピング・自動更新・セッションの詳細
 │   └── design/                    # 設計書
+├── .claude/skills/verify/         # 変更を起動して確かめる手順（Claude Code の skill）
 ├── .github/
 │   ├── scripts/
 │   │   ├── tofu-plan-summary.sh   # tofu planの要約（PRコメント用。識別子を出さない）
 │   │   ├── mask-gcp-ids.sh        # ジョブログのプロジェクトID・番号をマスク
+│   │   ├── redact-gcp-errors.sh   # GCPのエラーIDとそのURLを出力から伏せる
 │   │   ├── image-tag.sh           # イメージのタグをソースとstateから求める
 │   │   ├── changed.sh             # PRが指定パスを変えたかの判定（必須チェック用）
+│   │   ├── no-deploy-label.sh     # マージされたPRの no-deploy ラベルの判定
 │   │   ├── scripts.test.js        # 上記スクリプトのテスト
 │   │   └── claude-md-size.test.js # CLAUDE.md の文字数の上限を検査
 │   └── workflows/
@@ -192,6 +198,7 @@
 │       ├── build.yml              # ビルド&デプロイ（developマージ→stg、mainマージ→prod）
 │       ├── deploy.yml             # デプロイ（tofu apply）
 │       ├── infra-ci.yml           # インフラCI（tofu fmt・tofu plan）
+│       ├── ui-check.yml           # 画面確認（全画面の撮影と検査）
 │       ├── renovate.yml           # Renovate（毎時。自前の GitHub App で実行）
 │       └── update-mslist.yml      # MSリスト自動更新
 ├── renovate.json5                 # Renovate設定（依存更新。公開7日後にPR、minor/patchは自動マージ）

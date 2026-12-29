@@ -30,7 +30,7 @@ func Load(path string) (_ []model.MSNationalStat, err error) {
 }
 
 // Save は全国統計JSONを書き出す。
-// コスト降順・機体名昇順に固定し、週次更新の差分が値だけに収まるようにする。
+// コスト降順・機体名昇順に固定し、更新の差分が値だけに収まるようにする。
 func Save(stats []model.MSNationalStat, path string) (err error) {
 	sort.Slice(stats, func(i, j int) bool {
 		if stats[i].Cost != stats[j].Cost {
