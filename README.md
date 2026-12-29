@@ -186,6 +186,7 @@
 │   │   ├── mask-gcp-ids.sh        # ジョブログのプロジェクトID・番号をマスク
 │   │   ├── image-tag.sh           # イメージのタグをソースとstateから求める
 │   │   ├── changed.sh             # PRが指定パスを変えたかの判定（必須チェック用）
+│   │   ├── no-deploy-label.sh     # マージされたPRの no-deploy ラベルの判定
 │   │   ├── scripts.test.js        # 上記スクリプトのテスト
 │   │   └── claude-md-size.test.js # CLAUDE.md の文字数の上限を検査
 │   └── workflows/
