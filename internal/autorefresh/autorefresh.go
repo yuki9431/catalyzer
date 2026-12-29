@@ -174,8 +174,11 @@ func sealJar(jar http.CookieJar) ([]byte, error) {
 // RunJob は有効なユーザー全員の新しい試合を取り込む。Firestore は初期化済みであること。
 // owner が空なら CLOUD_RUN_EXECUTION、それも空なら uuid を使う。
 func RunJob(ctx context.Context, owner string, msMap map[string]string) error {
+	if err := session.CheckKey(); err != nil {
+		return err
+	}
 	if !session.Enabled() {
-		return errors.New("SESSION_ENCRYPTION_KEY が未設定または不正です")
+		return errors.New("SESSION_ENCRYPTION_KEY が未設定です")
 	}
 	if owner == "" {
 		owner = os.Getenv("CLOUD_RUN_EXECUTION")
