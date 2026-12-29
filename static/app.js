@@ -104,6 +104,7 @@ function showPartialNotice() {
 function jobError(s) {
   var e = new Error(s.error || '分析に失敗しました');
   e.tone = s.busy ? 'info' : 'error';
+  e.expired = !!s.error && s.error.indexOf('セッション') >= 0;
   return e;
 }
 
@@ -180,6 +181,42 @@ function reAnalyze() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+// ジョブが終わるまで進み具合を描き、結果を端末に保存して返す(分析と再分析で共通)。中断・ログアウトなら null、失敗は throw。
+// onStatus は状態を受け取るたびに、速報の描画より先に呼ぶ
+async function waitForResult(jobId, st, loggedOut, onStatus) {
+  while (true) {
+    await new Promise(function (r) { setTimeout(r, 3000); });
+    // ログアウト等でジョブが中断/切り替わった場合はポーリングを停止する
+    if (activeJobId !== jobId) return null;
+
+    var statusRes = await fetch('/status/' + jobId);
+    var statusData = await statusRes.json();
+    if (loggedOut()) return null;
+    if (statusData.error && statusData.status !== 'error') throw new Error(statusData.error);
+    if (onStatus) onStatus(statusData);
+
+    document.getElementById('statusText').textContent = statusData.message || STATUS_MESSAGES[statusData.status] || statusData.status;
+    showProgress(statusData);
+
+    if (!(await takePrelim(jobId, statusData, st, loggedOut))) return null;
+    if (statusData.status === 'cancelled') return null;
+    if (statusData.status === 'error') throw jobError(statusData);
+    if (statusData.status === 'done') {
+      var resultRes = await fetch('/result/' + jobId);
+      var resultData = await resultRes.json();
+      // fetch中にログアウトした場合、古いレポート描画やIndexedDB再作成を防ぐ
+      if (activeJobId !== jobId) return null;
+      if (resultData.error) throw new Error(resultData.error);
+      if (resultData.user_key && resultData.matches) {
+        await saveMatchesToDB(resultData.user_key, resultData.matches, resultData.schema_version, loggedOut);
+        if (loggedOut()) return null;
+      }
+      clearRebuildError();
+      return resultData;
+    }
+  }
+}
+
 async function reanalyzeWithSession(auto) {
   var status = document.getElementById('status');
   var statusText = document.getElementById('statusText');
@@ -207,7 +244,6 @@ async function reanalyzeWithSession(auto) {
   clearProgress();
 
   var st = { version: 0, rendered: false }; // 速報の状態(takePrelim が更新する)
-  var expired = false; // セッション失効でログインへ戻したとき、通知に「ログイン」ボタンを付ける
   var busyNotice = false;
 
   try {
@@ -237,54 +273,17 @@ async function reanalyzeWithSession(auto) {
     activeJobId = jobId;
     markAnalysis(ANALYSIS_STARTED_KEY);
 
-    while (true) {
-      await new Promise(function (r) { setTimeout(r, 3000); });
-      // ログアウト等でジョブが中断/切り替わった場合はポーリングを停止する
-      if (activeJobId !== jobId) return;
-
-      var statusRes = await fetch('/status/' + jobId);
-      var statusData = await statusRes.json();
-      if (loggedOut()) return;
-
-      if (statusData.error && statusData.status !== 'error') {
-        throw new Error(statusData.error);
-      }
-
-      statusText.textContent = statusData.message || STATUS_MESSAGES[statusData.status] || statusData.status;
-
-      showProgress(statusData);
-
-      if (!(await takePrelim(jobId, statusData, st, loggedOut))) return;
-
-      if (statusData.status === 'cancelled') return;
-
-      if (statusData.status === 'error') {
-        if (statusData.error && statusData.error.indexOf('セッション') >= 0) { returnToLogin(); expired = true; }
-        throw jobError(statusData);
-      }
-
-      if (statusData.status === 'done') {
-        var resultRes = await fetch('/result/' + jobId);
-        var resultData = await resultRes.json();
-        // fetch中にログアウトした場合、古いレポート描画やIndexedDB再作成を防ぐ
-        if (activeJobId !== jobId) return;
-        if (resultData.error) throw new Error(resultData.error);
-        if (resultData.user_key && resultData.matches) {
-          await saveMatchesToDB(resultData.user_key, resultData.matches, resultData.schema_version, loggedOut);
-          if (loggedOut()) return;
-        }
-        clearRebuildError();
-        renderReport({ matches: resultData.matches, class_record: resultData.class_record, tag_partners: resultData.tag_partners }, resultData.user_key);
-        if (resultData.partial) showPartialNotice();
-        break;
-      }
-    }
+    var resultData = await waitForResult(jobId, st, loggedOut);
+    if (!resultData) return;
+    renderReport({ matches: resultData.matches, class_record: resultData.class_record, tag_partners: resultData.tag_partners }, resultData.user_key);
+    if (resultData.partial) showPartialNotice();
   } catch (e) {
     if (loggedOut()) return;
+    if (e.expired) returnToLogin();
     var noReport = !usedCache && !st.rendered;
     // 自動更新で取得中なら待てば済むので、ログイン画面は出さない(#510)
-    if (noReport && !expired) { if (e.tone === 'info') clearReport(); else showLoginForm(); }
-    showNotice(e.tone || 'error', e.message, expired ? LOGIN_ACTION : noReport ? REANALYZE_ACTION : null);
+    if (noReport && !e.expired) { if (e.tone === 'info') clearReport(); else showLoginForm(); }
+    showNotice(e.tone || 'error', e.message, e.expired ? LOGIN_ACTION : noReport ? REANALYZE_ACTION : null);
   } finally {
     if (!loggedOut()) {
       activeJobId = null;
@@ -627,66 +626,25 @@ async function analyze() {
     activeJobId = jobId;
     markAnalysis(ANALYSIS_STARTED_KEY);
 
-    while (true) {
-      await new Promise(function (r) { setTimeout(r, 3000); });
-      // ログアウト等でジョブが中断/切り替わった場合はポーリングを停止する
-      if (activeJobId !== jobId) return;
-
-      var statusRes = await fetch('/status/' + jobId);
-      var statusData = await statusRes.json();
-      if (loggedOut()) return;
-
-      if (statusData.error && statusData.status !== 'error') {
-        throw new Error(statusData.error);
-      }
-
+    var resultData = await waitForResult(jobId, st, loggedOut, function (statusData) {
       // 前の人の印が残ると、再分析やメモが前の人の Cookie で動く。セッションを保存できたら完了時に付け直す
       if (statusData.logged_in) {
         try { localStorage.removeItem('catalyzer_has_session'); } catch (e) {}
       }
-
-      statusText.textContent = statusData.message || STATUS_MESSAGES[statusData.status] || statusData.status;
-
-      showProgress(statusData);
-
-      if (!(await takePrelim(jobId, statusData, st, loggedOut))) return;
-
-      if (statusData.status === 'cancelled') return;
-
-      if (statusData.status === 'error') {
-        throw jobError(statusData);
-      }
-
-      if (statusData.status === 'done') {
-        var resultRes = await fetch('/result/' + jobId);
-        var resultData = await resultRes.json();
-        // fetch中にログアウトした場合、古いレポート描画やIndexedDB再作成を防ぐ
-        if (activeJobId !== jobId) return;
-
-        if (resultData.error) {
-          throw new Error(resultData.error);
-        }
-
-        if (resultData.user_key && resultData.matches) {
-          await saveMatchesToDB(resultData.user_key, resultData.matches, resultData.schema_version, loggedOut);
-          if (loggedOut()) return;
-        }
-        clearRebuildError();
-        // Cookie はこの応答で発行される。epoch を描画より先に進め、設定画面が登録状態を取り直せるようにする
-        if (resultData.session_saved) sessionEpoch++;
-        renderReport({ matches: resultData.matches, class_record: resultData.class_record, tag_partners: resultData.tag_partners }, resultData.user_key);
-        st.rendered = true;
-        if (resultData.session_saved) {
-          try { localStorage.setItem('catalyzer_has_session', '1'); } catch (e) {}
-        }
-        var pkNotice = registerNotice(resultData.passkey);
-        if (resultData.partial) {
-          showPartialNotice();
-        } else if (pkNotice) {
-          showNotice(pkNotice.tone, pkNotice.message);
-        }
-        break;
-      }
+    });
+    if (!resultData) return;
+    // Cookie はこの応答で発行される。epoch を描画より先に進め、設定画面が登録状態を取り直せるようにする
+    if (resultData.session_saved) sessionEpoch++;
+    renderReport({ matches: resultData.matches, class_record: resultData.class_record, tag_partners: resultData.tag_partners }, resultData.user_key);
+    st.rendered = true;
+    if (resultData.session_saved) {
+      try { localStorage.setItem('catalyzer_has_session', '1'); } catch (e) {}
+    }
+    var pkNotice = registerNotice(resultData.passkey);
+    if (resultData.partial) {
+      showPartialNotice();
+    } else if (pkNotice) {
+      showNotice(pkNotice.tone, pkNotice.message);
     }
   } catch (e) {
     if (loggedOut()) return;
