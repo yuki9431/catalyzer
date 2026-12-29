@@ -41,3 +41,7 @@ html[data-standalone]:has(.view-root) { overscroll-behavior-y: contain; }
 .tabbar-icon { position: relative; display: inline-flex; }
 .tabbar-dot { position: absolute; top: -1px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 0 2px var(--bg); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.guide-card { margin-bottom: 16px; border: 1px solid var(--line); border-radius: 8px; }
+.guide-list > div + div { margin-top: 14px; }
+.guide-list dt { font-size: 0.9375rem; font-weight: bold; }
+.guide-list dd { margin: 4px 0 0; color: var(--muted); font-size: 0.875rem; line-height: 1.7; }

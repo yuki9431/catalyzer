@@ -20,7 +20,7 @@ export var TAB_ITEMS = [
 ];
 
 // その他の下の画面(下部タブには出さず、親タブを選択中として扱う)
-var SUB_VIEWS = { classrecord: 'more' };
+var SUB_VIEWS = { classrecord: 'more', guide: 'more' };
 
 export function tabOf(view) {
   return Object.prototype.hasOwnProperty.call(SUB_VIEWS, view) ? SUB_VIEWS[view] : view;
@@ -303,7 +303,7 @@ function ReportExport({ report }) {
 
 // --- その他画面 ---
 
-export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, passkey, onClassRecord }) {
+export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, passkey, onClassRecord, onGuide }) {
   var ref = useState(false);
   var confirming = ref[0], setConfirming = ref[1];
   var hasShare = !!(shareData && shareData.length);
@@ -320,6 +320,7 @@ export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanal
     { key: 'vsmobile', main: 'ガンダムモバイルを開く', sub: '外部サイト', href: 'https://web.vsmobile.jp/exvs2ib/' },
   ];
   var classRows = [{ key: 'classrecord', main: '総合戦歴', sub: 'ガンダムモバイルの通算戦績と通算記録' }];
+  var helpRows = [{ key: 'guide', main: '使い方', sub: '画面の見方と、戦績の取り込み方' }];
   var accountRows = [{ key: 'logout', main: 'ログアウト', sub: '保存したログイン情報と端末内の試合データを削除します', tone: 'danger' }];
   return html`<div data-ui="more">
     <div class="more-brand" data-ui="more-brand"><img src="logo.svg" alt="catalyzer" /></div>
@@ -340,6 +341,9 @@ export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanal
     </${Panel}>
     <${Panel} title="データ">
       <${RowList} rows=${dataRows} onSelect=${function (k) { if (k === 'reanalyze') onReanalyze(); else if (k === 'refetch') setConfirming(!confirming); }} />
+    </${Panel}>
+    <${Panel} title="ヘルプ">
+      <div data-ui="more-guide"><${RowList} rows=${helpRows} onSelect=${function () { onGuide(); }} /></div>
     </${Panel}>
     <${Panel} title="アカウント">
       <${RowList} rows=${accountRows} onSelect=${function () { onLogout(); }} />

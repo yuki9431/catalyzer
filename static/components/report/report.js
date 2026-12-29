@@ -7,6 +7,7 @@ import { loadMatchesFromDB } from '../../lib/db.js';
 import { AppShell, MoreView, useTabBadges, useView } from '../shell.js';
 import { SearchView } from '../search.js';
 import { ClassRecordView } from '../classrecord.js';
+import { GuideCard, GuideView } from '../guide.js';
 import { Chip } from '../parts.js';
 import { NoteSheet, NotesView, PinnedNotes, useNotes } from '../notes.js';
 import { msChoices, lastPlayedMs } from '../../lib/notes.js';
@@ -279,6 +280,7 @@ export function Report({ data, userKey, actions }) {
         ${reanalyzeButton(actions)}
       </div>`;
     return html`<${AppShell} nav=${nav} filters=${msOnly} onPull=${pullAction(actions)} canPull=${actions.canReanalyze}>
+      <${GuideCard} onOpen=${function () { nav.onNavigate('guide'); }} />
       <${PinnedNotes} notes=${notes} myMs=${lastMs} />
       ${modeLabel(mode) && allMatches && allMatches.length && !homeMatches.length
         ? html`<${EmptyMode} scope=${modeLabel(mode)} onReset=${function () { setMode('all'); }} />`
@@ -302,15 +304,16 @@ export function Report({ data, userKey, actions }) {
 
   if (view === 'classrecord') {
     return html`<${AppShell} nav=${nav} trailing=${reanalyzeButton(actions)} onPull=${pullAction(actions)} canPull=${actions.canReanalyze}>
-      <button type="button" class="search-back" data-ui="classrecord-back" aria-label="その他に戻る" onClick=${function () { nav.onNavigate('more'); }}>
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>その他</button>
+      ${backToMore('classrecord-back', nav)}
       <${ClassRecordView} record=${classRecord} analyzedCount=${(allMatches || []).length} />
     </${AppShell}>`;
   }
 
+  if (view === 'guide') return guideScreen(nav);
+
   if (view === 'more') {
     return html`<${AppShell} nav=${nav}>
-      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} />
+      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} onGuide=${function () { nav.onNavigate('guide'); }} />
     </${AppShell}>`;
   }
 
@@ -354,6 +357,16 @@ export function Report({ data, userKey, actions }) {
     ${pane}
     <${NoteSheet} notes=${notes} choices=${noteChoices} />
   </${AppShell}>`;
+}
+
+function backToMore(ui, nav) {
+  return html`<button type="button" class="search-back" data-ui=${ui} aria-label="その他に戻る" onClick=${function () { nav.onNavigate('more'); }}>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>その他</button>`;
+}
+
+// 試合データが要らないので、読み込み中(Skeleton)でも同じものを出す
+function guideScreen(nav) {
+  return html`<${AppShell} nav=${nav}>${backToMore('guide-back', nav)}<${GuideView} /></${AppShell}>`;
 }
 
 // 日付指定で期間内の試合が0件のとき、本文の代わりに出す(絞り込み行は本物のまま残し、期間を変えて戻れる)
@@ -400,9 +413,10 @@ export function Skeleton({ actions, nav }) {
       <div class="panel">${bar('30%', 16, 14)}${bar('100%', 160)}</div>
     </${AppShell}>`;
   }
+  if (n.view === 'guide') return guideScreen(n);
   if (n.view === 'more') {
     return html`<${AppShell} nav=${n}>
-      <${MoreView} shareData=${null} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { n.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { n.onNavigate('classrecord'); }} />
+      <${MoreView} shareData=${null} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { n.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { n.onNavigate('classrecord'); }} onGuide=${function () { n.onNavigate('guide'); }} />
     </${AppShell}>`;
   }
   return html`<${AppShell} filters=${filters} tabs=${tabs} nav=${n}>

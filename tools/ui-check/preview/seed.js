@@ -3,6 +3,9 @@ import { generateMatches, classRecord, USER_KEY, SCHEMA_VERSION } from './fixtur
 import { currentPlayDay } from '/analysis/today.js';
 
 var matches = generateMatches();
+// ?guide=1 は使い方の案内をまだ見ていない端末を再現する。他の画面では案内を出さない
+if (new URLSearchParams(location.search).get('guide') === '1') localStorage.removeItem('catalyzer_guide_seen');
+else localStorage.setItem('catalyzer_guide_seen', '1');
 // ?today=N は最後の N 試合を今日、その前の10試合を2日前に移し、今日の成績を再現する
 var todayN = Number(new URLSearchParams(location.search).get('today'));
 if (todayN > 0) {
