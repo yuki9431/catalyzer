@@ -102,6 +102,7 @@ describe('contrast', () => {
     const rule = (sel) => { const i = s.indexOf('\n' + sel + ' {'); assert.ok(i >= 0, sel); return s.slice(i, s.indexOf('}', i)); };
     assert.match(rule('.gantt-death'), /text-shadow: 1px 0 var\(--bg\)/);
     ['.gantt-ov-hit', '.gantt-death-hit'].forEach((sel) => assert.match(rule(sel), /var\(--terrible-a15\)\), var\(--bg\); box-shadow: 0 0 0 1px var\(--bg\)/, sel));
+    assert.match(rule('.gantt-legend-swatch.gantt-death'), /position: static/);
     assert.match(rule('.gantt-ex'), /border: 1px solid var\(--gantt-ex-border\)/);
   });
 
