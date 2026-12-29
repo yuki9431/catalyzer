@@ -1190,25 +1190,66 @@ export function computeGameDuration(matches) {
   return { total: data.length, by_duration: byDuration, avg_win_sec: avgSec(true), avg_lose_sec: avgSec(false) };
 }
 
+// player_name -> team_name（team_nameは空文字の場合あり）
+function teamNames(tagPartners) {
+  var teamOf = {};
+  (tagPartners || []).forEach(function (tp) { teamOf[tp.player_name] = tp.team_name; });
+  return teamOf;
+}
+
+// 相方をまとめるキー。チーム名があれば同一チームで統合し（このゲームは名前が可変
+// のため、名前変更をまたいで同一相方として扱える）、チーム名が未設定（空 or デフォルトの
+// NO_NAME_TAG）の相方は別々の相方なので統合せずプレイヤー名ごとに集計する。
+var NO_NAME_TAG = 'NO_NAME_TAG';
+function partnerKey(name, teamOf) {
+  var team = Object.prototype.hasOwnProperty.call(teamOf, name) ? teamOf[name] : '';
+  return team && team !== NO_NAME_TAG ? 'team:' + team : 'player:' + name;
+}
+
+// 相方で絞る選択肢 [{key, name, matches}]。試合数の多い順。名前は最新の試合のもの。1〜2試合だけの相方は数が多いので出さない
+export var PARTNER_CHOICE_MIN = 3;
+export function partnerChoices(matches, tagPartners) {
+  var teamOf = teamNames(tagPartners), groups = {};
+  matches.forEach(function (m) {
+    if (!m.partner_name) return;
+    var key = partnerKey(m.partner_name, teamOf);
+    var g = groups[key] || (groups[key] = { key: key, name: '', matches: 0, date: '' });
+    g.matches++;
+    if (m.date >= g.date) { g.date = m.date; g.name = m.partner_name; }
+  });
+  return Object.keys(groups).map(function (k) { return groups[k]; }).filter(function (g) { return g.matches >= PARTNER_CHOICE_MIN; })
+    .sort(function (a, b) { return b.matches - a.matches || (a.date < b.date ? 1 : -1); })
+    .map(function (g) { return { key: g.key, name: g.name, matches: g.matches }; });
+}
+
+export function filterByPartner(matches, key, tagPartners) {
+  if (!key) return matches;
+  var teamOf = teamNames(tagPartners);
+  return matches.filter(function (m) { return !!m.partner_name && partnerKey(m.partner_name, teamOf) === key; });
+}
+
+// シャッフルと固定の比較 {shuffle, fixed}。どちらかの試合が無ければ null
+export function computeModeCompare(matches) {
+  function stats(mode) {
+    var ms = filterByMode(matches, mode);
+    var fall = computeFallOrder(ms);
+    return ms.length ? { basic: computeBasicStats(ms), first_fall_rate: fall ? fall.first_fall.rate : null } : null;
+  }
+  var shuffle = stats('shuffle'), fixed = stats('fixed');
+  return shuffle && fixed ? { shuffle: shuffle, fixed: fixed } : null;
+}
+
 export function computeFixedPartners(matches, tagPartners) {
   if (!tagPartners || !tagPartners.length) {
     return { notice: 'タッグ情報が見つかりませんでした。フレンドを登録してタッグを組むと、固定相方の詳細分析が利用できます。', partners: [] };
   }
-  // player_name -> team_name（team_nameは空文字の場合あり）
-  var teamOf = {};
-  tagPartners.forEach(function (tp) { teamOf[tp.player_name] = tp.team_name; });
-  // 相方の試合をグループ化する。チーム名があれば同一チームで統合し（このゲームは名前が可変
-  // のため、名前変更をまたいで同一相方として扱える）、チーム名が未設定（空 or デフォルトの
-  // NO_NAME_TAG）の相方は別々の相方なので統合せずプレイヤー名ごとに集計する。
-  var NO_NAME_TAG = 'NO_NAME_TAG';
+  var teamOf = teamNames(tagPartners);
   var fixedMatches = {};   // key -> matches[]
   matches.forEach(function (d) {
     // タッグ登録済みの相手とシャッフルで偶然組んだ試合は固定に数えない（形式不明の試合は従来どおり）
     if (d.mode === 'shuffle') return;
     if (!Object.prototype.hasOwnProperty.call(teamOf, d.partner_name)) return;
-    var team = teamOf[d.partner_name];
-    var named = team && team !== NO_NAME_TAG;
-    var key = named ? 'team:' + team : 'player:' + d.partner_name;
+    var key = partnerKey(d.partner_name, teamOf);
     if (!fixedMatches[key]) fixedMatches[key] = [];
     fixedMatches[key].push(d);
   });

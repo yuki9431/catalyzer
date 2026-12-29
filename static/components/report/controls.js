@@ -3,6 +3,7 @@ import { Chip, ToggleGroup } from '../parts.js';
 import { RangeCalendar } from '../ui.js';
 import { Popover, usePopover } from '../popover.js';
 import { MODE_LABELS, modeLabel } from '../../lib/match.js';
+import { PARTNER_CHOICE_MIN } from '../../analysis/stats.js';
 
 export var PERIOD_KEYS = ['all', '90d', '60d', '30d', '14d', '7d', '3d', '1d'];
 
@@ -152,33 +153,52 @@ export function PeriodSelector({ periods, selected, onSelect, userKey, onCustomR
   </div>`;
 }
 
+var LIST_OPTIONS = [{ value: 'ms', label: '機体' }, { value: 'partner', label: '相方' }];
 var MODE_OPTIONS = [{ value: 'all', label: '全形式' }, { value: 'shuffle', label: MODE_LABELS.shuffle }, { value: 'fixed', label: MODE_LABELS.fixed }];
 
 // 未選択はシートの中身を名乗り、選んだら選んだものを出す。絞り込み行を1段に収めるため形式は略称(ui-check の oneRow で検査)
 var CHIP_MODE_LABELS = { shuffle: 'シャフ', fixed: '固定' };
 export var MS_CHIP_DEFAULT = '機体・形式';
-function msChipLabel(selected, mode) {
+// 相方も選ぶと3つを並べきれないので、2つ以上なら件数だけを出す
+export function msChipLabel(selected, mode, partner) {
+  if (partner) {
+    var n = 1 + (selected ? 1 : 0) + (modeLabel(mode) ? 1 : 0);
+    return n > 1 ? '絞り込み' + n + '件' : '相方1人';
+  }
   var m = modeLabel(mode) ? CHIP_MODE_LABELS[mode] : '';
   if (selected) return m ? '1機・' + m : '1機選択';
   return m || MS_CHIP_DEFAULT;
 }
 
 // onMode を渡すとシートの先頭で対戦形式も選べる(絞り込み行を1段に収めるため同居させる)
-export function MsSelector({ entries, selected, onSelect, mode, onMode }) {
+// partners を渡すと、一覧を機体と相方で切り替えて相方でも絞れる
+export function MsSelector({ entries, selected, onSelect, mode, onMode, partners, partner, onPartner }) {
+  var listRef = useState('ms');
+  var hasPartners = !!onPartner && (partners.length > 0 || !!partner);
+  var list = hasPartners ? listRef[0] : 'ms';
   var pop = usePopover({ mode: 'sheet-bottom', lockScroll: true });
   var isOpen = pop.isOpen;
-  var label = msChipLabel(selected, mode);
-  var isSelected = !!selected || !!modeLabel(mode);
+  var label = msChipLabel(selected, mode, partner);
+  var isSelected = !!selected || !!modeLabel(mode) || !!partner;
   return html`<div class="ms-topbar-wrap" ref=${pop.rootRef}>
     <${Chip} ui="ms-trigger" expanded=${isOpen} active=${isSelected} onClick=${pop.toggle}><span class="ui-chip-text">${label}</span></${Chip}>
-    <${Popover} pop=${pop} panelClass="ms-topbar-dropdown" backdropClass="ms-topbar-backdrop" ui="ms-panel" title=${onMode ? '対戦形式・機体' : '機体'}>
+    <${Popover} pop=${pop} panelClass="ms-topbar-dropdown" backdropClass="ms-topbar-backdrop" ui="ms-panel" title=${(onMode ? '対戦形式・機体' : '機体') + (hasPartners ? '・相方' : '')}>
       ${onMode && html`<div class="ms-topbar-mode"><${ToggleGroup} ui="mode-toggle" label="対戦形式" options=${MODE_OPTIONS} value=${modeLabel(mode) ? mode : 'all'} onChange=${onMode} /></div>`}
+      ${hasPartners && html`<div class="ms-topbar-mode"><${ToggleGroup} ui="filter-list" label="選ぶもの" options=${LIST_OPTIONS} value=${list} onChange=${listRef[1]} /></div>`}
+      ${list === 'partner' ? html`
+      <button data-ui="partner-item" class=${'ms-topbar-item' + (!partner ? ' active' : '')}
+        onClick=${function () { onPartner(null); pop.close(); }}>全ての相方</button>
+      ${partners.map(function (p) {
+        return html`<button data-ui="partner-item" class=${'ms-topbar-item' + (partner === p.key ? ' active' : '')}
+          onClick=${function () { onPartner(p.key); pop.close(); }}>${p.name} <span style="color:var(--muted)">(${p.matches}戦)</span></button>`;
+      })}
+      <p class="ms-topbar-note">${PARTNER_CHOICE_MIN}試合以上組んだ相方を出しています</p>` : html`
       <button data-ui="ms-item" class=${'ms-topbar-item' + (!selected ? ' active' : '')}
         onClick=${function () { onSelect(null); pop.close(); }}>全機体</button>
       ${entries.map(function (e) {
         return html`<button data-ui="ms-item" class=${'ms-topbar-item' + (selected === e.name ? ' active' : '')}
           onClick=${function () { onSelect(e.name); pop.close(); }}>${e.name} <span style="color:var(--muted)">(${e.matches}戦)</span></button>`;
-      })}
+      })}`}
     </${Popover}>
   </div>`;
 }

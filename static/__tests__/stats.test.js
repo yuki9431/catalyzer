@@ -30,6 +30,9 @@ import {
   computeGameDuration,
   computeFixedPartners,
   computeOpponentGrade,
+  computeModeCompare,
+  filterByPartner,
+  partnerChoices,
   opponentGradeBand,
   burstKpi,
   enemyKpi,
@@ -463,6 +466,31 @@ describe('computeDmgContribution', function () {
 });
 
 // --- computeTeamDeathsImpact ---
+
+describe('相方での絞り込み', function () {
+  function rows(name, n, day, over) { return Array.from({ length: n }, function (_, i) { return makeMatch(Object.assign({ partner_name: name, date: '2026-06-' + day + ' 20:0' + i }, over)); }); }
+  var TAGS = [{ player_name: '旧名', team_name: 'チームA' }, { player_name: '新名', team_name: 'チームA' }, { player_name: '無名', team_name: 'NO_NAME_TAG' }];
+  it('試合数の多い順に、3試合以上の相方だけを出す。同じチームは名前が変わっても1人にまとめ、最新の名前を出す', function () {
+    var ms = rows('新名', 2, '10').concat(rows('旧名', 2, '01'), rows('無名', 3, '05'), rows('野良', 2, '05'), rows('', 5, '05'), rows('常連', 6, '03'));
+    assert.deepEqual(partnerChoices(ms, TAGS), [{ key: 'player:常連', name: '常連', matches: 6 }, { key: 'team:チームA', name: '新名', matches: 4 }, { key: 'player:無名', name: '無名', matches: 3 }]);
+    partnerChoices(ms, TAGS).forEach(function (c) { assert.equal(filterByPartner(ms, c.key, TAGS).length, c.matches, c.name); });
+    assert.equal(filterByPartner(ms, null, TAGS), ms);
+  });
+  it('タッグ情報が無くても名前で絞れる', function () {
+    assert.deepEqual(partnerChoices(rows('constructor', 3, '01'), null), [{ key: 'player:constructor', name: 'constructor', matches: 3 }]);
+    assert.equal(filterByPartner(rows('旧名', 3, '01'), 'player:旧名', undefined).length, 3);
+  });
+});
+
+describe('computeModeCompare', function () {
+  it('形式ごとに集計し、形式不明は含めない。片方しか無ければ null', function () {
+    var ms = [makeMatch({ mode: 'shuffle', win: true }), makeMatch({ mode: 'shuffle', win: false }), makeMatch({ mode: 'fixed', win: true }), makeMatch({ win: false })];
+    var r = computeModeCompare(ms);
+    assert.deepEqual([r.shuffle.basic.matches, r.shuffle.basic.win_rate, r.fixed.basic.matches, r.fixed.basic.win_rate], [2, 50, 1, 100]);
+    assert.equal(r.fixed.first_fall_rate, null);
+    assert.equal(computeModeCompare(ms.slice(0, 2)), null);
+  });
+});
 
 describe('computeTeamDeathsImpact', function () {
   function findGroup(result, self) {

@@ -1,5 +1,5 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../htm-preact-standalone.js';
-import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays } from '../../analysis/stats.js';
+import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeModeCompare, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPartner, filterByPlayDays, partnerChoices } from '../../analysis/stats.js';
 import { computeActionPlan } from '../../analysis/coach.js';
 import { buildReportMarkdown, exportMsOptions } from '../../analysis/report-export.js';
 import { emptyFilters } from '../../analysis/search.js';
@@ -30,9 +30,10 @@ var TAB_DEFS = [
 ];
 
 // 要約の上に出す対象範囲。期間・対戦形式・機体・勝敗レンズを「・」で連結する
-function scopeText(periodKey, periods, ms, lens, mode) {
+function scopeText(periodKey, periods, ms, lens, mode, partnerName) {
   var parts = [periodKey === 'all' ? '全期間' : periodKey === 'custom' ? (periods.custom ? periods.custom.label : '日付指定') : '直近' + periods[periodKey].label];
   if (modeLabel(mode)) parts.push(modeLabel(mode));
+  if (partnerName) parts.push('相方 ' + partnerName);
   if (ms) parts.push(ms);
   if (lens === 'win') parts.push('勝利のみ');
   else if (lens === 'loss') parts.push('敗北のみ');
@@ -59,6 +60,9 @@ export function Report({ data, userKey, actions }) {
   var activeTab = tabRef[0], setActiveTab = tabRef[1];
   var msRef = useState(null);
   var selectedMs = msRef[0], setSelectedMs = msRef[1];
+  // 相方はレポートだけの絞り込み(ホーム・試合一覧とは共有しない)
+  var partnerRef = useState(null);
+  var partner = partnerRef[0], setPartner = partnerRef[1];
   var lensRef = useState('all');
   var lens = lensRef[0], setLens = lensRef[1];
   var periodOpenRef = useState(0);
@@ -168,6 +172,11 @@ export function Report({ data, userKey, actions }) {
     // 対戦形式は期間と同じく母集団を絞る(機体一覧の件数・機体別比較も形式で揃える)
     var modeFiltered = filterByMode(periodFiltered, mode);
     if (!modeFiltered.length) return { empty: true, emptyMode: true };
+    var choices = partnerChoices(modeFiltered, tagPartners);
+    var withPartner = filterByPartner(modeFiltered, partner, tagPartners);
+    // 次の描画で相方を解除する。機体の選択まで外れないよう、機体の一覧は残す
+    if (!withPartner.length) return { emptyPartner: true, partners: choices, ms_summary: computeMsSummary(modeFiltered) };
+    modeFiltered = withPartner;
     var msSummary = computeMsSummary(modeFiltered);
     var shareItems = computeShareData(periodFiltered);
     var filtered = modeFiltered;
@@ -175,10 +184,12 @@ export function Report({ data, userKey, actions }) {
     // 勝敗レンズ: 選択時はレポート全体を勝ち/負け試合のみに絞る（MS一覧・共有データは母集団のまま）
     if (lens === 'win') filtered = filtered.filter(function (m) { return m.win; });
     else if (lens === 'loss') filtered = filtered.filter(function (m) { return !m.win; });
-    if (!filtered.length) return { ms_summary: msSummary, share_data: shareItems };
+    if (!filtered.length) return { ms_summary: msSummary, share_data: shareItems, partners: choices };
     return {
       ms_summary: msSummary,
       share_data: shareItems,
+      partners: choices,
+      mode_compare: lens === 'all' ? computeModeCompare(filtered) : null,
       time_of_day: computeTimeOfDay(filtered),
       day_of_week: computeDayOfWeek(filtered),
       daily_trend: computeDailyTrend(filtered, selectedPeriod === 'custom'),
@@ -205,7 +216,7 @@ export function Report({ data, userKey, actions }) {
       game_duration: computeGameDuration(filtered),
       fixed_partners: computeFixedPartners(filtered, tagPartners),
     };
-  }, [allMatches, selectedPeriod, selectedMs, lens, mode, tagPartners, customRange]);
+  }, [allMatches, selectedPeriod, selectedMs, lens, mode, partner, tagPartners, customRange]);
 
   var msStats = (frontendData && frontendData.ms_summary) || {};
   var msEntries = useMemo(function () {
@@ -218,6 +229,17 @@ export function Report({ data, userKey, actions }) {
   useEffect(function () {
     if (view === 'report' && selectedMs && !msStats[selectedMs]) setSelectedMs(null);
   }, [msStats, view]);
+
+  // 選んだ相方の試合が期間・形式の変更で無くなったら、機体と同じく解除する
+  useEffect(function () {
+    if (partner && frontendData && frontendData.emptyPartner) setPartner(null);
+  }, [frontendData]);
+  var partnerList = (frontendData && frontendData.partners) || [];
+  var partnerName = useMemo(function () {
+    if (!partner) return '';
+    var c = partnerChoices(allMatches || [], tagPartners).find(function (p) { return p.key === partner; });
+    return c ? c.name : '';
+  }, [partner, allMatches, tagPartners]);
 
   var shareData = (frontendData && frontendData.share_data) || [];
   var exportReport = useMemo(function () {
@@ -339,7 +361,7 @@ export function Report({ data, userKey, actions }) {
   var filters = html`<div class="controls-row" data-ui="filter-bar">
         <${PeriodSelector} periods=${periods} selected=${selectedPeriod} onSelect=${setSelectedPeriod}
           userKey=${userKey} onCustomReport=${handleCustomReport} openSignal=${periodOpen} customRange=${customRange} />
-        <${MsSelector} entries=${msEntries} selected=${selectedMs} onSelect=${setSelectedMs} mode=${mode} onMode=${setMode} />
+        <${MsSelector} entries=${msEntries} selected=${selectedMs} onSelect=${setSelectedMs} mode=${mode} onMode=${setMode} partners=${partnerList} partner=${partner} onPartner=${setPartner} />
         <${LensToggle} lens=${lens} onSelect=${setLens} />
         ${reanalyzeButton(actions)}
       </div>`;
@@ -349,7 +371,7 @@ export function Report({ data, userKey, actions }) {
       })}</div>`;
 
   return html`<${AppShell} filters=${filters} tabs=${tabs} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} nav=${nav}>
-    ${!frontendData.empty && html`<${ReportSummary} activeTab=${activeTab} frontendData=${frontendData} scope=${scopeText(selectedPeriod, periods, selectedMs, lens, mode)} />`}
+    ${!frontendData.empty && html`<${ReportSummary} activeTab=${activeTab} frontendData=${frontendData} scope=${scopeText(selectedPeriod, periods, selectedMs, lens, mode, partnerName)} />`}
 
     ${pane}
     <${NoteSheet} notes=${notes} choices=${noteChoices} />

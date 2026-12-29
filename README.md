@@ -130,6 +130,7 @@
 │   ├── __tests__/                 # JSユニットテスト（Node.js組み込みテストランナー。contrast.test はダーク・ライトのコントラスト、typography.test は14px 下限を検査）
 │   │   ├── stats.test.js          # stats.js テスト
 │   │   ├── coach.test.js          # coach.js テスト
+│   │   ├── controls.test.js       # 絞り込みのボタンの表示テスト
 │   │   ├── patterns.test.js       # patterns.js テスト
 │   │   ├── streak.test.js         # 連勝数（match.js の winStreaks）テスト
 │   │   ├── today.test.js          # today.js テスト

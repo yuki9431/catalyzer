@@ -69,6 +69,26 @@ function BasicLensSection({ basic, pattern, lens }) {
   </div>`;
 }
 
+// 急募(シャッフル)と店外(固定)で課題が違うので並べて比べる(#786)
+var FEW_MATCHES = 10;
+function ModeCompare({ data }) {
+  function row(label, get) { return [label, get(data.shuffle), get(data.fixed)]; }
+  function basic(key, fmt) { return function (s) { return s.basic[key] == null ? '-' : fmt(s.basic[key]); }; }
+  return html`<${Panel} title="シャッフルと固定の比較">
+    <${Table} headers=${['項目', 'シャッフル', '固定']} rows=${[
+      row('試合数', function (s) { return s.basic.matches + '戦' + (s.basic.matches < FEW_MATCHES ? '（少ない）' : ''); }),
+      row('勝率', basic('win_rate', colorPct)),
+      row('平均与ダメージ', basic('avg_dmg_given', colorDmgGiven)),
+      row('平均被ダメージ', basic('avg_dmg_taken', colorDmgTaken)),
+      row('与被ダメ比', basic('dmg_efficiency', function (n) { return colorDE(n, 3); })),
+      row('平均被撃墜', basic('avg_deaths', colorDeaths)),
+      row('先落ちした試合の割合', function (s) { return s.first_fall_rate == null ? '-' : s.first_fall_rate.toFixed(1) + '%'; }),
+      row('平均覚醒回数', basic('avg_bursts', colorBursts)),
+    ]} />
+    <${Tips} tips=${['上の「機体・形式」で形式や相方を選ぶと、全てのタブをその試合だけで見られます', '形式が分からない試合は含めていません']} />
+  <//>`;
+}
+
 // 機体別の勝率比較に並べる最低試合数
 var msCompareMinMatches = 10;
 
@@ -101,6 +121,8 @@ export function OverviewPane({ pd, selectedMs, lens, frontendData, msNational })
     ${pd.basic_stats && html`<${Panel} title="基本データ">
       <${BasicLensSection} basic=${pd.basic_stats} pattern=${pd.win_loss_pattern} lens=${lens} />
     <//>`}
+
+    ${frontendData.mode_compare && html`<${ModeCompare} data=${frontendData.mode_compare} />`}
 
     ${selectedMs && selNatl && lens === 'all' && pd.basic_stats && html`<${Panel} title="全国平均との比較">
       <${Table} headers=${['機体名', '勝率', '全国平均', '差']} rows=${[[selectedMs, colorPct(pd.basic_stats.win_rate), colorPct(selNatl.win_rate), signed(pd.basic_stats.win_rate - selNatl.win_rate)]]} />
