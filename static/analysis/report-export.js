@@ -103,7 +103,7 @@ function winLoss(ms) {
 function enemies(ms) {
   var e = computeEnemyMatchup(ms, MIN_ROW);
   var rows = e.strong.concat(e.even, e.weak).sort(function (a, b) { return b.matches - a.matches || (a.ms < b.ms ? -1 : 1); }).slice(0, MAX_ENEMY);
-  return '敵機ごとに、その機体が相手チームにいた試合を数える(相手が2機とも同じ機体の試合は2回数える。' + MIN_ROW + '試合以上・試合数の多い順に' + MAX_ENEMY + '機まで)。\n\n' +
+  return '敵機ごとに、その機体が相手チームにいた試合を数える(相手が2機とも同じ機体の試合も1回と数える。' + MIN_ROW + '試合以上・試合数の多い順に' + MAX_ENEMY + '機まで)。\n\n' +
     table(['敵機', '試合', '勝率', '与被ダメ比'], rows.map(function (r) { return [r.ms, r.matches, pct(r.win_rate), n2(r.dmg_efficiency)]; }));
 }
 

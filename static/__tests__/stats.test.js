@@ -10,6 +10,7 @@ import {
   computeBasicStats,
   computeWinLossPattern,
   computeEnemyMatchup,
+  computeShareData,
   computePartner,
   computeCostPair,
   computeMsPair,
@@ -333,6 +334,26 @@ describe('computeEnemyMatchup', function () {
     for (var i = 0; i < 5; i++) matches.push(makeMatch({ win: false, opponent1_ms: '強い敵', opponent2_ms: 'ザコ' }));
     var result = computeEnemyMatchup(matches, 3);
     assert.ok(result.strong.length > 0 || result.weak.length > 0 || result.even.length > 0);
+  });
+
+  it('相手2機が同じ機体の試合を1回だけ数える(#714)', function () {
+    var matches = makeMatches(5, { win: true, opponent1_ms: '同機', opponent2_ms: '同機' })
+      .concat(makeMatches(5, { win: false, opponent1_ms: '同機', opponent2_ms: '別機' }));
+    var r = computeEnemyMatchup(matches, 3).even.find(function (e) { return e.ms === '同機'; });
+    assert.deepEqual([r.matches, r.win_rate], [10, 50]);
+  });
+
+  it('共有データの得意・苦手も同機体2機を1回だけ数える(#714)', function () {
+    var matches = makeMatches(4, { win: true, opponent1_ms: '同機', opponent2_ms: '同機' });
+    var strong = computeShareData(matches).find(function (i) { return i.type === 'strong_enemy'; });
+    assert.deepEqual([strong.enemy, strong.count], ['同機', 4]);
+  });
+
+  it('7勝3敗は70%', function () {
+    var matches = makeMatches(7, { win: true, opponent1_ms: '敵', opponent2_ms: '' })
+      .concat(makeMatches(3, { win: false, opponent1_ms: '敵', opponent2_ms: '' }));
+    var r = computeEnemyMatchup(matches, 3).strong[0];
+    assert.deepEqual([r.matches, r.win_rate], [10, 70]);
   });
 
   it('respects minMatches', function () {
