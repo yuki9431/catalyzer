@@ -108,12 +108,12 @@ func TestLoadWeeklyHistory_RealFile(t *testing.T) {
 	for i, week := range h.Weeks {
 		outliers := 0
 		for _, rates := range h.WinRate {
-			if r := rates[i]; r != nil && (*r < 20 || *r > 80) {
+			if r := rates[i]; r != nil && (*r < 30 || *r > 70) {
 				outliers++
 			}
 		}
 		if outliers*20 > len(h.WinRate) {
-			t.Errorf("%s の週は %d 機体の勝率が20〜80の外。試合の少ない日の値が混ざっている", week, outliers)
+			t.Errorf("%s の週は %d 機体の勝率が30〜70の外。試合の少ない日の値が混ざっている", week, outliers)
 		}
 	}
 }
