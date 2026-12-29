@@ -220,9 +220,9 @@ export function Report({ data, userKey, actions }) {
   }, [msStats, view]);
 
   var shareData = (frontendData && frontendData.share_data) || [];
-  // 共有に入れる課題。最多使用の機体を、ホームのミッションと同じく全期間で診断する。その機体に課題が無ければ全機体で診断する
+  // 共有に入れる課題。最多使用の機体を、全期間・全形式の試合で診断する(共有の戦績も形式では絞らない)。その機体に課題が無ければ全機体で診断する
   var shareMs = shareData.length && shareData[0].type === 'top_ms' ? shareData[0].ms : null;
-  var shareMissions = useMemo(function () { return shareMs ? computeShareMissions(allMatches || [], shareMs) : null; }, [allMatches, shareMs]);
+  var shareMissions = useMemo(function () { return view === 'more' && shareMs ? computeShareMissions(allMatches || [], shareMs) : null; }, [allMatches, shareMs, view === 'more']);
   var exportReport = useMemo(function () {
     if (!allMatches || !allMatches.length) return null;
     return { msOptions: function (period) { return exportMsOptions(allMatches, period); }, build: function (scope) { return buildReportMarkdown(allMatches, tagPartners, new Date(), scope); } };

@@ -99,7 +99,7 @@ export var SVG_LINE = '<svg viewBox="0 0 24 24"><path d="M19.365 9.863c.349 0 .6
 export var SVG_COPY = '<svg viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>';
 export var SVG_CHECK = '<svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
 
-// X の投稿の長さ。日本語や絵文字は1字で2、URL は長さによらず23と数え、上限は280
+// X の投稿の長さ。日本語や絵文字は1字で2(結合した絵文字は多めに数える)、URL は長さによらず23と数え、上限は280
 export var X_TEXT_MAX = 280;
 var X_URL_LENGTH = 23;
 export function xTextLength(text) {
@@ -127,11 +127,11 @@ export function buildShareText(items, missions) {
   var lines = items.map(shareLine).filter(Boolean);
   var titles = missions ? missions.titles.slice(0, SHARE_MISSIONS_MAX) : [];
   function build() {
-    var head = titles.length ? ['📝 ' + (missions.ms ? missions.ms + 'の課題' : '今の課題')].concat(titles.map(function (t, i) { return CIRCLED[i] + t; })) : [];
+    var head = titles.length ? ['📝 ' + (missions.ms ? missions.ms + 'の課題' : '全機体の課題')].concat(titles.map(function (t, i) { return CIRCLED[i] + t; })) : [];
     return ['【EXVS2IB 戦績診断】'].concat(lines, head, ['', '▶ 自分も診断してみる', location.origin]).join('\n');
   }
   var text = build();
-  while (titles.length && xTextLength(text) > X_TEXT_MAX) {
+  while (xTextLength(text) > X_TEXT_MAX && (lines.length || titles.length)) {
     if (lines.length) lines.pop();
     else titles = titles.slice(0, -1);
     text = build();

@@ -125,7 +125,7 @@ function CopyButton({ text }) {
   </button>`;
 }
 
-// missions = {ms, titles} は最多使用の機体の課題(影響度の大きい順)。何件入れるかを選べる
+// missions = {ms, titles} は課題(影響度の大きい順)。ms が null なら全機体の課題。何件入れるかを選べる
 function ShareArea({ shareData, missions }) {
   var countRef = useState(0);
   if (!shareData || !shareData.length) return null;

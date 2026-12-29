@@ -13,19 +13,23 @@ describe('buildShareText', function () {
   before(function () { globalThis.location = { origin: 'https://example.com' }; });
   after(function () { delete globalThis.location; });
   it('課題を選ばなければ戦績だけを出す', function () {
-    var t = buildShareText(ITEMS, null);
-    assert.ok(t.includes('⚔ エアリアルの与被ダメ比: 0.938（被ダメが上回ってます）'));
-    assert.ok(!t.includes('課題'));
+    assert.equal(buildShareText(ITEMS, null), ['【EXVS2IB 戦績診断】', '🤖 最多使用: エアリアル（120戦）', '💪 ガルーダ零相手に勝率67%！', '😈 ミニマルガードに勝率35%...天敵かも', '⚔ エアリアルの与被ダメ比: 0.938（被ダメが上回ってます）', '', '▶ 自分も診断してみる', 'https://example.com'].join('\n'));
+    assert.ok(buildShareText([{ type: 'dmg_efficiency', ms: 'A', value: 1 }], null).includes('⚔ Aの与被ダメ比: 1（与ダメが上回ってます）'));
+  });
+  it('課題を選ばなくても、X の上限を超えるときは戦績の行を後ろから外す', function () {
+    var long = 'あ'.repeat(28), t = buildShareText([{ type: 'top_ms', ms: long, count: 120 }, { type: 'strong_enemy', enemy: long, wr: 67 }, { type: 'weak_enemy', enemy: long, wr: 35 }, { type: 'dmg_efficiency', ms: long, value: 0.938 }], null);
+    assert.ok(xTextLength(t) <= X_TEXT_MAX);
+    assert.ok(t.includes('最多使用') && t.includes('💪') && !t.includes('⚔'));
   });
   it('選んだ課題を順に入れる。機体を絞らない課題は機体名を付けない', function () {
     assert.ok(buildShareText(ITEMS.slice(0, 1), { ms: 'エアリアル', titles: ['2落ちしない', '1機目で覚醒する'] }).includes('📝 エアリアルの課題\n①2落ちしない\n②1機目で覚醒する\n'));
-    assert.ok(buildShareText(ITEMS.slice(0, 1), { ms: null, titles: ['2落ちしない'] }).includes('📝 今の課題\n①2落ちしない\n'));
+    assert.ok(buildShareText(ITEMS.slice(0, 1), { ms: null, titles: ['2落ちしない'] }).includes('📝 全機体の課題\n①2落ちしない\n'));
   });
   it('X の上限を超えるときは、課題を残して戦績の行を後ろから外す', function () {
     var titles = ['1機目で覚醒を使ってから落ちる', '被ダメを1050以下に抑える', '後のコストで覚醒を使わずに負けない'];
     var t = buildShareText(ITEMS, { ms: 'エアリアル', titles: titles });
     titles.forEach(function (x) { assert.ok(t.includes(x), x); });
-    assert.ok(t.includes('最多使用') && !t.includes('与被ダメ比'));
+    assert.ok(t.includes('最多使用') && t.includes('💪') && !t.includes('与被ダメ比'));
     assert.ok(xTextLength(t) <= X_TEXT_MAX);
   });
   it('課題だけで上限を超えるなら、課題も後ろから外す', function () {
