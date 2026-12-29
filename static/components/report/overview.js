@@ -72,7 +72,7 @@ function BasicLensSection({ basic, pattern, lens }) {
 
 function SameCostCompare({ groups, narrowed }) {
   return html`<div data-ui="same-cost"><${Panel} title="同じコストの機体を比べる">
-    <p class="more-lead">右の数字は「補正後の勝率」です。試合の少ない機体が極端な順位にならないよう、試合が少ないほど同じコスト全体の勝率に近づけています。</p>
+    <p class="more-lead">右の数字は「補正後の勝率」です。試合の少ない機体が極端な順位にならないよう、試合が少ないほど同じコスト全体の勝率に近づけています。5戦以上乗った機体だけを並べています。</p>
     ${groups.map(function (g) {
       return html`<h3>コスト${g.cost}</h3>
         <${WinRateRowList} entries=${g.rows.map(function (r) {

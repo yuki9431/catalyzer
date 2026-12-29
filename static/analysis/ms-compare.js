@@ -36,7 +36,7 @@ function advise(rows, base) {
 export function adviceTips(g, narrowed) {
   var a = g.advice, tips = [];
   if (a.best) tips.push('コスト' + g.cost + 'で' + ENOUGH + '戦以上乗った機体の中では、**' + a.best + '**の勝率が最も高く出ています');
-  if (a.unclear) tips.push('コスト' + g.cost + 'で' + ENOUGH + '戦以上乗った機体の勝率に、まだはっきりした差は出ていません');
+  if (a.unclear) tips.push('コスト' + g.cost + 'で' + ENOUGH + '戦以上乗った機体のうち、どれが一番かはまだはっきりしません');
   if (a.few) {
     tips.push(narrowed ? '**' + a.few.ms + '**は、この絞り込みでは' + a.few.matches + '戦と少ないので、期間や形式を広げて比べてください'
       : '**' + a.few.ms + '**は' + a.few.matches + '戦と少ないので、あと' + a.few.more + '戦ほど乗ってから判断するのがおすすめです');

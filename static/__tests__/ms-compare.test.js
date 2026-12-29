@@ -70,7 +70,7 @@ describe('adviceTips', function () {
   var FEW = { ms: 'B', matches: 13, more: 7 };
   it('勧める機体・判断の保留・試合の少ない機体を文にする', function () {
     assert.deepEqual(adviceTips({ cost: 3000, advice: { best: 'A', unclear: false, few: FEW } }, false), ['コスト3000で20戦以上乗った機体の中では、**A**の勝率が最も高く出ています', '**B**は13戦と少ないので、あと7戦ほど乗ってから判断するのがおすすめです']);
-    assert.deepEqual(adviceTips({ cost: 2000, advice: { best: null, unclear: true, few: null } }, false), ['コスト2000で20戦以上乗った機体の勝率に、まだはっきりした差は出ていません']);
+    assert.deepEqual(adviceTips({ cost: 2000, advice: { best: null, unclear: true, few: null } }, false), ['コスト2000で20戦以上乗った機体のうち、どれが一番かはまだはっきりしません']);
   });
   it('絞り込んでいるときは、残りの試合数を言わない', function () {
     assert.deepEqual(adviceTips({ cost: 3000, advice: { best: null, unclear: false, few: FEW } }, true), ['**B**は、この絞り込みでは13戦と少ないので、期間や形式を広げて比べてください']);
