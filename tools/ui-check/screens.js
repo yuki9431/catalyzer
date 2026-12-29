@@ -90,7 +90,7 @@ var SCREEN_DEFS = [
     required: [['#error [data-ui="notice"][role="status"]', '自動更新で最新の試合を取得中'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm'], ['[data-ui="skeleton"]']] },
   // 試合のキャッシュが消えた端末では、取得中でも案内の「再分析」を止めない(#485)
   { id: 'reanalyze-refreshing-nocache', viewport: M, full: false, start: 'report-session-empty-refreshing',
-    ops: [{ wait: ['#error [data-ui="notice-action"]', '再分析'] }, { click: ['#error [data-ui="notice-action"]', '再分析'] }, { wait: ['#error [data-ui="notice-action"]', '再分析'] }],
+    ops: [{ wait: ['#error [data-ui="notice-action"]', '再分析'] }, { click: ['#error [data-ui="notice-action"]', '再分析'] }, { waitGone: ['#error [data-ui="notice-action"]'] }, { wait: ['#error [data-ui="notice-action"]', '再分析'] }],
     required: [['#error [data-ui="notice"][role="status"]', '自動更新で最新の試合を取得中'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm'], ['[data-ui="skeleton"]']] },
   // 再分析中にログアウトしてすぐ分析しても、古い再分析の後始末が新しい分析の進捗を消さない(#503)
   { id: 'analyze-after-logout', viewport: M, full: false, start: 'report-session-scraping',
