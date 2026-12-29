@@ -126,6 +126,13 @@ export function generateMatches() {
   return matches;
 }
 
+// 自動更新で後から取り込まれる試合。generateMatches より新しい日時で、モックは画面が前面に戻った後だけ返す
+export function importedMatches() {
+  return generateMatches().slice(0, 2).map(function (m, i) {
+    return Object.assign(m, { date: '2026-06-16 21:' + (i ? '20' : '10'), match_id: 'imported-' + i });
+  });
+}
+
 export function msList() {
   return MS.map(function (m, i) { return { Name: m.name, ImageURL: '/__preview/ms/' + i + '.svg', Cost: m.cost }; });
 }

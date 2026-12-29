@@ -26,6 +26,7 @@ export var determinismSource = '(' + install.toString() + ')();';
 function installClock(iso) {
   var Real = Date, base = Real.parse(iso), t0 = Real.now();
   var now = function () { return base + (Real.now() - t0); };
+  window.__advanceClock = function (ms) { base += ms; };
   window.Date = class FakeDate extends Real {
     constructor(...a) { if (a.length) super(...a); else super(now()); }
     static now() { return now(); }
