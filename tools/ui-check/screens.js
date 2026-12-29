@@ -118,7 +118,7 @@ var SCREEN_DEFS = [
     ops: [{ wait: ['[data-ui="report-scope"]'] }, { click: ['[data-ui="tab"]', TABS.matchup] }, { scroll: ['[data-ui="grade-partner"]'] }, { click: ['[data-ui="grade-partner"] button', '∞'] }],
     required: [['[data-ui="panel"] h2', '相手の階級別勝率'], ['[data-ui="grade-partner"] button', null, 5], ['[data-ui="grade-partner"] button[aria-pressed="true"]', '∞'], ['[data-ui="facts"]', '階級が分からない']],
     inview: [['[data-ui="grade-partner"]']], tap: ['[data-ui="grade-partner"] button'] },
-  report('report-time', 'time', ['時間帯別の勝率', '曜日別の勝率', 'シーズン別分析'], [['canvas']]),
+  report('report-time', 'time', ['時間帯別の勝率', '曜日別の勝率', 'シーズン別分析', '階級の推移'], [['canvas'], ['summary', '変わった日を表で見る（シャッフル）']]),
   { id: 'dropdown-period', viewport: D, full: false, start: 'report', ops: [{ click: ['[data-ui="period-trigger"]'] }],
     required: [['[data-ui="period-panel"]'], ['[data-ui="period-item"]', null, 2]] },
   { id: 'dropdown-ms', viewport: D, full: false, start: 'report', ops: [{ click: ['[data-ui="ms-trigger"]'] }],

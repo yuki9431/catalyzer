@@ -30,6 +30,8 @@ import {
   computeGameDuration,
   computeFixedPartners,
   computeOpponentGrade,
+  computeGradeTrend,
+  gradeLabel,
   opponentGradeBand,
   burstKpi,
   enemyKpi,
@@ -339,6 +341,33 @@ describe('computeOpponentGrade', function () {
   });
   it('相手の階級が分かる試合が無ければ null', function () {
     assert.equal(computeOpponentGrade([makeMatch({})]), null);
+  });
+});
+
+// --- gradeLabel / computeGradeTrend ---
+
+describe('gradeLabel', function () {
+  it('通し番号をクラスと段にする', function () {
+    assert.deepEqual([1, 10, 11, 20, 21, 30, 31, 40, 41].map(gradeLabel),
+      ['Pilot 10', 'Pilot 1', 'Valiant 10', 'Valiant 1', 'Ace 10', 'Ace 1', 'Extreme 10', 'Extreme 1', '∞']);
+  });
+});
+
+describe('computeGradeTrend', function () {
+  function m(date, mode, grade) { return makeMatch({ date: date, mode: mode, grade: grade }); }
+  it('渡された順によらず、形式ごとに1日の最後の試合の階級を並べる', function () {
+    var ms = [m('2026-06-02 12:00', 'shuffle', 38), m('2026-06-01 21:00', 'shuffle', 37), m('2026-06-01 20:00', 'shuffle', 39), m('2026-06-03 10:00', 'shuffle', 38), m('2026-06-01 20:30', 'fixed', 30)];
+    var before = ms.slice(), r = computeGradeTrend(ms);
+    assert.deepEqual(ms, before);
+    assert.deepEqual(r.modes[0], { key: 'shuffle', label: 'シャッフル', best: 39,
+      days: [{ date: '2026-06-01', grade: 37 }, { date: '2026-06-02', grade: 38 }, { date: '2026-06-03', grade: 38 }],
+      changes: [{ date: '2026-06-02', from: 37, to: 38 }] });
+    assert.deepEqual([r.modes[1].key, r.modes[1].days, r.modes[1].changes], ['fixed', [{ date: '2026-06-01', grade: 30 }], []]);
+  });
+  it('階級が不明な試合は飛ばし、1件も無ければ null', function () {
+    assert.deepEqual(computeGradeTrend([m('2026-06-01 20:00', 'fixed', 30), m('2026-06-01 21:00', 'fixed', undefined)]).modes.length, 1);
+    assert.equal(computeGradeTrend([m('2026-06-01 21:00', 'fixed', 0)]), null);
+    assert.equal(computeGradeTrend([]), null);
   });
 });
 

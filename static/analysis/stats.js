@@ -365,6 +365,28 @@ var PARTNER_GRADE_BANDS = [
   { key: 'low', label: 'Ace以下', min: 1 },
 ];
 
+// 階級の通し番号の表示名
+export function gradeLabel(rank) {
+  if (rank === 41) return '∞';
+  return ['Pilot', 'Valiant', 'Ace', 'Extreme'][Math.floor((rank - 1) / 10)] + ' ' + (10 - (rank - 1) % 10);
+}
+
+// 自分の階級の推移。形式ごとに階級が別なので分け、1日の値はその日の最後の試合で決める。階級が分かる試合が無ければ null
+export function computeGradeTrend(matches) {
+  var known = matches.filter(function (m) { return m.grade; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  var modes = [{ key: 'shuffle', label: 'シャッフル' }, { key: 'fixed', label: '固定' }].map(function (mode) {
+    var ms = known.filter(function (m) { return m.mode === mode.key; });
+    var days = [], changes = [];
+    ms.forEach(function (m) {
+      var date = m.date.substring(0, 10), last = days[days.length - 1];
+      if (last && last.date === date) last.grade = m.grade; else days.push({ date: date, grade: m.grade });
+    });
+    days.forEach(function (d, i) { if (i && d.grade !== days[i - 1].grade) changes.push({ date: d.date, from: days[i - 1].grade, to: d.grade }); });
+    return { key: mode.key, label: mode.label, days: days, changes: changes, best: Math.max.apply(null, ms.map(function (m) { return m.grade; })) };
+  }).filter(function (m) { return m.days.length > 0; });
+  return modes.length ? { modes: modes } : null;
+}
+
 export function gradeBand(bands, rank) {
   if (!rank) return null;
   for (var i = 0; i < bands.length; i++) { if (rank >= bands[i].min) return bands[i].key; }

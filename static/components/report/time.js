@@ -1,7 +1,26 @@
 import { html } from '../../htm-preact-standalone.js';
 import { colorDE, colorPct } from '../../lib/format.js';
 import { Panel, SortableTable, SubSection, Table, Tips } from '../ui.js';
-import { DailyTrendChart, DayOfWeekChart, SeasonChart, TimeOfDayChart } from '../charts.js';
+import { gradeLabel } from '../../analysis/stats.js';
+import { DailyTrendChart, DayOfWeekChart, GradeTrendChart, SeasonChart, TimeOfDayChart } from '../charts.js';
+
+function slashDate(date) { return date.replace(/-/g, '/'); }
+
+function GradeTrendPanel({ data }) {
+  return html`<${Panel} title="階級の推移">
+    ${data.modes.map(function (m) {
+      var last = m.days[m.days.length - 1];
+      var rows = m.changes.slice().reverse().map(function (c) {
+        return [{ sortValue: Number(c.date.replace(/-/g, '')), display: slashDate(c.date) }, gradeLabel(c.from) + ' → ' + gradeLabel(c.to)];
+      });
+      return html`<h3>${m.label}</h3>
+        <p>${slashDate(last.date)}時点で ${gradeLabel(last.grade)}（期間内の最高 ${gradeLabel(m.best)}）</p>
+        ${rows.length > 0 && html`<${GradeTrendChart} days=${m.days} />
+        <${SubSection} title=${'変わった日を表で見る（' + m.label + '）'}><${SortableTable} headers=${['日付', '変化']} rows=${rows} sortableColumns=${[0]} defaultLimit=${10} /><//>`}`;
+    })}
+    <${Tips} tips=${['試合詳細に出ている自分の階級を、日ごとに最後の試合の値で並べています']} />
+  <//>`;
+}
 
 export function TimePane({ pd }) {
   var time = pd.time_of_day, dow = pd.day_of_week, daily = pd.daily_trend, seasons = pd.season || [];
@@ -53,5 +72,6 @@ export function TimePane({ pd }) {
         <//>`;
       })}
     <//>`}
+    ${pd.grade_trend && html`<${GradeTrendPanel} data=${pd.grade_trend} />`}
   </div>`;
 }

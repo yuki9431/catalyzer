@@ -59,7 +59,7 @@ var PARTNER_GRADES = [41, 41, 39, 36, 33, 25];
 function grades(m, i) {
   if (!m.mode || i % 11 === 10) return;
   var o = OPP_GRADES[Math.floor(i / 2) % OPP_GRADES.length];
-  m.grade = 41;
+  m.grade = m.mode === 'fixed' ? 36 : [38, 39, 38, 40, 41, 41][Math.floor(i / 10)];
   m.partner_grade = PARTNER_GRADES[i % PARTNER_GRADES.length];
   m.opponent1_grade = o[0];
   m.opponent2_grade = o[1];

@@ -1,5 +1,6 @@
 import { html } from '../htm-preact-standalone.js';
 import { pct, countOf, ratio, colorPct, colorDE, colorDmgGiven, colorDmgTaken, signed, wrBarTone, wrMark, wrTone } from '../lib/format.js';
+import { gradeLabel } from '../analysis/stats.js';
 import { RowList } from './parts.js';
 import { NoteMark } from './notes.js';
 import { Tips, SortableTable, SubSection, Table } from './ui.js';
@@ -145,6 +146,33 @@ export function SeasonChart({ seasons }) {
       xTicks: { maxRotation: 0, minRotation: 0 },
       tooltipTitle: function (items) { return seasons[items[0].dataIndex].name; },
     });
+  }} />`;
+}
+
+// 自分の階級の階段状の折れ線。縦軸は通し番号を階級名で出す
+export function GradeTrendChart({ days }) {
+  return html`<${ChartCanvas} deps=${[days]} build=${function (cssVar) {
+    var grades = days.map(function (d) { return d.grade; });
+    return {
+      type: 'line',
+      data: {
+        labels: days.map(function (d) { return d.date.substring(5).replace('-', '/'); }),
+        datasets: [{ label: '階級', data: grades, stepped: 'before', borderColor: cssVar('--accent-2'), backgroundColor: cssVar('--accent-2'), borderWidth: 2, pointRadius: days.length > 30 ? 2 : 4, pointHoverRadius: 6 }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: false }, tooltip: { callbacks: {
+          title: function (items) { return days[items[0].dataIndex].date.replace(/-/g, '/'); },
+          label: function (item) { return gradeLabel(days[item.dataIndex].grade); },
+        } } },
+        scales: {
+          x: xAxis(cssVar, { font: { size: 12 }, maxRotation: 45 }),
+          y: { min: Math.max(1, Math.min.apply(null, grades) - 1), max: Math.min(41, Math.max.apply(null, grades) + 1),
+            ticks: { color: cssVar('--chart-text'), font: { size: 12 }, precision: 0, callback: gradeLabel }, grid: { color: cssVar('--chart-grid-strong') } },
+        },
+      },
+    };
   }} />`;
 }
 
