@@ -243,6 +243,20 @@ func StartServer() {
 		sendJSON(w, http.StatusOK, natStats)
 	})
 
+	// GET /national-ms-history → 週ごとの全国平均勝率。読めなければ空を返し、フロントは最新値で比較する
+	natHistory, nherr := nationalstats.LoadWeeklyHistory(pipeline.DefaultNationalHistoryPath)
+	if nherr != nil {
+		log.Printf("[WARN] Failed to load national MS history: %v", nherr)
+	}
+	http.HandleFunc("/national-ms-history", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		sendJSON(w, http.StatusOK, natHistory)
+	})
+
 	// GET/DELETE /passkey → パスキーの登録状態・解除
 	pk := newPasskeyAPI(rl)
 	http.HandleFunc("/passkey", pk.handle)

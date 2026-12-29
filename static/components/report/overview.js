@@ -72,7 +72,7 @@ function BasicLensSection({ basic, pattern, lens }) {
 // 機体別の勝率比較に並べる最低試合数
 var msCompareMinMatches = 10;
 
-export function OverviewPane({ pd, selectedMs, lens, frontendData, msNational }) {
+export function OverviewPane({ pd, selectedMs, lens, frontendData, msNational, atPlay }) {
   var msSummary = (frontendData && frontendData.ms_summary) || {};
   var natl = msNational || {};
   var msEntries = Object.keys(msSummary).sort(function (a, b) { return msSummary[b].matches - msSummary[a].matches; });
@@ -91,6 +91,8 @@ export function OverviewPane({ pd, selectedMs, lens, frontendData, msNational })
   // 特定機体を選択中は、その機体の全国平均勝率と自分の勝率を比較表示する（勝率>0のデータのみ）。
   var selNatl = (selectedMs && natl[selectedMs] && natl[selectedMs].win_rate > 0) ? natl[selectedMs] : null;
 
+  var natlTips = atPlay ? ['全国平均は、自分の試合があった週の値を試合ごとに平均しています。記録の無い時期の試合は、最も近い週の値を使います'] : [];
+
   var msTableRows = msEntries.map(function (name) {
     var s = msSummary[name];
     var nw = natl[name] && natl[name].win_rate > 0 ? colorPct(natl[name].win_rate) : '-';
@@ -104,6 +106,7 @@ export function OverviewPane({ pd, selectedMs, lens, frontendData, msNational })
 
     ${selectedMs && selNatl && lens === 'all' && pd.basic_stats && html`<${Panel} title="全国平均との比較">
       <${Table} headers=${['機体名', '勝率', '全国平均', '差']} rows=${[[selectedMs, colorPct(pd.basic_stats.win_rate), colorPct(selNatl.win_rate), signed(pd.basic_stats.win_rate - selNatl.win_rate)]]} />
+      <${Tips} tips=${natlTips} />
     <//>`}
 
     ${!selectedMs && compareEntries.length > 1 && html`<${Panel} title=${compareEntries.some(function (e) { return typeof e.national === 'number'; }) ? '機体別の勝率比較（全国平均と比較）' : '機体別の勝率比較'}>
@@ -111,6 +114,7 @@ export function OverviewPane({ pd, selectedMs, lens, frontendData, msNational })
       <${SubSection} title="表で見る">
         <${SortableTable} headers=${['機体名', '試合', '勝率', '全国平均']} rows=${msTableRows} defaultLimit=${10} />
       <//>
+      <${Tips} tips=${natlTips} />
     <//>`}
   </div>`;
 }

@@ -2,6 +2,7 @@ import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../
 import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays } from '../../analysis/stats.js';
 import { computeActionPlan } from '../../analysis/coach.js';
 import { buildReportMarkdown, exportMsOptions } from '../../analysis/report-export.js';
+import { nationalAtPlay } from '../../analysis/national.js';
 import { emptyFilters } from '../../analysis/search.js';
 import { loadMatchesFromDB } from '../../lib/db.js';
 import { AppShell, MoreView, useTabBadges, useView } from '../shell.js';
@@ -92,6 +93,8 @@ export function Report({ data, userKey, actions }) {
   }, [data]);
   var msNationalRef = useState(null);
   var msNational = msNationalRef[0], setMsNational = msNationalRef[1];
+  var natHistoryRef = useState(null);
+  var natHistory = natHistoryRef[0], setNatHistory = natHistoryRef[1];
 
   // 機体名→画像URLのマップを一度だけ取得（試合一覧のサムネイル表示用）。
   useEffect(function () {
@@ -118,6 +121,11 @@ export function Report({ data, userKey, actions }) {
         list.forEach(function (m) { if (m && m.name) map[m.name] = m; });
         setMsNational(map);
       })
+      .catch(function () {});
+    // 自分の試合があった時期の全国平均と比べるための週ごとの値(#409)。取れなければ最新値で比べる
+    fetch('/national-ms-history')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (h) { if (h && h.weeks && h.weeks.length) setNatHistory(h); })
       .catch(function () {});
   }, []);
 
@@ -175,9 +183,10 @@ export function Report({ data, userKey, actions }) {
     // 勝敗レンズ: 選択時はレポート全体を勝ち/負け試合のみに絞る（MS一覧・共有データは母集団のまま）
     if (lens === 'win') filtered = filtered.filter(function (m) { return m.win; });
     else if (lens === 'loss') filtered = filtered.filter(function (m) { return !m.win; });
-    if (!filtered.length) return { ms_summary: msSummary, share_data: shareItems };
+    if (!filtered.length) return { ms_summary: msSummary, share_data: shareItems, base: modeFiltered };
     return {
       ms_summary: msSummary,
+      base: modeFiltered,
       share_data: shareItems,
       time_of_day: computeTimeOfDay(filtered),
       day_of_week: computeDayOfWeek(filtered),
@@ -206,6 +215,9 @@ export function Report({ data, userKey, actions }) {
       fixed_partners: computeFixedPartners(filtered, tagPartners),
     };
   }, [allMatches, selectedPeriod, selectedMs, lens, mode, tagPartners, customRange]);
+  var national = useMemo(function () {
+    return nationalAtPlay((frontendData && frontendData.base) || [], natHistory, msNational || {});
+  }, [frontendData, natHistory, msNational]);
 
   var msStats = (frontendData && frontendData.ms_summary) || {};
   var msEntries = useMemo(function () {
@@ -333,7 +345,7 @@ export function Report({ data, userKey, actions }) {
     var timePd = { time_of_day: frontendData.time_of_day, day_of_week: frontendData.day_of_week, daily_trend: frontendData.daily_trend, season: frontendData.season };
     pane = html`<${TimePane} pd=${timePd} />`;
   } else {
-    pane = html`<${OverviewPane} pd=${fePd} selectedMs=${selectedMs} lens=${lens} frontendData=${frontendData} msNational=${msNational || {}} />`;
+    pane = html`<${OverviewPane} pd=${fePd} selectedMs=${selectedMs} lens=${lens} frontendData=${frontendData} msNational=${national} atPlay=${!!natHistory} />`;
   }
 
   var filters = html`<div class="controls-row" data-ui="filter-bar">

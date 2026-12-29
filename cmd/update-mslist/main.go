@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"time"
 
 	"github.com/yuki9431/catalyzer/internal/mslist"
 	"github.com/yuki9431/catalyzer/internal/nationalstats"
@@ -25,6 +26,10 @@ func main() {
 	statsPath := "data/national_ms_stats.json"
 	if len(os.Args) > 2 {
 		statsPath = os.Args[2]
+	}
+	historyPath := "data/national_ms_history.jsonl"
+	if len(os.Args) > 3 {
+		historyPath = os.Args[3]
 	}
 
 	existing, err := mslist.LoadMSList(outputPath)
@@ -60,4 +65,9 @@ func main() {
 		log.Fatalf("Failed to save national MS stats: %v", err)
 	}
 	fmt.Printf("Saved %d national MS stats to %s\n", len(stats), statsPath)
+
+	today := time.Now().In(time.FixedZone("JST", 9*60*60)).Format(time.DateOnly)
+	if err := nationalstats.AppendHistory(historyPath, today, stats); err != nil {
+		log.Fatalf("Failed to append national MS history: %v", err)
+	}
 }

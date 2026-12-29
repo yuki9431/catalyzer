@@ -25,7 +25,7 @@ POST /analyze → ジョブ作成（pending）
 ## ファイル
 
 - `cmd/server/main.go` — エントリポイント。セッション鍵が不正なら起動を止め（`session.CheckKey`）、`internal/server.StartServer()` に委譲
-- `cmd/update-mslist/main.go` — 機体使用率ランキングを1回巡回し `data/ms_list.json` と `data/national_ms_stats.json` を更新するCLI
+- `cmd/update-mslist/main.go` — 機体使用率ランキングを1回巡回し `data/ms_list.json` と `data/national_ms_stats.json` を更新し、`data/national_ms_history.jsonl` に当日分を足すCLI
 - `cmd/delete-recent-matches/` — 指定ユーザーの最新N日間の戦績を削除するCLI（ドライラン対応）
 - `cmd/auto-refresh/` — 自動更新の Cloud Run Job のエントリ（`autorefresh.RunJob`）。Dockerfile で `/app/auto-refresh` に入る
 - `cmd/hash-passphrase/` — 自動更新の合言葉の argon2id ハッシュを出力するCLI
@@ -41,7 +41,7 @@ POST /analyze → ジョブ作成（pending）
 - `internal/firestore/` — Firestoreクライアント初期化（`client.go`）+ matches/tag_partnersの読み書き（タイムラインはmatches内に埋め込み）+ セッション保存（`session.go`）+ パスキー保存（`passkey.go`。`passkeys/{userKey}`）+ メモ（`notes.go`。`notes/{userKey}/items/{id}` に1件1ドキュメントで持つ。件数・ピン上限は書き込みと同じトランザクション内の count 集計で判定）
 - `internal/autorefresh/` — 自動更新（10:00〜翌1:00 JST の間、最終アクセスから10分間、5分おきに差分取り込み）。合言葉の照合（`passphrase.go`）・Job 起動（`launcher.go`）・ユーザーごとの lease 付き更新（`autorefresh.go`）
 - `internal/pipeline/` — 分析パイプライン（`Job`型、ジョブストア、`Run`関数、JSON生成、試合データ配信（`ActionJSON`型でタイムラインイベント展開）、セッション永続化）
-- `internal/nationalstats/` — 全国統計（勝率・使用率）の読み書き（`Load`, `Save`）。全プレイヤー共通のデータなので `cmd/update-mslist` が取得し `data/national_ms_stats.json` で持ち回る
+- `internal/nationalstats/` — 全国統計（勝率・使用率）の読み書き（`Load`, `Save`）と履歴（`history.go`。`AppendHistory`、週ごとの平均勝率にする `LoadWeeklyHistory`）。全プレイヤー共通のデータなので `cmd/update-mslist` が取得し `data/national_ms_stats.json` で持ち回る
 - `internal/server/` — HTTPハンドラ（`server.go`）+ IPベースレート制限（`ratelimit.go`。`clientIP` は Cloud Run（domain mapping）の XFF 末尾=実クライアントIPを採る。末尾より前は詐称可能なので使わない）+ 国別アクセス制限（`geoblock.go`。`GEO_RESTRICT=true` で `/analyze`・`/reanalyze` を日本のみ許可。許可リストは geo-whois の `data/jp_ipv*.csv` と APNIC 割当の `data/jp_apnic_ipv*.csv`(`make update-geoip-apnic` で更新)の和集合。読込失敗・IP解釈不能時はフェイルオープン）+ Basic認証（`basicauth.go`）+ 403一時ブロック（`block403.go`）+ セッション管理エンドポイント + 自動更新 API（`autorefresh.go`）+ メモ API（`notes.go`。入力検証・上限・書き込みのレート制限）+ Scheduler の OIDC 検証（`oidc.go`）
 - `static/index.html` — SPA の HTML 骨格（CSS は `static/styles/` を `<link>` で読む）
 - `static/styles/` — CSS（ダーク既定・ライトは選択可(端末に合わせる/ダーク/ライト)、レスポンシブ対応、カスタムドロップダウン）。`tokens.css` に色・文字・余白の定義を集約（ライトは同ファイル末尾の `:root[data-theme="light"]` で上書き。文字は rem で最小14px）し、他は画面・部品ごと。全16ファイル。`parts.css` は共通部品（接頭辞 `ui-`）。`notes.css` はメモ（接頭辞 `note-`）。`<link>` の順がカスケード順なので入れ替えない
@@ -61,6 +61,7 @@ POST /analyze → ジョブ作成（pending）
 - `static/lib/play-day.js` — プレイ日（朝5時区切り・JST）の計算 `playDay`・`currentPlayDay`。ホームの「今日」と期間の「直近N日」（`filterByPlayDays`）・3連敗直後の勝率・日別の集計（`computeDailyTrend`。日付指定の期間だけは実際の日付）が同じ定義を使う。import を持たない
 - `static/analysis/today.js` — 今日（試合が無ければ最後に遊んだ日）を前回プレイした日と比べる純粋関数（`compareToday`。日付は `lib/play-day.js` の朝5時区切り）。勝率・与ダメ・被ダメ・与被ダメ比・EXダメ・被撃墜
 - `static/analysis/report-export.js` — AI エージェントに渡すレポートの Markdown `buildReportMarkdown(matches, tagPartners, now, scope)`（`scope` の期間（試合のあった日で数える）・機体で絞り、0試合は null。集計と用語の説明。自分・相手の名前と店舗名は出さず、固定相方は画面と同じ「名前 【チーム名】」で出す。表ごとに行数の上限があり3000試合でも32KB未満）と選択肢 `EXPORT_PERIODS`・`exportMsOptions`・ファイル名 `reportFileName`。その他画面の「レポート出力」（`MoreView` の `report`。期間・機体を選ぶ）からコピー・ダウンロードする。設計は `docs/design/2026-11-19-report-export.md`
+- `static/analysis/national.js` — 機体ごとに、各試合の週の全国平均勝率を試合数で平均する（`nationalAtPlay`）。記録の無い時期は最も近い週
 - `static/analysis/search.js` — 試合一覧の純粋関数（機体名一覧の集計・条件絞り込み・並べ替え・適用中の条件と並べ替えの表示文言 `appliedFilterLabels`/`sortLabel`）。試合の展開（複数選択・すべて/どれかに当てはまる）・負け筋（ホームのミッションから渡る条件）・挑戦中の範囲による絞り込み（`activeConditions`/`removableFilterLabels`）も持つ。対戦形式の条件・メモがある試合の条件（`noteEnemies`。`filterMatches` の第3引数にメモの一覧）も持つ。熟練度（自機・僚機。`proficiencyLabel`）・自分/相方/相手の階級・自分/相方のスコア順位の複数選択条件も持つ。IndexedDBの全試合をフロントエンドでフィルタ
 - `static/components/ui.js` — 汎用UIコンポーネント（Panel/Tips(事実の箇条書き)/SortableTable/Table/SubSection/Dropdown/MultiSelect/Autocomplete/RangeCalendar）。日付の文字列を `new Date()` に渡さない（UTC の0時になり、西の端末で前日になる。`calendarMonth`）
 - `static/analysis/classrecord.js` — 通算戦績の整形純粋関数（通算K/D）
@@ -91,6 +92,7 @@ POST /analyze → ジョブ作成（pending）
 - `static/chart.umd.min.js` — Chart.js ライブラリ（グラフ描画用）
 - `data/ms_list.json` — MS画像URL→名前・コストのマッピング（コスト: 3000/2500/2000/1500）
 - `data/national_ms_stats.json` — 機体ごとの全国平均勝率・使用率（`cmd/update-mslist` が毎日更新）
+- `data/national_ms_history.jsonl` — 全国統計の日ごとの履歴。1行1日で `stats` は機体名→[勝率, 使用率]。公式の値は数日で入れ替わる短い集計なので、1日分は振れが大きい。`GET /national-ms-history` は週ごとの平均勝率だけを返す
 - `data/grade_list.json` — 階級画像URL→階級名・グレードのマッピング（Pilot/Valiant/Ace/Extreme、グレード0=∞）
 - `data/jp_ipv4.csv` / `data/jp_ipv6.csv` — 日本のIP許可リスト（`start,end,country`。CC0のgeo-whois-asn-countryからJP行のみ抽出。国別アクセス制限用）
 - `infra/shared/` — OpenTofu の共有リソース（`main.tf`（backend・state 暗号化・API）/`iam.tf`（SA・WIF・IAM）/`resources.tf`（Artifact Registry・GCS・DNS・Firestore・Secret。Secret の値の版は gcloud で手作業で足し tofu に入れない））。手元から `make tofu-shared-apply` で反映する

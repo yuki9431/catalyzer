@@ -19,6 +19,7 @@ COPY --from=builder /app/auto-refresh .
 # データファイル
 COPY data/ms_list.json data/
 COPY data/national_ms_stats.json data/
+COPY data/national_ms_history.jsonl data/
 COPY data/grade_list.json data/
 COPY data/jp_ipv4.csv data/
 COPY data/jp_ipv6.csv data/

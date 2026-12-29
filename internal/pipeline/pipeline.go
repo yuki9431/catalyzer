@@ -27,6 +27,9 @@ const DefaultMSListPath = "data/ms_list.json"
 // DefaultNationalStatsPath はデフォルトの全国統計パス
 const DefaultNationalStatsPath = "data/national_ms_stats.json"
 
+// DefaultNationalHistoryPath はデフォルトの全国統計の履歴のパス
+const DefaultNationalHistoryPath = "data/national_ms_history.jsonl"
+
 // DefaultGradeListPath はデフォルトのグレードリストパス
 const DefaultGradeListPath = "data/grade_list.json"
 

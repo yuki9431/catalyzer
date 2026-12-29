@@ -141,6 +141,13 @@ export function nationalStats() {
   return MS.map(function (m, i) { return { name: m.name, cost: m.cost, win_rate: 46 + i * 1.3, usage_rate: 1.5 + i * 0.9 }; });
 }
 
+// 週ごとの全国平均勝率。最新値(nationalStats)とずらし、試合の時期の値を使っていることを画面で見分ける
+export function nationalHistory() {
+  var rates = {};
+  MS.forEach(function (m, i) { rates[m.name] = [52 - i, 50 - i, i === 0 ? null : 48 - i]; });
+  return { weeks: ['2026-06-01', '2026-06-08', '2026-06-15'], win_rate: rates };
+}
+
 export function tagPartners() {
   return [{ team_name: 'テストチーム', player_name: 'テスト僚機1' }];
 }

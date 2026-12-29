@@ -78,6 +78,7 @@ export function createServer() {
     }
     if (get && p === '/ms-list') return json(res, 200, fx.msList());
     if (get && p === '/national-ms-stats') return json(res, 200, fx.nationalStats());
+    if (get && p === '/national-ms-history') return json(res, 200, fx.nationalHistory());
     if (get && p === '/schema-version') return json(res, 200, { schema_version: fx.SCHEMA_VERSION });
     if (get && p === '/matches') {
       // after 付き(自動更新の差分取り込み)は、check.js の resume が Cookie を付けた後だけ新しい試合を返す

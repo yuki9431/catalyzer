@@ -66,6 +66,9 @@ jobs:
           OUT="gs://${BUCKET}/out/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           SRC="$RUNNER_TEMP/src"
           mkdir -p "$SRC"
+          # 履歴の仕組みが main に入るまでは、main の CLI が履歴を作らず成果物の指定が失敗する(#409)
+          HISTORY=""
+          [ -f data/national_ms_history.jsonl ] && HISTORY=", data/national_ms_history.jsonl"
           cp -r go.mod go.sum cmd internal data "$SRC/"
           cat > "$RUNNER_TEMP/cloudbuild.yaml" <<EOF
           steps:
@@ -83,7 +86,7 @@ jobs:
           artifacts:
             objects:
               location: ${OUT}/
-              paths: [data/ms_list.json, data/national_ms_stats.json]
+              paths: [data/ms_list.json, data/national_ms_stats.json${HISTORY}]
           logsBucket: gs://${BUCKET}/logs
           options:
             logging: GCS_ONLY
@@ -94,12 +97,13 @@ jobs:
             --service-account="projects/${GOOGLE_CLOUD_PROJECT}/serviceAccounts/mslist-build@${GOOGLE_CLOUD_PROJECT}.iam.gserviceaccount.com" \
             --gcs-source-staging-dir="gs://${BUCKET}/source"
           gcloud storage cp "${OUT}/ms_list.json" "${OUT}/national_ms_stats.json" data/
+          if [ -n "$HISTORY" ]; then gcloud storage cp "${OUT}/national_ms_history.jsonl" data/; fi
 
       - name: Check for changes
         id: diff
         if: steps.existing-pr.outputs.skip == 'false'
         run: |
-          if git diff --quiet data/ms_list.json data/national_ms_stats.json; then
+          if git diff --quiet -- data/; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -115,7 +119,7 @@ jobs:
           git checkout -b "$BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/ms_list.json data/national_ms_stats.json
+          git add -u data/
           git commit -m "chore: MSリストを自動更新（全国統計含む）"
 
           # 機体データは develop を経ずに本番へ出す。main に入れた後、同じコミットを develop にも PR で入れて main の変更を戻す
