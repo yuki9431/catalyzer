@@ -32,7 +32,7 @@ prod のログイン入口 `/analyze`・`/reanalyze` は、受け取った ID/PW
 
 ## 主要な設計判断
 
-- **GeoIPデータ源**: MaxMind GeoLite2 は public repo で再配布不可。CC0 の geo-whois-asn-country
+- **GeoIPデータ源**(#707 で ip-location-db の user-country へ変更): MaxMind GeoLite2 は public repo で再配布不可。CC0 の geo-whois-asn-country
   を採用し、JP許可リストに絞って同梱(全世界22MB→JP 400KB)。mmdbライブラリも入れず CSV を自前探索。
 - **XFF信頼位置**: Cloud Run（domain mapping）は XFF 末尾に実クライアントIPを1つだけ追記する
   （外部LB経由のような末尾 GoogleFE は付かない）。よって末尾が詐称不能の実IP。末尾より前は

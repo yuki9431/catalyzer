@@ -203,6 +203,7 @@
 │       ├── infra-ci.yml           # インフラCI（tofu fmt・tofu plan）
 │       ├── ui-check.yml           # 画面確認（全画面の撮影と検査）
 │       ├── renovate.yml           # Renovate（毎時。自前の GitHub App で実行）
+│       ├── update-geoip.yml       # 日本の IP 許可リストの更新（月1回。PR を作る）
 │       └── update-mslist.yml      # MSリスト自動更新
 ├── renovate.json5                 # Renovate設定（依存更新。公開7日後にPR、minor/patchは自動マージ）
 ├── .golangci.yml                  # golangci-lint設定

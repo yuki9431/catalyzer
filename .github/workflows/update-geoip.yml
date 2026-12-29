@@ -29,11 +29,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          OPEN_PR=$(gh pr list --state open --base develop --json number,headRefName \
-            --jq '[.[] | select(.headRefName | startswith("auto/update-geoip-"))][0].number // empty')
+          # fork の PR は同じブランチ名を名乗れるので除く
+          OPEN_PR=$(gh pr list --state open --base develop --limit 200 --json number,headRefName,isCrossRepository \
+            --jq '[.[] | select((.isCrossRepository | not) and (.headRefName | startswith("auto/update-geoip-")))][0].number // empty')
           if [ -n "$OPEN_PR" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::Open PR #$OPEN_PR already exists, skipping"
+            echo "::warning::前回の更新 PR #$OPEN_PR が残っているため、今月の更新を見送った"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
@@ -48,7 +49,7 @@ jobs:
         if: steps.existing-pr.outputs.skip == 'false'
         run: |
           set -euo pipefail
-          go run ./cmd/update-geoip
+          go run ./cmd/update-geoip | tee "$RUNNER_TEMP/summary.txt"
           go test ./internal/geoip/ ./internal/server/
           if git diff --quiet -- data/jp_ipv4.csv data/jp_ipv6.csv; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -73,4 +74,6 @@ jobs:
           git push origin "HEAD:refs/heads/$BRANCH"
           gh pr create --base develop --head "$BRANCH" \
             --title "chore: 日本の IP 許可リストを更新" \
-            --body "GitHub Actions による月1回の更新です。生成とテストは成功しています。CI の成功を確かめてからマージしてください。"
+            --body "GitHub Actions による月1回の更新です。追加は新しく許可する範囲、削除は拒否に変わる範囲です。
+
+          $(cat "$RUNNER_TEMP/summary.txt")"

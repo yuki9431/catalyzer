@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -29,6 +30,11 @@ func testSources(t *testing.T, bodies map[string]string) (v4, v6 Source) {
 			http.NotFound(w, r)
 			return
 		}
+		if m, ok := bodies["modified"]; ok {
+			w.Header().Set("Last-Modified", m)
+		} else {
+			w.Header().Set("Last-Modified", time.Now().UTC().Format(http.TimeFormat))
+		}
 		_, _ = w.Write([]byte(b))
 	}))
 	t.Cleanup(srv.Close)
@@ -43,9 +49,9 @@ func TestUpdate(t *testing.T) {
 	s4, s6 := testSources(t, okBodies())
 	dir := t.TempDir()
 	p4, p6 := filepath.Join(dir, "v4.csv"), filepath.Join(dir, "v6.csv")
-	n4, n6, err := Update(http.DefaultClient, s4, s6, "JP", p4, p6)
-	if err != nil || n4 != 1 || n6 != 1 {
-		t.Fatalf("Update = %d, %d, %v, want 1, 1, nil", n4, n6, err)
+	c4, c6, err := Update(http.DefaultClient, s4, s6, "JP", p4, p6)
+	if err != nil || c4.Ranges != 1 || c6.Ranges != 1 {
+		t.Fatalf("Update = %v, %v, %v, want 1件ずつ", c4, c6, err)
 	}
 	for p, want := range map[string]string{p4: "1.0.16.0,1.0.17.255,JP\n", p6: "2001:db8::,2001:db8::ff,JP\n"} {
 		if got, _ := os.ReadFile(p); string(got) != want {
@@ -55,15 +61,15 @@ func TestUpdate(t *testing.T) {
 	if _, err := Load([]string{p4}, []string{p6}); err != nil {
 		t.Errorf("出力を許可リストとして読めない: %v", err)
 	}
-	if _, _, err := Update(http.DefaultClient, s4, s6, "JP", p4, p6); err != nil {
-		t.Errorf("同じ内容での再実行: %v", err)
+	if c4, c6, err := Update(http.DefaultClient, s4, s6, "JP", p4, p6); err != nil || c4 != (Change{Ranges: 1}) || c6 != (Change{Ranges: 1}) {
+		t.Errorf("同じ内容での再実行は変化なし: %v, %v, %v", c4, c6, err)
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) != 0 {
 		t.Errorf("一時ファイルが残っている: %v", left)
 	}
 }
 
-// どの失敗でも、既存の2ファイルはどちらも変わらない
+// 取得・検証のどの失敗でも、既存の2ファイルはどちらも変わらない
 func TestUpdate_ErrorsKeepFiles(t *testing.T) {
 	tests := []struct {
 		name, want string
@@ -78,9 +84,21 @@ func TestUpdate_ErrorsKeepFiles(t *testing.T) {
 			b["/v6"] = "2001:db9::,2001:db9::ff,US\n"
 			b["/v6.sha"] = checksum(b["/v6"])
 		}},
-		{name: "大きく減る(v4)", want: "変化が大きすぎる(-20", edit: func(map[string]string) {}, old4: "1.0.16.0,1.0.18.127,JP\n"},
-		{name: "大きく増える(v4)", want: "変化が大きすぎる(+100", edit: func(map[string]string) {}, old4: "1.0.16.0,1.0.16.255,JP\n"},
-		{name: "大きく増える(v6)", want: "変化が大きすぎる", edit: func(map[string]string) {}, old6: "2001:db8::,2001:db8::7f,JP\n"},
+		{name: "ファミリの混在", want: "解釈できない", edit: func(b map[string]string) {
+			b["/v4"] += "2001:db8::,2001:db8::1,US\n"
+			b["/v4.sha"] = checksum(b["/v4"])
+		}},
+		{name: "範囲の逆転", want: "解釈できない", edit: func(b map[string]string) { b["/v4"] += "1.0.30.9,1.0.30.1,US\n"; b["/v4.sha"] = checksum(b["/v4"]) }},
+		{name: "配布が古い", want: "止まっている", edit: func(b map[string]string) {
+			b["modified"] = time.Now().Add(-maxAge - time.Hour).UTC().Format(http.TimeFormat)
+		}},
+		{name: "更新日時が無い", want: "更新日時を読めない", edit: func(b map[string]string) { b["modified"] = "" }},
+		{name: "大きく減る(v4)", want: "IPv4: 変化が大きすぎる", edit: func(map[string]string) {}, old4: "1.0.16.0,1.0.18.127,JP\n"},
+		{name: "大きく増える(v4)", want: "追加 100.00%", edit: func(map[string]string) {}, old4: "1.0.16.0,1.0.16.255,JP\n"},
+		{name: "大きく減る(v6)", want: "IPv6: 変化が大きすぎる", edit: func(map[string]string) {}, old6: "2001:db8::,2001:db8::1ff,JP\n"},
+		{name: "大きく増える(v6)", want: "IPv6: 変化が大きすぎる", edit: func(map[string]string) {}, old6: "2001:db8::,2001:db8::7f,JP\n"},
+		{name: "合計は同じで中身が別", want: "追加 100.00%・削除 100.00%", edit: func(map[string]string) {}, old4: "9.0.0.0,9.0.1.255,JP\n"},
+		{name: "小さいレンジが丸ごと消える", want: "消えたレンジ 50.00%", edit: func(map[string]string) {}, old6: "2001:db8::,2001:db8::ff,JP\n2001:dba::,2001:dba::,JP\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
