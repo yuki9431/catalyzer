@@ -30,23 +30,15 @@ function store(userKey, items) {
 function find(userKey, key) { return load(userKey).filter(function (x) { return x.slot === key; })[0] || null; }
 function without(userKey, key) { return load(userKey).filter(function (x) { return x.slot !== key; }); }
 
-// 取り出して消す。無ければ null
-export function takeNoteDraft(userKey, id) {
-  var hit = find(userKey, slot(id));
-  if (hit) store(userKey, without(userKey, slot(id)));
-  return hit;
-}
-
-// 取り出したものを戻す。その間に新しく書かれていれば、そちらを残す
-export function putBackNoteDraft(userKey, item) {
-  if (userKey && item && !find(userKey, item.slot)) store(userKey, [item].concat(load(userKey)));
+export function dropNoteDraft(userKey, id) {
+  if (find(userKey, slot(id))) store(userKey, without(userKey, slot(id)));
 }
 
 // base は開いたときの内容。base から変わっていないものと、本文の無い新しいメモは残さない
 export function keepNoteDraft(userKey, draft, base) {
   if (!userKey) return;
   var d = draftToRequest(draft), b = draftToRequest(base);
-  if (same(d, b) || (!draft.id && !d.text)) { takeNoteDraft(userKey, draft.id); return; }
+  if (same(d, b) || (!draft.id && !d.text)) { dropNoteDraft(userKey, draft.id); return; }
   store(userKey, [{ slot: slot(draft.id), draft: d, base: b }].concat(without(userKey, slot(draft.id))));
 }
 
@@ -62,15 +54,16 @@ export function restoreNoteDraft(userKey, opened, notes, limits) {
       else if (!same(now[f], hit.base[f]) && !same(now[f], hit.draft[f])) clash = true;
     });
   }
-  if (same(out, now)) { takeNoteDraft(userKey, opened.id); return null; }
+  if (same(out, now)) { dropNoteDraft(userKey, opened.id); return null; }
   var unpin = out.pinned && !!(limits && limits.pinned_max) && pinnedCount(notes, opened.id) >= limits.pinned_max;
   if (unpin) out.pinned = false;
+  var target = noteTargetLabel(out);
   return {
     draft: Object.assign({ id: opened.id || null }, out),
-    message: (opened.id ? '書きかけの内容を戻しました。' : '書きかけのメモ（' + noteTargetLabel(out) + '）を戻しました。')
+    message: (opened.id ? '書きかけの内容を戻しました。' : '書きかけのメモ' + (target === 'メモ' ? '' : '（' + target + '）') + 'を戻しました。')
       + (clash ? '書いている間に、このメモは別の場所で変更されています。保存すると、その変更は消えます。' : '')
       + (unpin ? 'ピン留めは上限に達しているため外しました。' : ''),
   };
 }
 
-export var NOTE_DRAFTS = { take: takeNoteDraft, putBack: putBackNoteDraft, keep: keepNoteDraft, restore: restoreNoteDraft };
+export var NOTE_DRAFTS = { drop: dropNoteDraft, keep: keepNoteDraft, restore: restoreNoteDraft };

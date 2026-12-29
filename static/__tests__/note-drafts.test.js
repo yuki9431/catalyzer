@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { NOTE_DRAFTS_KEY, keepNoteDraft, putBackNoteDraft, restoreNoteDraft, takeNoteDraft } from '../lib/note-drafts.js';
+import { NOTE_DRAFTS_KEY, dropNoteDraft, keepNoteDraft, restoreNoteDraft } from '../lib/note-drafts.js';
 import { defaultDraft } from '../lib/notes.js';
 
 var store;
@@ -56,23 +56,25 @@ describe('書きかけのメモ', function () {
     keepNoteDraft('a', Object.assign({}, n1, { enemies: ['ザク', ''] }), n1);
     assert.equal(store[NOTE_DRAFTS_KEY], undefined);
   });
-  it('保存の間は取り出しておき、失敗したら戻す。その間に書いたものは上書きしない', function () {
-    keepNoteDraft('a', edited({ text: '送った分' }), BASE);
-    var item = takeNoteDraft('a', null);
-    assert.equal(restoreNoteDraft('a', BASE, [], null), null);
-    putBackNoteDraft('a', item);
-    assert.equal(restored('a', BASE).text, '送った分');
-    item = takeNoteDraft('a', null);
-    keepNoteDraft('a', edited({ text: '次の分' }), BASE);
-    putBackNoteDraft('a', item);
-    putBackNoteDraft('a', null);
-    assert.equal(restored('a', BASE).text, '次の分');
+  it('消すのは、その利用者のそのメモだけ', function () {
+    keepNoteDraft('a', edited({ text: '新規' }), BASE);
+    keepNoteDraft('a', edited({ id: 'n1', text: '編集' }), BASE);
+    dropNoteDraft('b', null);
+    dropNoteDraft('a', 'n1');
+    assert.equal(restoreNoteDraft('a', edited({ id: 'n1' }), [], null), null);
+    assert.equal(restored('a', BASE).text, '新規');
+    dropNoteDraft('a', null);
+    assert.equal(store[NOTE_DRAFTS_KEY], undefined);
+  });
+  it('日付も敵機も無いメモの案内には、対象を書かない', function () {
+    var empty = defaultDraft({});
+    keepNoteDraft('a', Object.assign({}, empty, { text: 'x' }), empty);
+    assert.equal(restoreNoteDraft('a', empty, [], null).message, '書きかけのメモを戻しました。');
   });
   it('別の利用者の書きかけは出さない', function () {
     keepNoteDraft('a', edited({ text: 'a の' }), BASE);
     assert.equal(restoreNoteDraft('b', BASE, [], null), null);
     assert.equal(restoreNoteDraft('', BASE, [], null), null);
-    assert.equal(takeNoteDraft('b', null), null);
     keepNoteDraft('b', edited({ text: 'b の' }), BASE);
     assert.equal(restoreNoteDraft('a', BASE, [], null), null);
   });

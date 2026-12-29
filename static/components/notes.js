@@ -23,6 +23,8 @@ export function useNotes(userKey, api, data) {
   var state = stateRef[0], setState = stateRef[1];
   var draftRef = useState(null);
   var draft = draftRef[0], setDraft = draftRef[1];
+  var sendingRef = useState([]);
+  var sending = sendingRef[0], setSending = sendingRef[1];
   var settled = useRef(null);
   var loading = useRef(null);
   var current = useRef(userKey);
@@ -60,37 +62,41 @@ export function useNotes(userKey, api, data) {
 
   function apply(fn) { setState(function (prev) { return Object.assign({}, prev, { list: fn(prev.list) }); }); }
 
-  // 応答を待つ間に開き直したシートは閉じない
-  function closeIf(opened) { setDraft(function (now) { return now === opened ? null : now; }); }
+  // 編集シートから送信中のメモ(新しいメモは 'new')。開き直しても、応答が来るまで編集させない。
+  // 編集できると、古い内容で上書きしたり二重に保存したりできてしまう
+  function slotOf(id) { return id || 'new'; }
+  function begin(id) { setSending(function (l) { return l.concat([slotOf(id)]); }); }
+  function finish(id, ok) {
+    if (!alive.current) return;
+    setSending(function (l) { return l.filter(function (x) { return x !== slotOf(id); }); });
+    if (ok) setDraft(function (now) { return now && slotOf(now.id) === slotOf(id) ? null : now; });
+  }
 
-  // fromRow は一覧の行の操作。後から開いた編集シートを閉じず、書きかけにも触らない。
-  // 書きかけは送る前に取り出し、失敗したら戻す(成功後に消すと、待つ間に書いた分が消え、開き直して二重に保存できてしまう)
+  // fromRow は一覧の行の操作。編集シートと書きかけには触らない。書きかけは、成功を確かめてから消す
   function save(d, fromRow) {
-    var req = draftToRequest(d), opened = draft, key = userKey;
-    var taken = fromRow ? null : api.drafts.take(key, d.id);
+    var req = draftToRequest(d), key = userKey;
+    if (!fromRow) begin(d.id);
     var call = d.id ? api.update(d.id, req) : api.create(req);
     return call.then(function (res) {
       var note = res.body && res.body.note ? sanitizeNotes([res.body.note])[0] : null;
-      if ((res.status === 200 || res.status === 201) && note) {
-        if (alive.current) { apply(function (list) { return upsertNote(list, note); }); if (!fromRow) closeIf(opened); }
-        return '';
-      }
-      // ログアウトした後に届いた失敗では戻さない
-      if (alive.current && current.current === key) api.drafts.putBack(key, taken);
-      return failText(res, 'メモを保存できませんでした');
+      var ok = (res.status === 200 || res.status === 201) && !!note;
+      if (ok && !fromRow) api.drafts.drop(key, d.id);
+      if (ok && alive.current) apply(function (list) { return upsertNote(list, note); });
+      if (!fromRow) finish(d.id, ok);
+      return ok ? '' : failText(res, 'メモを保存できませんでした');
     });
   }
 
   // 404 はもう消えているので成功として扱う
   function remove(id, fromRow) {
-    var opened = draft, key = userKey;
+    var key = userKey;
+    if (!fromRow) begin(id);
     return api.remove(id).then(function (res) {
-      if (res.status === 200 || res.status === 404) {
-        api.drafts.take(key, id);
-        if (alive.current) { apply(function (list) { return removeNoteById(list, id); }); if (!fromRow) closeIf(opened); }
-        return '';
-      }
-      return failText(res, 'メモを削除できませんでした');
+      var ok = res.status === 200 || res.status === 404;
+      if (ok) api.drafts.drop(key, id);
+      if (ok && alive.current) apply(function (list) { return removeNoteById(list, id); });
+      if (!fromRow) finish(id, ok);
+      return ok ? '' : failText(res, 'メモを削除できませんでした');
     });
   }
 
@@ -102,6 +108,7 @@ export function useNotes(userKey, api, data) {
     close: function () { setDraft(null); },
     keep: function (d, base) { api.drafts.keep(userKey, d, base); },
     restore: function (opened) { return api.drafts.restore(userKey, opened, state.list, state.limits); },
+    isSending: function (id) { return sending.indexOf(slotOf(id)) >= 0; },
     save: save,
     remove: remove,
     reload: reload,
@@ -309,8 +316,7 @@ function NoteSheetBody({ notes, choices }) {
   var kept = keptRef[0], setKept = keptRef[1];
   var dRef = useState(kept ? kept.draft : base);
   var draft = dRef[0], setDraft = dRef[1];
-  var busyRef = useState(false);
-  var busy = busyRef[0], setBusy = busyRef[1];
+  var busy = notes.isSending(base.id);
   var errRef = useState('');
   var error = errRef[0], setError = errRef[1];
   var alive = useRef(true), textRef = useRef(null);
@@ -335,12 +341,8 @@ function NoteSheetBody({ notes, choices }) {
   function setEnemy(i, v) { patch({ enemies: draft.enemies.map(function (e, k) { return k === i ? v : e; }) }); }
   function removeEnemy(i) { patch({ enemies: draft.enemies.filter(function (e, k) { return k !== i; }) }); }
   function done(p) {
-    setBusy(true); setError('');
-    p.then(function (msg) {
-      if (!alive.current) return;
-      setBusy(false);
-      if (msg) setError(msg);
-    });
+    setError('');
+    p.then(function (msg) { if (alive.current && msg) setError(msg); });
   }
 
   var head = html`<span></span>
