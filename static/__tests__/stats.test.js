@@ -30,6 +30,8 @@ import {
   computeGameDuration,
   computeFixedPartners,
   computeOpponentGrade,
+  isPeerMatch,
+  computePeerRates,
   opponentGradeBand,
   burstKpi,
   enemyKpi,
@@ -463,6 +465,29 @@ describe('computeDmgContribution', function () {
 });
 
 // --- computeTeamDeathsImpact ---
+
+describe('同格の試合', function () {
+  function g(me, a, b, over) { return makeMatch(Object.assign({ grade: me, opponent1_grade: a, opponent2_grade: b }, over)); }
+  it('相手2人の平均が自分以上なら同格。1人でも不明なら null', function () {
+    assert.deepEqual([g(35, 40, 30), g(35, 36, 33), g(41, 41, 40), g(41, 41, 41), g(30, 41, 41)].map(isPeerMatch), [true, false, false, true, true]);
+    assert.deepEqual([g(0, 41, 41), g(35, undefined, 41), g(35, 41, 0), makeMatch({})].map(isPeerMatch), [null, null, null, null]);
+  });
+  it('総合と同格を、直近30プレイ日とその前で比べる', function () {
+    var ms = [];
+    for (var d = 0; d < 40; d++) {
+      var date = new Date(Date.UTC(2026, 0, 1 + d)).toISOString().slice(0, 10) + ' 20:0';
+      ms.push(g(35, 35, 35, { date: date + '0', win: d < 10 }), g(35, 20, 20, { date: date + '1', win: d >= 10 }));
+    }
+    var r = computePeerRates(ms);
+    assert.deepEqual(r.all, { recent: { matches: 60, win_rate: 50 }, prev: { matches: 20, win_rate: 50 }, diff: 0 });
+    assert.deepEqual(r.peer, { recent: { matches: 30, win_rate: 0 }, prev: { matches: 10, win_rate: 100 }, diff: -100 });
+  });
+  it('階級の分かる試合が無ければ null、片側に試合が無ければ差を出さない', function () {
+    assert.equal(computePeerRates([makeMatch({})]), null);
+    var r = computePeerRates([g(35, 20, 20, {}), makeMatch({})]);
+    assert.deepEqual([r.peer.recent, r.all.prev, r.all.diff, r.all.recent.matches], [null, null, null, 2]);
+  });
+});
 
 describe('computeTeamDeathsImpact', function () {
   function findGroup(result, self) {

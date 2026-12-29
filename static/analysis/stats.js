@@ -377,6 +377,29 @@ export function opponentGradeBand(m) {
   return gradeBand(OPPONENT_GRADE_BANDS, Math.floor((m.opponent1_grade + m.opponent2_grade) / 2));
 }
 
+// 同格の試合か。相手2人の階級の平均が自分以上なら true、下なら false、階級が1つでも不明なら null
+export function isPeerMatch(m) {
+  if (!m.grade || !m.opponent1_grade || !m.opponent2_grade) return null;
+  return (m.opponent1_grade + m.opponent2_grade) / 2 >= m.grade;
+}
+
+export var PEER_FEW = 30;   // 同格の試合がこれ未満なら少ないと示す
+var PEER_DAYS = 30;
+
+// 総合と同格の勝率を、直近 PEER_DAYS プレイ日とその前の PEER_DAYS プレイ日で比べる。階級の分かる試合が無ければ null
+export function computePeerRates(matches) {
+  if (!matches.some(function (m) { return isPeerMatch(m) !== null; })) return null;
+  var recent = filterByPlayDays(matches, PEER_DAYS);
+  var used = new Set(recent);
+  var prev = filterByPlayDays(matches.filter(function (m) { return !used.has(m); }), PEER_DAYS);
+  function rate(ms) { return ms.length ? { matches: ms.length, win_rate: round1(jsWinRate(ms)) } : null; }
+  function row(pick) {
+    var r = rate(recent.filter(pick)), p = rate(prev.filter(pick));
+    return { recent: r, prev: p, diff: r && p ? round1(r.win_rate - p.win_rate) : null };
+  }
+  return { days: PEER_DAYS, all: row(function () { return true; }), peer: row(function (m) { return isPeerMatch(m) === true; }) };
+}
+
 function gradeRows(matches) {
   return OPPONENT_GRADE_BANDS.map(function (b) {
     var ms = matches.filter(function (m) { return opponentGradeBand(m) === b.key; });

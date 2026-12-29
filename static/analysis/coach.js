@@ -312,6 +312,19 @@ export function computeActionPlan(matches) {
   };
 }
 
+// 同格だけの診断 plan に、格下戦では勝率差が小さい癖の印を付ける。lower は格下の試合
+export function markPeerOnly(plan, lower) {
+  if (!plan.actions) return plan;
+  return Object.assign({}, plan, { actions: plan.actions.map(function (a) {
+    var cond = goalPattern(a.goal);
+    var bad = lower.filter(function (m) { return testPattern(cond, m) === true; });
+    var good = lower.filter(function (m) { return testPattern(cond, m) === false; });
+    if (bad.length < MIN_SIDE || good.length < MIN_SIDE) return a;
+    if (round1(winRate(good) - winRate(bad)) >= MIN_GAP) return a;
+    return Object.assign({}, a, { peer_only: { bad_win_rate: Math.round(winRate(bad)), good_win_rate: Math.round(winRate(good)) } });
+  }) });
+}
+
 // 保存値などから復元した goal が判定に必要な項目を備えているか
 export function isValidGoal(goal) {
   return goalPattern(goal) !== null;

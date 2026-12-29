@@ -1,6 +1,6 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../htm-preact-standalone.js';
-import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays } from '../../analysis/stats.js';
-import { computeActionPlan } from '../../analysis/coach.js';
+import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computePeerRates, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays, isPeerMatch } from '../../analysis/stats.js';
+import { computeActionPlan, markPeerOnly } from '../../analysis/coach.js';
 import { buildReportMarkdown, exportMsOptions } from '../../analysis/report-export.js';
 import { emptyFilters } from '../../analysis/search.js';
 import { loadMatchesFromDB } from '../../lib/db.js';
@@ -232,9 +232,16 @@ export function Report({ data, userKey, actions }) {
     return Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).map(function (name) { return { name: name, matches: counts[name] }; });
   }, [homeMatches]);
   // ホーム画面のミッションは期間に依らず全期間で診断する
-  var homePlan = useMemo(function () {
-    return computeActionPlan(selectedMs ? homeMatches.filter(function (m) { return m.ms === selectedMs; }) : homeMatches);
+  var homeTargets = useMemo(function () {
+    return selectedMs ? homeMatches.filter(function (m) { return m.ms === selectedMs; }) : homeMatches;
   }, [homeMatches, selectedMs]);
+  var peerRef = useState(false);
+  var peerOnly = peerRef[0], setPeerOnly = peerRef[1];
+  var homePlan = useMemo(function () {
+    if (!peerOnly) return computeActionPlan(homeTargets);
+    return markPeerOnly(computeActionPlan(homeTargets.filter(function (m) { return isPeerMatch(m) === true; })), homeTargets.filter(function (m) { return isPeerMatch(m) === false; }));
+  }, [homeTargets, peerOnly]);
+  var peerRates = useMemo(function () { return computePeerRates(homeTargets); }, [homeTargets]);
   // ホームで選んだ形式に無い機体は外す(レポートの解除と同じ。チップが「1機選択」のまま空にならないように)
   useEffect(function () {
     if (view !== 'home' || !selectedMs || !homeMatches.length) return;
@@ -245,6 +252,7 @@ export function Report({ data, userKey, actions }) {
     var f = emptyFilters();
     f.myMsList = selectedMs ? [selectedMs] : [];
     f.goal = link.goal;
+    f.peerOnly = link.peer === true;
     if (link.focusRange) f.focusRange = link.focusRange;
     searchState.current = { filters: f };
     // ミッションは全期間・挑戦中の枠は全形式で数えているので、試合一覧の件数と揃うよう外す
@@ -282,7 +290,7 @@ export function Report({ data, userKey, actions }) {
       <${PinnedNotes} notes=${notes} myMs=${lastMs} />
       ${modeLabel(mode) && allMatches && allMatches.length && !homeMatches.length
         ? html`<${EmptyMode} scope=${modeLabel(mode)} onReset=${function () { setMode('all'); }} />`
-        : html`<${HomeView} matches=${homeMatches} focusMatches=${allMatches || []} selectedMs=${selectedMs} userKey=${userKey} plan=${homePlan} modeFiltered=${!!modeLabel(mode)} onShowMatches=${showMatches} />`}
+        : html`<${HomeView} matches=${homeMatches} focusMatches=${allMatches || []} selectedMs=${selectedMs} userKey=${userKey} plan=${homePlan} peerRates=${peerRates} peerOnly=${peerOnly} onPeerOnly=${setPeerOnly} modeFiltered=${!!modeLabel(mode)} onShowMatches=${showMatches} />`}
       <${NoteSheet} notes=${notes} choices=${noteChoices} />
     </${AppShell}>`;
   }

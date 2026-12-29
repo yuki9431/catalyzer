@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeActionPlan, evaluateGoal, focusSince, isValidGoal } from '../analysis/coach.js';
+import { computeActionPlan, evaluateGoal, focusSince, isValidGoal, markPeerOnly } from '../analysis/coach.js';
 import { goalPattern, testPattern } from '../analysis/patterns.js';
 
 function makeMatch(overrides) {
@@ -481,5 +481,26 @@ describe('focusSince', function () {
   it('試合が無ければ空文字（全試合が対象）', function () {
     assert.equal(focusSince([]), '');
     assert.equal(focusSince(null), '');
+  });
+});
+
+describe('markPeerOnly', function () {
+  function rows(n, goodWins, badWins) {
+    var out = [];
+    for (var i = 0; i < n; i++) {
+      out.push(makeMatch({ date: dateAt(i), dmg_given: 1500, win: i < goodWins }), makeMatch({ date: dateAt(i), dmg_given: 500, win: i < badWins }));
+    }
+    return out;
+  }
+  var plan = { actions: [{ key: 'dmg_given', goal: { key: 'dmg_given', line: 1000 } }] };
+  it('格下戦で勝率差が小さい癖にだけ印を付け、元の plan は変えない', function () {
+    assert.deepEqual(markPeerOnly(plan, rows(10, 8, 8)).actions[0].peer_only, { bad_win_rate: 80, good_win_rate: 80 });
+    assert.equal(markPeerOnly(plan, rows(10, 9, 5)).actions[0].peer_only, undefined);
+    assert.equal(plan.actions[0].peer_only, undefined);
+  });
+  it('格下の試合が少なければ判断しない。診断できない plan はそのまま返す', function () {
+    assert.equal(markPeerOnly(plan, rows(3, 3, 3)).actions[0].peer_only, undefined);
+    var few = { insufficient: true };
+    assert.equal(markPeerOnly(few, []), few);
   });
 });
