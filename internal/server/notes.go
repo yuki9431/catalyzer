@@ -28,7 +28,6 @@ const (
 	noteEnemiesMax = 5
 	noteBodyMax    = 8 << 10
 	notesNotFound  = "メモが見つかりません"
-	notesNoSession = "ログイン状態が保持されていません"
 )
 
 // メモの書き込みはユーザーごとにバースト30・2秒に1回回復。インメモリなのでインスタンスごとに数える
@@ -65,7 +64,7 @@ func (firestoreNotesStore) Delete(ctx context.Context, userKey, id string) error
 // notesAPI は /notes 系ハンドラの依存をまとめる。
 type notesAPI struct {
 	store       notesStore
-	loadSession func(token string) (userKey string, encryptedJar []byte, err error)
+	loadSession loadSessionFunc
 	limiter     *rateLimiter
 	now         func() time.Time
 	newID       func() string
@@ -167,25 +166,10 @@ func notesError(w http.ResponseWriter, code int, msg string) {
 	sendJSON(w, code, map[string]string{"error": msg})
 }
 
-// userKeyOf は Cookie から本人のユーザーキーを解決する。特定できなければ空。
-func (a *notesAPI) userKeyOf(r *http.Request) string {
-	token := getSessionToken(r)
-	if token == "" {
-		return ""
-	}
-	uk, _, err := a.loadSession(token)
-	if err != nil {
-		log.Printf("[WARN] notes: セッションの読み込みに失敗: %v", err)
-		return ""
-	}
-	return uk
-}
-
 // authorize は本人確認と書き込みのレート制限を判定し、通れば userKey を返す。通らなければ応答済みで ok=false。
 func (a *notesAPI) authorize(w http.ResponseWriter, r *http.Request, write bool) (userKey string, ok bool) {
-	userKey = a.userKeyOf(r)
-	if userKey == "" {
-		notesError(w, http.StatusUnauthorized, notesNoSession)
+	_, userKey, ok = requireSession(w, r, a.loadSession)
+	if !ok {
 		return "", false
 	}
 	if write && !a.limiter.getLimiter("notes:"+userKey).Allow() {

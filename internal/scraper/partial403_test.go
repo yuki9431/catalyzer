@@ -30,6 +30,7 @@ type fakeSite struct {
 
 	mu       sync.Mutex
 	detailed int
+	detailAt []time.Time // 詳細ページのリクエストを受けた時刻
 }
 
 func (f *fakeSite) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -106,6 +107,7 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(r.URL.Path, "/match_detail"):
 		f.mu.Lock()
 		f.detailed++
+		f.detailAt = append(f.detailAt, time.Now())
 		denied := f.deny403After > 0 && f.detailed > f.deny403After
 		f.mu.Unlock()
 		if denied {
@@ -387,5 +389,29 @@ func TestReloginFailureClassification(t *testing.T) {
 	}
 	if err := run(errors.New("通信エラー")); err == nil || IsSessionExpired(err) {
 		t.Errorf("通信エラーが失効扱い: %v", err)
+	}
+}
+
+// SCRAPER_BURST_COUNT=0 はバースト無効で、先頭から直列・待機ありで取る(#797)
+func TestScraping_BurstZeroThrottlesAll(t *testing.T) {
+	const delay = 30 * time.Millisecond
+	t.Setenv("SCRAPER_BURST_COUNT", "0")
+	t.Setenv("SCRAPER_THROTTLE_DELAY_MS", "30")
+	orig := http.DefaultTransport
+	site := newSite([]string{"2026/10/03"}, 6, 6, 4)
+	http.DefaultTransport = site
+	t.Cleanup(func() { http.DefaultTransport = orig })
+	jar, _ := cookiejar.New(nil)
+
+	if _, _, err := ScrapingWithOption("", "", time.Time{}, ScrapingOption{SavedJar: jar}); err != nil {
+		t.Fatalf("予期しないエラー: %v", err)
+	}
+	if len(site.detailAt) != 6 {
+		t.Fatalf("詳細取得 %d 回、want 6", len(site.detailAt))
+	}
+	for i := 1; i < len(site.detailAt); i++ {
+		if gap := site.detailAt[i].Sub(site.detailAt[i-1]); gap < delay {
+			t.Errorf("%d件目と%d件目の間隔が %v(待機 %v 未満)", i, i+1, gap, delay)
+		}
 	}
 }

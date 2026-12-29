@@ -40,7 +40,7 @@ STACK=stg make tofu-app-apply  # app は通常 deploy.yml が当てる。手元�
 ## 手作業で入れる値
 
 ```bash
-# セッション鍵の版を追加（環境ごとに別の鍵。末尾に改行が入ると鍵が不正になり暗号化が黙って無効になる）
+# セッション鍵の版を追加（環境ごとに別の鍵。末尾に改行が入ると鍵が不正になり起動（デプロイ）が失敗する）
 openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add <Secret ID> --data-file=-
 # 使う版は infra/app/main.tf の local.session_key.version で変える(PR → deploy 後に旧版を destroy)
 # 切り替えると保存したパスキーも復号できなくなる(再登録になり、旧い鍵はバンダイナムコID 側に残る)
