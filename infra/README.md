@@ -37,6 +37,16 @@ STACK=stg make tofu-app-apply  # app は通常 deploy.yml が当てる。手元�
 
 差分が無いかをスクリプトで判定するときは `-detailed-exitcode` を付ける(付けないと差分があっても exit 0)。
 
+## state を前の版に戻す
+
+state のバケットは旧版を残す(20世代より前で、かつ90日を過ぎたものだけ消える)。戻す前に、他の apply が動いていないことを確かめる。
+
+```bash
+gcloud storage ls -a "gs://$TF_VAR_state_bucket/tofu/shared/"   # 末尾の #<数字> が版
+gcloud storage cp "gs://$TF_VAR_state_bucket/<オブジェクト>#<版>" "gs://$TF_VAR_state_bucket/<オブジェクト>"
+make tofu-shared-plan                                          # 差分が想定どおりか確かめる
+```
+
 ## 手作業で入れる値
 
 ```bash
