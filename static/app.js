@@ -181,8 +181,7 @@ function reAnalyze() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// ジョブが終わるまで進み具合を描き、結果を端末に保存して返す(分析と再分析で共通)。中断・ログアウトなら null、失敗は throw。
-// onStatus は状態を受け取るたびに、速報の描画より先に呼ぶ
+// 中断・ログアウトなら null、失敗は throw。前の人の印を速報より先に消せるよう、onStatus は描画の前に呼ぶ
 async function waitForResult(jobId, st, loggedOut, onStatus) {
   while (true) {
     await new Promise(function (r) { setTimeout(r, 3000); });

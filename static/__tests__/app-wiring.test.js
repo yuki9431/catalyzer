@@ -48,6 +48,9 @@ describe('ログアウト後に終わった分析(#503・#512)', function () {
   });
   it('応答を待つ間にログアウトしたら、進捗・ログイン画面・再試行の抑止に触らない', function () {
     assert.match(body('waitForResult'), /await statusRes\.json\(\);\n\s+if \(loggedOut\(\)\) return null;/);
+    assert.match(body('waitForResult'), /await resultRes\.json\(\);\n[^\n]*\n\s+if \(activeJobId !== jobId\) return null;/);
+    assert.match(body('waitForResult'), /await saveMatchesToDB\([^\n]*\);\n\s+if \(loggedOut\(\)\) return null;/);
+    assert.match(body('waitForResult'), /if \(statusData\.status === 'cancelled'\) return null;/);
     ['analyze', 'reanalyzeWithSession'].forEach(function (name) {
       assert.match(body(name), /await waitForResult\(jobId, st, loggedOut[^]*?\);\n\s+if \(!resultData\) return;\n/, name);
     });
@@ -103,9 +106,8 @@ describe('パスワードでのログイン(#663)', function () {
     var b = body('analyze');
     var clear = b.search(/if \(statusData\.logged_in\) \{\n\s+try \{ localStorage\.removeItem\('catalyzer_has_session'\)/);
     assert.ok(clear >= 0, '印を消す処理が無い');
-    assert.ok(clear > b.indexOf('waitForResult(jobId, st, loggedOut, function (statusData) {'), '状態を受け取るたびに呼ばれない');
-    var w = body('waitForResult');
-    assert.ok(w.indexOf('onStatus(statusData)') < w.indexOf('takePrelim('), '速報の描画より後に消している');
+    assert.match(b, /waitForResult\(jobId, st, loggedOut, function \(statusData\) \{\n[^\n]*\n\s+if \(statusData\.logged_in\) \{\n\s+try \{ localStorage\.removeItem\('catalyzer_has_session'\)/, '状態を受け取るたびに呼ばれない');
+    assert.match(body('waitForResult'), /if \(onStatus\) onStatus\(statusData\);[\s\S]*takePrelim\(/, '速報の描画より先に呼ばれない');
     assert.ok(b.search(/if \(resultData\.session_saved\) \{\n\s+try \{ localStorage\.setItem\('catalyzer_has_session'/) > clear);
   });
 });
