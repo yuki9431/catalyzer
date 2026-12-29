@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -137,5 +138,33 @@ func TestUpdate_SamePath(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "v.csv")
 	if _, _, err := Update(http.DefaultClient, s4, s6, "JP", p, p); err == nil {
 		t.Error("出力先が同じならエラーにする")
+	}
+}
+
+func TestCompare(t *testing.T) {
+	rs := func(pairs ...string) []ipRange {
+		var out []ipRange
+		for i := 0; i < len(pairs); i += 2 {
+			out = append(out, ipRange{netip.MustParseAddr("10.0.0." + pairs[i]), netip.MustParseAddr("10.0.0." + pairs[i+1])})
+		}
+		return out
+	}
+	tests := []struct {
+		name          string
+		before, after []ipRange
+		want          Change
+	}{
+		{"1つが2つに分かれる", rs("0", "9"), rs("0", "3", "6", "9"), Change{Ranges: 2, Removed: 0.2}},
+		{"2つが1つにまとまる", rs("0", "3", "6", "9"), rs("0", "9"), Change{Ranges: 1, Added: 0.25}},
+		{"途中の1つだけ消える", rs("0", "3", "10", "11", "20", "23"), rs("0", "3", "20", "23"), Change{Ranges: 2, Removed: 0.2, RangesGone: 1.0 / 3}},
+		{"途中に1つ増える", rs("0", "3", "20", "23"), rs("0", "3", "10", "11", "20", "23"), Change{Ranges: 3, Added: 0.25, RangesNew: 1.0 / 3}},
+		{"端が重なってずれる", rs("0", "9", "20", "29"), rs("5", "14", "25", "34"), Change{Ranges: 2, Added: 0.5, Removed: 0.5}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := compare(tt.before, tt.after); got != tt.want {
+				t.Errorf("compare = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }

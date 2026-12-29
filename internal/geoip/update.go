@@ -31,20 +31,23 @@ var (
 )
 
 const (
-	// maxChange は追加・削除それぞれに許す割合。超えたら取得元の異常とみなして書かない。
+	// maxChange は追加・削除のアドレス数それぞれに許す割合。超えたら取得元の異常とみなして書かない。
 	maxChange = 0.05
+	// maxRangesGone は丸ごと消えたレンジの件数に許す割合。小さいレンジは正常でも大きく入れ替わるので緩くする。
+	maxRangesGone = 0.4
 	// maxAge は配布物の古さの上限。配布が止まると差分なしの成功に見えるので、失敗にして気づけるようにする。
 	maxAge = 21 * 24 * time.Hour
 )
 
 // Change は既存リストからの変化。割合は既存のアドレス数・レンジ件数に対するもの。
 type Change struct {
-	Ranges                     int
-	Added, Removed, RangesGone float64
+	Ranges                int
+	Added, Removed        float64
+	RangesNew, RangesGone float64
 }
 
 func (c Change) String() string {
-	return fmt.Sprintf("%d 件(追加 %.2f%%・削除 %.2f%%・消えたレンジ %.2f%%)", c.Ranges, c.Added*100, c.Removed*100, c.RangesGone*100)
+	return fmt.Sprintf("%d 件(追加 %.2f%%・削除 %.2f%%・新しいレンジ %.2f%%・消えたレンジ %.2f%%)", c.Ranges, c.Added*100, c.Removed*100, c.RangesNew*100, c.RangesGone*100)
 }
 
 // Update は country のレンジを取得して v4Path / v6Path に書き、変化を返す。
@@ -92,19 +95,18 @@ func build(client *http.Client, src Source, country, path string, wantV6 bool) (
 		return nil, Change{}, fmt.Errorf("既存リストの読み込み: %w", err)
 	}
 	c := compare(old, rs)
-	if c.Added > maxChange || c.Removed > maxChange || c.RangesGone > maxChange {
+	if c.Added > maxChange || c.Removed > maxChange || c.RangesGone > maxRangesGone {
 		return nil, c, fmt.Errorf("変化が大きすぎる: %s", c)
 	}
 	return rs, c, nil
 }
 
 // compare は併合済みの before と after を比べる。
-// IPv6 は少数の巨大なレンジがアドレス数の大半を占めるので、丸ごと消えたレンジの件数も数える。
+// IPv6 は少数の巨大なレンジがアドレス数の大半を占めるので、相手と重ならないレンジの件数も数える。
 func compare(before, after []ipRange) Change {
 	var common float64
-	gone := len(before)
-	i, j, lastHit := 0, 0, -1
-	for i < len(before) && j < len(after) {
+	hitBefore, hitAfter := make([]bool, len(before)), make([]bool, len(after))
+	for i, j := 0, 0; i < len(before) && j < len(after); {
 		start, end := before[i].start, before[i].end
 		if start.Less(after[j].start) {
 			start = after[j].start
@@ -114,10 +116,7 @@ func compare(before, after []ipRange) Change {
 		}
 		if !end.Less(start) {
 			common += addrCount([]ipRange{{start: start, end: end}})
-			if lastHit != i {
-				lastHit = i
-				gone--
-			}
+			hitBefore[i], hitAfter[j] = true, true
 		}
 		if before[i].end.Less(after[j].end) {
 			i++
@@ -130,8 +129,19 @@ func compare(before, after []ipRange) Change {
 		Ranges:     len(after),
 		Added:      (addrCount(after) - common) / total,
 		Removed:    (total - common) / total,
-		RangesGone: float64(gone) / float64(len(before)),
+		RangesNew:  missRate(hitAfter),
+		RangesGone: missRate(hitBefore),
 	}
+}
+
+func missRate(hit []bool) float64 {
+	n := 0
+	for _, h := range hit {
+		if !h {
+			n++
+		}
+	}
+	return float64(n) / float64(len(hit))
 }
 
 // extractCountry は国別CSVから country のレンジを併合済みで返す。他国の行も含め、不正行はエラー。
