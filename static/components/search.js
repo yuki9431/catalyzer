@@ -409,7 +409,7 @@ function Timeline({ match, msImages, hits }) {
     </div>
     <div class="gantt-axis">
       ${labels.map(function (g) {
-        return html`<span class=${'gantt-tick' + (g.label === 'wide' ? ' gantt-tick-wide' : '')} style=${'left:' + pct(g.sec) + '%'}>${g.sec}</span>`;
+        return html`<span data-ui="gantt-tick" class=${'gantt-tick' + (g.label === 'wide' ? ' gantt-tick-wide' : '')} style=${'left:' + pct(g.sec) + '%'}>${g.sec}</span>`;
       })}
       <span class="gantt-tick gantt-tick-end" data-ui="gantt-end" style="left:100%">${match.game_end_sec > 0 && html`<small>終了</small> `}${tk.end}秒</span>
     </div>

@@ -26,6 +26,8 @@ if (focusN > 0) {
 }
 // ?legacy=1 は全試合の対戦形式と連勝数を消し、それらの記録前に取り込んだデータだけの状態を再現する(形式不明なら階級も無い)
 if (new URLSearchParams(location.search).get('legacy') === '1') matches.forEach(function (m) { delete m.mode; delete m.win_streak; delete m.grade; delete m.partner_grade; delete m.opponent1_grade; delete m.opponent2_grade; });
+// ?timeup=1 は最新の試合を制限時間切れ(230秒・センチ秒の端数あり)にする
+if (new URLSearchParams(location.search).get('timeup') === '1') matches.reduce(function (a, b) { return a.date > b.date ? a : b; }).game_end_sec = 230.37;
 // ?empty=1 は試合のキャッシュが無い端末を再現する
 if (new URLSearchParams(location.search).get('empty') !== '1') {
   await saveMatchesToDB(USER_KEY, matches, SCHEMA_VERSION);

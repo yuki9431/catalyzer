@@ -20,6 +20,9 @@ function Gallery() {
     <${Panel} title="RowList">
       <${RowList} onSelect=${function () {}} rows=${[{ key: 1, main: 'ガンダム', sub: '3000コスト', aside: '62%' }, { key: 2, main: 'ザク', sub: '12試合', aside: '▼ 38.0%', asideTone: 'bad', bar: { value: 38, tone: 'bad', marker: 52 } }]} />
     </${Panel}>
+    <${Panel} title="RowList（リンク・危険な操作・展開）">
+      <div data-ui="row-kinds"><${RowList} onSelect=${function () {}} rows=${[{ key: 'link', main: '外部サイトを開く', sub: '外部サイト', href: 'https://example.com/' }, { key: 'open', main: '開いた行', expand: html`<p>展開した中身</p>` }, { key: 'closed', main: '閉じた行', expand: null }, { key: 'danger', main: 'ログアウト', tone: 'danger' }]} /></div>
+    </${Panel}>
     <${Panel} title="Notice">
       <${Notice}>情報です</${Notice}> <${Notice} tone="warn">注意です</${Notice}> <${Notice} tone="error">エラーです</${Notice}>
       <${Notice} tone="warn" action=${{ label: '再分析', onClick: function () {} }}>操作つきの注意です</${Notice}>

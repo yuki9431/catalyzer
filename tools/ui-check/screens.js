@@ -1,4 +1,4 @@
-// 画面定義。必須要素 = [selector, 含むテキスト|null, 最小件数(既定1)]。操作 = { click | type | scroll | wait: [selector, ...] } | { scrollBy | pull: [dy, 'release'?] } | { swipe: [selector, dx] }(要素の中央から横に dx px 指を滑らせて離す) | { touchTap: [selector, テキスト?] }(指で1回タップする) | { release: true }(保持中のタッチを離す) | { absentNow: [selector] }(その時点で要素が無いこと) | { waitGone: [selector, テキスト?] }(要素が消えるまで待つ) | { reload: true } | { back: true }(ブラウザの戻る操作。popstate まで待つ) | { layerDepth: [n] }(全画面の層の履歴が n 件になるまで待つ) | { colorScheme: ['dark'|'light'] }(端末の配色を切り替える)。expectConsole = 許す console エラーの部分文字列(応答自体が主題の 4xx のみ)。inview = [[selector, テキスト?]...] 操作後に最初の可視一致要素が画面内で他に隠されていないことを検査 / outview = 同形式で、在るが画面内に見えないことを検査 / absent = 同形式で、レイアウトを持つ要素が1件も無いことを検査 / clock = 画面の Date を指定 ISO 日時から進む時計に固定 / standalone = ホーム画面アプリ(navigator.standalone)として開く / fixedMax = 固定高さ(上部バー下端+タブバー)の上限px と帯 0px の検査 / oneRow = 可視の子が1段に並ぶことを検査する selector 群 / tap = 高さ44px以上を検査する selector 群
+// 画面定義。必須要素 = [selector, 含むテキスト|null, 最小件数(既定1)]。操作 = { click | type | scroll | wait: [selector, ...] } | { scrollBy | pull: [dy, 'release'?] } | { swipe: [selector, dx] }(要素の中央から横に dx px 指を滑らせて離す) | { touchTap: [selector, テキスト?] }(指で1回タップする) | { release: true }(保持中のタッチを離す) | { absentNow: [selector] }(その時点で要素が無いこと) | { waitGone: [selector, テキスト?] }(要素が消えるまで待つ) | { reload: true } | { key: [キー名] }(例: 'Escape') | { resume: [ms] }(ms 経った後に前面へ戻し、モックに新しい試合を返させる。clock が要る) | { back: true }(ブラウザの戻る操作。popstate まで待つ) | { layerDepth: [n] }(全画面の層の履歴が n 件になるまで待つ) | { colorScheme: ['dark'|'light'] }(端末の配色を切り替える)。expectConsole = 許す console エラーの部分文字列(応答自体が主題の 4xx のみ)。inview = [[selector, テキスト?]...] 操作後に最初の可視一致要素が画面内で他に隠されていないことを検査 / outview = 同形式で、在るが画面内に見えないことを検査 / absent = 同形式で、レイアウトを持つ要素が1件も無いことを検査 / clock = 画面の Date を指定 ISO 日時から進む時計に固定 / standalone = ホーム画面アプリ(navigator.standalone)として開く / fixedMax = 固定高さ(上部バー下端+タブバー)の上限px と帯 0px の検査 / oneRow = 可視の子が1段に並ぶことを検査する selector 群 / tap = 高さ44px以上を検査する selector 群
 export var THEMES = ['dark', 'light'];
 var D = { width: 1280, height: 800 };
 var M = { width: 390, height: 844 };
@@ -123,6 +123,14 @@ var SCREEN_DEFS = [
     required: [['[data-ui="period-panel"]'], ['[data-ui="period-item"]', null, 2]] },
   { id: 'dropdown-ms', viewport: D, full: false, start: 'report', ops: [{ click: ['[data-ui="ms-trigger"]'] }],
     required: [['[data-ui="ms-panel"]'], ['[data-ui="ms-item"]', null, 2]] },
+  // ポップオーバーは外側のクリックでも Esc でも閉じる
+  { id: 'dropdown-period-dismiss', viewport: D, full: false, start: 'report',
+    ops: [{ click: ['[data-ui="period-trigger"]'] }, { wait: ['[data-ui="period-panel"]'] }, { click: SCOPE }, { waitGone: ['[data-ui="period-panel"]'] },
+      { click: ['[data-ui="period-trigger"]'] }, { wait: ['[data-ui="period-panel"]'] }, { key: ['Escape'] }],
+    required: [SCOPE, ['[data-ui="period-trigger"][aria-expanded="false"]']], absent: [['[data-ui="period-panel"]']] },
+  // 自動更新で取り込まれた2試合が、前面に戻ったときに足される
+  { id: 'report-auto-refresh-import', viewport: D, full: false, start: 'report-session-valid', clock: HOME_CLOCK, ops: [{ wait: ['[data-ui="report-scope"]', '全期間・60試合'] }, { resume: [60000] }],
+    required: [['[data-ui="report-scope"]', '全期間・62試合']] },
   { id: 'search', viewport: D, full: true, start: 'report', ops: OPEN_SEARCH,
     required: [[CURRENT, '試合一覧'], REANALYZE_BTN, ['[data-ui="search-filter-toggle"]', '絞り込み'], ['[data-ui="search-result"]', null, 20], ['[data-ui="search-result"] [data-ui="win-streak"]', '2連勝'], ['[data-ui="search-day"]'], ['[data-ui="search-sort-trigger"]', '日付が新しい順'], ['[data-ui="search-pager"]']] },
   { id: 'dropdown-search-sort', viewport: D, full: false, start: 'report', ops: OPEN_SEARCH.concat([{ click: [SORT_TRIGGER] }]),
@@ -161,6 +169,11 @@ var SCREEN_DEFS = [
     required: [['[data-ui="match-detail-back"][aria-label="試合一覧に戻る"]'], ['[data-ui="search-filter"][inert]'], ['[inert] [data-ui="search-result"]'], [TABBAR + '[inert], [inert] ' + TABBAR], ['[data-ui="match-detail"]'], ['[data-ui="match-detail-back"]', '試合一覧'], ['[data-ui="match-result"]', '敗北'], ['[data-ui="match-score-table"] thead th', 'テスト僚機1'], ['[data-ui="match-score-table"] thead th', 'テスト対戦者15'], ['[data-ui="gantt-bar"]'], ['[data-ui="gantt-end"]', '終了']],
     inview: [['[data-ui="match-detail-back"]']], absent: [['[data-ui="match-timeline-toggle"]'], ['[data-ui="match-detail"] [data-ui="win-streak"]'], ['[data-ui="match-note-write"]']], outview: [[TABBAR]],
     tap: ['[data-ui="match-detail-back"]', '[data-ui="radar-toggle"]'] },
+  // 制限時間切れ(230秒)の試合経過。180 の目盛りは広い画面だけに出す
+  { id: 'match-detail-timeup', viewport: D, full: false, start: 'report-timeup', ops: OPEN_DETAIL.concat([{ scroll: ['[data-ui="gantt"]'] }]),
+    required: [['[data-ui="match-result"]', 'タイムアップ'], ['[data-ui="gantt-end"]', '230秒'], ['[data-ui="gantt-tick"]', '120'], ['[data-ui="gantt-tick"]', '180']] },
+  { id: 'mobile-match-detail-timeup', viewport: M, full: false, start: 'report-timeup', ops: OPEN_DETAIL.concat([{ scroll: ['[data-ui="gantt"]'] }]),
+    required: [['[data-ui="gantt-end"]', '230秒'], ['[data-ui="gantt-tick"]', '120']], absent: [['[data-ui="gantt-tick"]', '180']] },
   // 戻る操作で詳細だけが閉じて一覧に戻る。✕で閉じたら積んだ分も戻っている(#508)
   { id: 'mobile-match-detail-history-back', viewport: M, full: false, start: 'report',
     ops: OPEN_DETAIL.concat([{ click: ['[data-ui="match-detail-back"]'] }, { waitGone: ['[data-ui="match-detail"]'] }, { layerDepth: [0] }, { click: ['[data-ui="search-result"]'] }, { wait: ['[data-ui="match-detail"]'] }, { back: true }]),
@@ -414,7 +427,8 @@ var SCREEN_DEFS = [
       goTab('その他'), { wait: ['[data-ui="more"]'] }, goTab('レポート'), { wait: ['[data-ui="report-scope"]'] }]),
     required: [['[data-ui="report-scope"]', '全期間・60試合']], absent: [['[data-ui="empty-state"]'], ['[data-ui="skeleton"]'], ['[data-ui="period-panel"]']] },
   { id: 'parts', viewport: D, full: true, start: 'parts', ops: [],
-    required: [['[data-ui="parts-gallery"]'], ['[data-ui="chip"]', null, 2], ['[data-ui="toggle"]'], ['[data-ui="summary"]'], ['[data-ui="row-list"]'], ['[data-ui="notice"]', null, 4], ['[data-ui="notice-action"]']] },
+    required: [['[data-ui="parts-gallery"]'], ['[data-ui="chip"]', null, 2], ['[data-ui="toggle"]'], ['[data-ui="summary"]'], ['[data-ui="row-list"]'], ['[data-ui="notice"]', null, 4], ['[data-ui="notice-action"]'], ['[data-ui="row-kinds"] a[href][target="_blank"]', '外部サイトを開く'], ['[data-ui="row-kinds"] button[aria-expanded="true"]', '開いた行'], ['[data-ui="row-kinds"]', '展開した中身'],
+      ['[data-ui="row-kinds"] button[aria-expanded="false"]', '閉じた行'], ['[data-ui="row-kinds"] button:not([aria-expanded])', 'ログアウト']], tap: ['[data-ui="row-kinds"] a', '[data-ui="row-kinds"] button'] },
   { id: 'parts-sheet', viewport: M, full: false, start: 'parts',
     ops: [{ click: ['[data-ui="sheet-demo"] [data-ui="select-trigger"]'] }], required: [['[data-ui="select-panel"]']] },
 ];
