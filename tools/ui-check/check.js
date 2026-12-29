@@ -184,6 +184,7 @@ async function runScreen(conn, origin, screen, theme) {
         }
         await evalJs('document.cookie="preview_imported=1; path=/";window.__advanceClock(' + a[0] + ')');
         // 起動時の取り込みの保存・再描画が終わるまでは飛ばされるので、次の取り込みが走るまで送り直す
+        resEnd = Date.now() + WAIT_MS;
         while ((await pulls()) === before) {
           if (Date.now() > resEnd) return fail('前面に戻しても取り込みが走らない');
           await evalJs('document.dispatchEvent(new Event("visibilitychange"))');
