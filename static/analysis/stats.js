@@ -399,6 +399,25 @@ export function computeOpponentGrade(matches) {
   return { by_partner: byPartner, partners: partners, unknown: matches.length - known.length };
 }
 
+// 相手の地域別の勝率(試合数の多い順)。相手2人の地域が違う試合は両方に、同じなら1回数える。どちらの地域も不明な試合は unknown に数えるだけ
+export function computeOpponentRegion(matches) {
+  var byRegion = new Map(), unknown = 0;
+  matches.forEach(function (m) {
+    var regions = new Set([m.opponent1_region, m.opponent2_region].filter(Boolean));
+    if (!regions.size) unknown++;
+    regions.forEach(function (name) {
+      var r = byRegion.get(name) || { region: name, matches: 0, wins: 0 };
+      r.matches++;
+      if (m.win) r.wins++;
+      byRegion.set(name, r);
+    });
+  });
+  if (!byRegion.size) return null;
+  var rows = Array.from(byRegion.values()).map(function (r) { return { region: r.region, matches: r.matches, win_rate: round1(r.wins / r.matches * 100) }; });
+  rows.sort(function (a, b) { return b.matches - a.matches || (a.region < b.region ? -1 : 1); });
+  return { rows: rows, unknown: unknown };
+}
+
 export function computePartner(matches, minMatches) {
   if (minMatches === undefined) minMatches = 3;
   var partnerStats = {};

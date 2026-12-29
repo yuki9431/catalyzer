@@ -2,7 +2,7 @@ import { html, useState } from '../../htm-preact-standalone.js';
 import { themeReader } from '../../lib/theme.js';
 import { clampMetric } from '../../analysis/stats.js';
 import { cellDisplay, colorBursts, colorDE, colorDeaths, colorDmgGiven, colorDmgTaken, colorExDmg, colorKD, colorKills, colorPct } from '../../lib/format.js';
-import { Panel, SubSection, Table, Tips } from '../ui.js';
+import { Panel, SortableTable, SubSection, Table, Tips } from '../ui.js';
 import { ToggleGroup } from '../parts.js';
 import { Popover, usePopover } from '../popover.js';
 import { useThemeName } from '../chart-canvas.js';
@@ -28,6 +28,23 @@ function OpponentGradePanel({ data }) {
   return html`<${Panel} title="相手の階級別勝率">
     ${data.partners.length > 0 && html`<h3>相方の階級</h3><${ToggleGroup} options=${options} value=${partner} onChange=${state[1]} label="相方の階級" ui="grade-partner" />`}
     <${WinRateRowList} entries=${entries} />
+    <${Tips} tips=${tips} />
+  <//>`;
+}
+
+var TOP_REGIONS = 10;
+
+function OpponentRegionPanel({ data }) {
+  var entries = data.rows.slice(0, TOP_REGIONS).map(function (r) {
+    return { name: r.region, winRate: r.win_rate, sub: r.matches + '試合' + (r.matches < FEW_MATCHES ? '（少ない）' : '') };
+  });
+  var tips = ['相手2人の地域が違う試合は、両方の地域に1試合ずつ数えています'];
+  if (data.unknown > 0) tips.push('地域が分からない' + data.unknown + '試合は含めていません');
+  return html`<${Panel} title="相手の地域別勝率">
+    <${WinRateRowList} entries=${entries} />
+    ${data.rows.length > TOP_REGIONS && html`<${SubSection} title=${'全' + data.rows.length + '地域を表で見る'}>
+      <${SortableTable} headers=${['地域', '試合', '勝率']} rows=${data.rows.map(function (r) { return [r.region, r.matches, colorPct(r.win_rate)]; })} />
+    <//>`}
     <${Tips} tips=${tips} />
   <//>`;
 }
@@ -162,6 +179,8 @@ export function MatchupPane({ frontendData, lens, notes, selectedMs, lastMs }) {
     <//>`}
 
     ${frontendData.opponent_grade && html`<${OpponentGradePanel} data=${frontendData.opponent_grade} />`}
+
+    ${frontendData.opponent_region && html`<${OpponentRegionPanel} data=${frontendData.opponent_region} />`}
 
     ${partnerData && partnerData.length > 0 && html`<${Panel} title="僚機との相性">
       <${WinRateRowList} entries=${partnerEntries} />

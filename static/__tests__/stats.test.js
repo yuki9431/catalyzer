@@ -30,6 +30,7 @@ import {
   computeGameDuration,
   computeFixedPartners,
   computeOpponentGrade,
+  computeOpponentRegion,
   opponentGradeBand,
   burstKpi,
   enemyKpi,
@@ -339,6 +340,27 @@ describe('computeOpponentGrade', function () {
   });
   it('相手の階級が分かる試合が無ければ null', function () {
     assert.equal(computeOpponentGrade([makeMatch({})]), null);
+  });
+});
+
+// --- computeOpponentRegion ---
+
+describe('computeOpponentRegion', function () {
+  function m(win, a, b) { return makeMatch({ win: win, opponent1_region: a, opponent2_region: b }); }
+  it('地域が違えば両方に、同じなら1回だけ数え、試合数の多い順に並べる', function () {
+    assert.deepEqual(computeOpponentRegion([m(true, '東京都', '大阪府'), m(false, '東京都', '東京都'), m(false, '東京都', '愛知県')]).rows, [
+      { region: '東京都', matches: 3, win_rate: 33.3 },
+      { region: '大阪府', matches: 1, win_rate: 100 },
+      { region: '愛知県', matches: 1, win_rate: 0 },
+    ]);
+  });
+  it('片方だけ分かる試合は分かるほうに数え、両方不明な試合だけ unknown に数える', function () {
+    var r = computeOpponentRegion([m(true, '東京都', ''), m(true, undefined, undefined)]);
+    assert.deepEqual([r.rows, r.unknown], [[{ region: '東京都', matches: 1, win_rate: 100 }], 1]);
+  });
+  it('地域の分かる試合が無ければ null', function () {
+    assert.equal(computeOpponentRegion([makeMatch({})]), null);
+    assert.equal(computeOpponentRegion([]), null);
   });
 });
 

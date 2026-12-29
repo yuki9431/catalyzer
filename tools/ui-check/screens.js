@@ -113,7 +113,7 @@ var SCREEN_DEFS = [
     absent: [['[data-ui="tabbar-item"]:nth-child(4) [data-ui="tabbar-dot"]'], ['[data-ui="tabbar-item"]:nth-child(5) [data-ui="tabbar-dot"]']] },
   report('report-playstyle', 'playstyle', ['被撃墜と勝率', 'スコア順位と勝率', 'ダメージ貢献率', '試合時間と勝率'], [['[data-ui="panel"] h3', '自機と僚機の被撃墜の間隔別の勝率']]),
   report('report-burst', 'burst', ['覚醒回数と勝率', '覚醒タイミング', 'クロスバーストと勝率', '覚醒が切れた直後の被撃墜と勝率', 'OLスタンバイの順番と勝率']),
-  report('report-matchup', 'matchup', ['敵機との相性', '相手の階級別勝率', '僚機との相性', '固定相方'], [['details[open] table'], ['[data-ui="panel"] [data-ui="row-list"]', null, 3]], [{ click: ['summary', '表で見る'] }]),
+  report('report-matchup', 'matchup', ['敵機との相性', '相手の階級別勝率', '相手の地域別勝率', '僚機との相性', '固定相方'], [['details[open] table'], ['[data-ui="panel"] [data-ui="row-list"]', null, 3]], [{ click: ['summary', '表で見る'] }]),
   { id: 'mobile-report-grade', viewport: M, full: false, start: 'report',
     ops: [{ wait: ['[data-ui="report-scope"]'] }, { click: ['[data-ui="tab"]', TABS.matchup] }, { scroll: ['[data-ui="grade-partner"]'] }, { click: ['[data-ui="grade-partner"] button', '∞'] }],
     required: [['[data-ui="panel"] h2', '相手の階級別勝率'], ['[data-ui="grade-partner"] button', null, 5], ['[data-ui="grade-partner"] button[aria-pressed="true"]', '∞'], ['[data-ui="facts"]', '階級が分からない']],

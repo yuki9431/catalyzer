@@ -263,3 +263,18 @@ func TestReadStaticLists(t *testing.T) {
 		t.Errorf("読めないファイルから対応表ができた: %+v", got)
 	}
 }
+
+func TestBuildMatchData_Region(t *testing.T) {
+	ds := match(time.Date(2026, 7, 4, 21, 0, 0, 0, time.UTC), true)
+	for i, city := range []string{"東京都", "大阪府", "福岡県", ""} {
+		ds[i].PlayerScore.City = city
+	}
+	got := BuildMatchData(ds, nil, nil, time.Time{})
+	if len(got) != 1 {
+		t.Fatalf("got %d matches, want 1", len(got))
+	}
+	m := got[0]
+	if g, want := [4]string{m.Region, m.PartnerRegion, m.Opponent1Region, m.Opponent2Region}, [4]string{"東京都", "大阪府", "福岡県", ""}; g != want {
+		t.Errorf("regions = %q, want %q", g, want)
+	}
+}
