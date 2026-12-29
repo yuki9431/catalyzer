@@ -1,6 +1,8 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert';
-import { TAB_ITEMS, TAB_ICONS, VIEW_KEY, readView, tabOf, tabDot } from '../components/shell.js';
+import { html, render } from '../htm-preact-standalone.js';
+import { MoreView, TAB_ITEMS, TAB_ICONS, VIEW_KEY, readView, tabOf, tabDot } from '../components/shell.js';
+import { fakeDocument, texts } from './helpers/fake-dom.js';
 
 function stubStorage(impl) {
   Object.defineProperty(globalThis, 'localStorage', { value: impl, configurable: true });
@@ -55,14 +57,32 @@ describe('shell', () => {
   });
 });
 
-describe('shell ソース', () => {
-  it('MoreView の hasShare は真偽値化され、数値 0 を描画しない', async () => {
-    const { readFileSync } = await import('node:fs');
-    const src = readFileSync(new URL('../components/shell.js', import.meta.url), 'utf8');
-    assert.match(src, /var hasShare = !!\(shareData && shareData\.length\);/);
-    assert.doesNotMatch(src, /\.length\s*&&\s*html`/);
-  });
+describe('MoreView', () => {
+  afterEach(() => { delete globalThis.document; delete globalThis.window; });
 
+  function draw(shareData) {
+    globalThis.document = fakeDocument();
+    globalThis.window = {};
+    const root = document.createElement('div');
+    const none = () => {};
+    render(html`<${MoreView} shareData=${shareData} autoRefresh=${{ load: () => new Promise(none), lastImportedAt: () => 0 }}
+      onLogout=${none} onRebuildCache=${none} onReanalyze=${none} onClassRecord=${none} />`, root);
+    const out = texts(root);
+    render(null, root);
+    return out;
+  }
+
+  it('共有する内容が空の配列でも「0」を描画しない', () => {
+    [[], null].forEach((v) => {
+      const out = draw(v);
+      assert.ok(out.includes('ログアウト'), '画面が描けている');
+      assert.ok(!out.includes('0'), JSON.stringify(out));
+      assert.ok(!out.includes('結果を共有'));
+    });
+  });
+});
+
+describe('shell ソース', () => {
   it('useCollapsingBar はスクロールロック中(シート表示中)に状態を更新しない', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../components/shell.js', import.meta.url), 'utf8');

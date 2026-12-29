@@ -80,6 +80,13 @@ export function createServer() {
     if (get && p === '/national-ms-stats') return json(res, 200, fx.nationalStats());
     if (get && p === '/schema-version') return json(res, 200, { schema_version: fx.SCHEMA_VERSION });
     if (get && p === '/matches') {
+      // after 付き(自動更新の差分取り込み)は、check.js の resume が Cookie を付けた後だけ新しい試合を返す
+      var after = url.searchParams.get('after');
+      if (after) {
+        var isNew = /(?:^|;\s*)preview_imported=1(?:;|$)/.test(req.headers.cookie || '');
+        var diff = matches.concat(isNew ? fx.importedMatches() : []).filter(function (m) { return m.date > after; });
+        return json(res, 200, { user_key: fx.USER_KEY, matches: diff, total: diff.length, schema_version: fx.SCHEMA_VERSION });
+      }
       return json(res, 200, { user_key: fx.USER_KEY, matches: matches, total: matches.length, schema_version: fx.SCHEMA_VERSION });
     }
     if (get && p === '/auto-refresh') return json(res, 200, AUTO_REFRESH_OFF);
