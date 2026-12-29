@@ -1206,25 +1206,27 @@ function partnerKey(name, teamOf) {
   return team && team !== NO_NAME_TAG ? 'team:' + team : 'player:' + name;
 }
 
-// 相方で絞る選択肢 [{key, name, matches}]。試合数の多い順。名前は最新の試合のもの。1〜2試合だけの相方は数が多いので出さない
+// 相方で絞る選択肢 [{name, matches, active}]。試合数の多い順。名前は最新の試合のもの。1〜2試合だけの相方は数が多いので出さない。
+// selected は選択中の相方の名前。3試合未満でも残す。キーはタッグ情報が届くと変わるので、呼び出し側には名前だけを渡す
 export var PARTNER_CHOICE_MIN = 3;
-export function partnerChoices(matches, tagPartners) {
+export function partnerChoices(matches, tagPartners, selected) {
   var teamOf = teamNames(tagPartners), groups = {};
+  var selectedKey = selected ? partnerKey(selected, teamOf) : '';
   matches.forEach(function (m) {
     if (!m.partner_name) return;
     var key = partnerKey(m.partner_name, teamOf);
-    var g = groups[key] || (groups[key] = { key: key, name: '', matches: 0, date: '' });
+    var g = groups[key] || (groups[key] = { name: '', matches: 0, date: '', active: key === selectedKey });
     g.matches++;
     if (m.date >= g.date) { g.date = m.date; g.name = m.partner_name; }
   });
-  return Object.keys(groups).map(function (k) { return groups[k]; }).filter(function (g) { return g.matches >= PARTNER_CHOICE_MIN; })
-    .sort(function (a, b) { return b.matches - a.matches || (a.date < b.date ? 1 : -1); })
-    .map(function (g) { return { key: g.key, name: g.name, matches: g.matches }; });
+  return Object.keys(groups).map(function (k) { return groups[k]; }).filter(function (g) { return g.active || g.matches >= PARTNER_CHOICE_MIN; })
+    .sort(function (a, b) { return b.matches - a.matches || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0); })
+    .map(function (g) { return { name: g.name, matches: g.matches, active: g.active }; });
 }
 
-export function filterByPartner(matches, key, tagPartners) {
-  if (!key) return matches;
-  var teamOf = teamNames(tagPartners);
+export function filterByPartner(matches, name, tagPartners) {
+  if (!name) return matches;
+  var teamOf = teamNames(tagPartners), key = partnerKey(name, teamOf);
   return matches.filter(function (m) { return !!m.partner_name && partnerKey(m.partner_name, teamOf) === key; });
 }
 

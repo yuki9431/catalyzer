@@ -85,7 +85,7 @@ function ModeCompare({ data }) {
       row('先落ちした試合の割合', function (s) { return s.first_fall_rate == null ? '-' : s.first_fall_rate.toFixed(1) + '%'; }),
       row('平均覚醒回数', basic('avg_bursts', colorBursts)),
     ]} />
-    <${Tips} tips=${['上の「機体・形式」で形式や相方を選ぶと、全てのタブをその試合だけで見られます', '形式が分からない試合は含めていません']} />
+    <${Tips} tips=${['上の絞り込みで形式や相方を選ぶと、全てのタブをその試合だけで見られます', '形式が分からない試合は含めていません']} />
   <//>`;
 }
 

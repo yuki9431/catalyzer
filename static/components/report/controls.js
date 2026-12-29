@@ -156,9 +156,9 @@ export function PeriodSelector({ periods, selected, onSelect, userKey, onCustomR
 var LIST_OPTIONS = [{ value: 'ms', label: '機体' }, { value: 'partner', label: '相方' }];
 var MODE_OPTIONS = [{ value: 'all', label: '全形式' }, { value: 'shuffle', label: MODE_LABELS.shuffle }, { value: 'fixed', label: MODE_LABELS.fixed }];
 
-// 未選択はシートの中身を名乗り、選んだら選んだものを出す。絞り込み行を1段に収めるため形式は略称(ui-check の oneRow で検査)
+// 未選択なら「絞り込み」、選んだら選んだものを出す。絞り込み行を1段に収めるため形式は略称(ui-check の oneRow で検査)
 var CHIP_MODE_LABELS = { shuffle: 'シャフ', fixed: '固定' };
-export var MS_CHIP_DEFAULT = '機体・形式';
+export var MS_CHIP_DEFAULT = '絞り込み';
 // 相方も選ぶと3つを並べきれないので、2つ以上なら件数だけを出す
 export function msChipLabel(selected, mode, partner) {
   if (partner) {
@@ -186,11 +186,11 @@ export function MsSelector({ entries, selected, onSelect, mode, onMode, partners
       ${onMode && html`<div class="ms-topbar-mode"><${ToggleGroup} ui="mode-toggle" label="対戦形式" options=${MODE_OPTIONS} value=${modeLabel(mode) ? mode : 'all'} onChange=${onMode} /></div>`}
       ${hasPartners && html`<div class="ms-topbar-mode"><${ToggleGroup} ui="filter-list" label="選ぶもの" options=${LIST_OPTIONS} value=${list} onChange=${listRef[1]} /></div>`}
       ${list === 'partner' ? html`
-      <button data-ui="partner-item" class=${'ms-topbar-item' + (!partner ? ' active' : '')}
+      <button data-ui="partner-item" aria-pressed=${!partner} class=${'ms-topbar-item' + (!partner ? ' active' : '')}
         onClick=${function () { onPartner(null); pop.close(); }}>全ての相方</button>
       ${partners.map(function (p) {
-        return html`<button data-ui="partner-item" class=${'ms-topbar-item' + (partner === p.key ? ' active' : '')}
-          onClick=${function () { onPartner(p.key); pop.close(); }}>${p.name} <span style="color:var(--muted)">(${p.matches}戦)</span></button>`;
+        return html`<button data-ui="partner-item" aria-pressed=${p.active} class=${'ms-topbar-item' + (p.active ? ' active' : '')}
+          onClick=${function () { onPartner(p.name); pop.close(); }}>${p.name} <span style="color:var(--muted)">(${p.matches}戦)</span></button>`;
       })}
       <p class="ms-topbar-note">${PARTNER_CHOICE_MIN}試合以上組んだ相方を出しています</p>` : html`
       <button data-ui="ms-item" class=${'ms-topbar-item' + (!selected ? ' active' : '')}

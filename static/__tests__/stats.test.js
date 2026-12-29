@@ -465,32 +465,40 @@ describe('computeDmgContribution', function () {
   });
 });
 
-// --- computeTeamDeathsImpact ---
+// --- 相方での絞り込み・形式の比較 ---
 
 describe('相方での絞り込み', function () {
   function rows(name, n, day, over) { return Array.from({ length: n }, function (_, i) { return makeMatch(Object.assign({ partner_name: name, date: '2026-06-' + day + ' 20:0' + i }, over)); }); }
+  function list(ms, tags, sel) { return partnerChoices(ms, tags, sel).map(function (c) { return [c.name, c.matches, c.active]; }); }
   var TAGS = [{ player_name: '旧名', team_name: 'チームA' }, { player_name: '新名', team_name: 'チームA' }, { player_name: '無名', team_name: 'NO_NAME_TAG' }];
+  var MS = rows('新名', 2, '10').concat(rows('旧名', 2, '01'), rows('無名', 3, '05'), rows('野良', 2, '05'), rows('', 5, '05'), rows('常連', 6, '03'));
   it('試合数の多い順に、3試合以上の相方だけを出す。同じチームは名前が変わっても1人にまとめ、最新の名前を出す', function () {
-    var ms = rows('新名', 2, '10').concat(rows('旧名', 2, '01'), rows('無名', 3, '05'), rows('野良', 2, '05'), rows('', 5, '05'), rows('常連', 6, '03'));
-    assert.deepEqual(partnerChoices(ms, TAGS), [{ key: 'player:常連', name: '常連', matches: 6 }, { key: 'team:チームA', name: '新名', matches: 4 }, { key: 'player:無名', name: '無名', matches: 3 }]);
-    partnerChoices(ms, TAGS).forEach(function (c) { assert.equal(filterByPartner(ms, c.key, TAGS).length, c.matches, c.name); });
-    assert.equal(filterByPartner(ms, null, TAGS), ms);
+    assert.deepEqual(list(MS, TAGS), [['常連', 6, false], ['新名', 4, false], ['無名', 3, false]]);
+    partnerChoices(MS, TAGS).forEach(function (c) { assert.equal(filterByPartner(MS, c.name, TAGS).length, c.matches, c.name); });
+    assert.equal(filterByPartner(MS, null, TAGS), MS);
   });
-  it('タッグ情報が無くても名前で絞れる', function () {
-    assert.deepEqual(partnerChoices(rows('constructor', 3, '01'), null), [{ key: 'player:constructor', name: 'constructor', matches: 3 }]);
-    assert.equal(filterByPartner(rows('旧名', 3, '01'), 'player:旧名', undefined).length, 3);
+  it('選択中の相方は3試合未満でも一覧に残す', function () {
+    assert.deepEqual(list(MS, TAGS, '野良').filter(function (c) { return c[2]; }), [['野良', 2, true]]);
+  });
+  it('タッグ情報が後から届いても、選んだ名前のまま絞れる', function () {
+    assert.deepEqual([filterByPartner(MS, '旧名', undefined).length, filterByPartner(MS, '旧名', TAGS).length], [2, 4]);
+    assert.deepEqual(list(MS, TAGS, '旧名').filter(function (c) { return c[2]; }), [['新名', 4, true]]);
+    assert.deepEqual(list(rows('constructor', 3, '01'), null), [['constructor', 3, false]]);
   });
 });
 
 describe('computeModeCompare', function () {
+  function act(sec) { return { actions: [{ action: 'death', action_start_sec: sec, action_end_sec: 0 }], partner_actions: [{ action: 'death', action_start_sec: 60, action_end_sec: 0 }] }; }
   it('形式ごとに集計し、形式不明は含めない。片方しか無ければ null', function () {
-    var ms = [makeMatch({ mode: 'shuffle', win: true }), makeMatch({ mode: 'shuffle', win: false }), makeMatch({ mode: 'fixed', win: true }), makeMatch({ win: false })];
+    var ms = [makeMatch(Object.assign({ mode: 'shuffle', win: true }, act(30))), makeMatch(Object.assign({ mode: 'shuffle', win: false }, act(90))), makeMatch({ mode: 'fixed', win: true }), makeMatch({ win: false })];
     var r = computeModeCompare(ms);
     assert.deepEqual([r.shuffle.basic.matches, r.shuffle.basic.win_rate, r.fixed.basic.matches, r.fixed.basic.win_rate], [2, 50, 1, 100]);
-    assert.equal(r.fixed.first_fall_rate, null);
+    assert.deepEqual([r.shuffle.first_fall_rate, r.fixed.first_fall_rate], [50, null]);
     assert.equal(computeModeCompare(ms.slice(0, 2)), null);
   });
 });
+
+// --- computeTeamDeathsImpact ---
 
 describe('computeTeamDeathsImpact', function () {
   function findGroup(result, self) {

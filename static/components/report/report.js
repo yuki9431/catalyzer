@@ -60,7 +60,7 @@ export function Report({ data, userKey, actions }) {
   var activeTab = tabRef[0], setActiveTab = tabRef[1];
   var msRef = useState(null);
   var selectedMs = msRef[0], setSelectedMs = msRef[1];
-  // 相方はレポートだけの絞り込み(ホーム・試合一覧とは共有しない)
+  // 相方はプレイヤー名で持つ。レポートだけの絞り込み(ホーム・試合一覧とは共有しない)
   var partnerRef = useState(null);
   var partner = partnerRef[0], setPartner = partnerRef[1];
   var lensRef = useState('all');
@@ -172,11 +172,11 @@ export function Report({ data, userKey, actions }) {
     // 対戦形式は期間と同じく母集団を絞る(機体一覧の件数・機体別比較も形式で揃える)
     var modeFiltered = filterByMode(periodFiltered, mode);
     if (!modeFiltered.length) return { empty: true, emptyMode: true };
-    var choices = partnerChoices(modeFiltered, tagPartners);
+    // 選んだ相方の試合がこの期間・形式に無ければ、相方で絞らずに集計する(選択は下の effect で外す)
     var withPartner = filterByPartner(modeFiltered, partner, tagPartners);
-    // 次の描画で相方を解除する。機体の選択まで外れないよう、機体の一覧は残す
-    if (!withPartner.length) return { emptyPartner: true, partners: choices, ms_summary: computeMsSummary(modeFiltered) };
-    modeFiltered = withPartner;
+    var partnerLost = !withPartner.length;
+    var choices = partnerChoices(selectedMs ? modeFiltered.filter(function (m) { return m.ms === selectedMs; }) : modeFiltered, tagPartners, partner);
+    if (!partnerLost) modeFiltered = withPartner;
     var msSummary = computeMsSummary(modeFiltered);
     var shareItems = computeShareData(periodFiltered);
     var filtered = modeFiltered;
@@ -184,11 +184,12 @@ export function Report({ data, userKey, actions }) {
     // 勝敗レンズ: 選択時はレポート全体を勝ち/負け試合のみに絞る（MS一覧・共有データは母集団のまま）
     if (lens === 'win') filtered = filtered.filter(function (m) { return m.win; });
     else if (lens === 'loss') filtered = filtered.filter(function (m) { return !m.win; });
-    if (!filtered.length) return { ms_summary: msSummary, share_data: shareItems, partners: choices };
+    if (!filtered.length) return { ms_summary: msSummary, share_data: shareItems, partners: choices, partner_lost: partnerLost };
     return {
       ms_summary: msSummary,
       share_data: shareItems,
       partners: choices,
+      partner_lost: partnerLost,
       mode_compare: lens === 'all' ? computeModeCompare(filtered) : null,
       time_of_day: computeTimeOfDay(filtered),
       day_of_week: computeDayOfWeek(filtered),
@@ -231,15 +232,13 @@ export function Report({ data, userKey, actions }) {
   }, [msStats, view]);
 
   // 選んだ相方の試合が期間・形式の変更で無くなったら、機体と同じく解除する
+  var partnerLost = !!(frontendData && frontendData.partner_lost);
   useEffect(function () {
-    if (partner && frontendData && frontendData.emptyPartner) setPartner(null);
-  }, [frontendData]);
+    if (partnerLost) setPartner(null);
+  }, [partnerLost]);
   var partnerList = (frontendData && frontendData.partners) || [];
-  var partnerName = useMemo(function () {
-    if (!partner) return '';
-    var c = partnerChoices(allMatches || [], tagPartners).find(function (p) { return p.key === partner; });
-    return c ? c.name : '';
-  }, [partner, allMatches, tagPartners]);
+  var activePartner = partnerList.find(function (p) { return p.active; });
+  var partnerName = partner && !partnerLost ? (activePartner ? activePartner.name : partner) : '';
 
   var shareData = (frontendData && frontendData.share_data) || [];
   var exportReport = useMemo(function () {
@@ -361,7 +360,7 @@ export function Report({ data, userKey, actions }) {
   var filters = html`<div class="controls-row" data-ui="filter-bar">
         <${PeriodSelector} periods=${periods} selected=${selectedPeriod} onSelect=${setSelectedPeriod}
           userKey=${userKey} onCustomReport=${handleCustomReport} openSignal=${periodOpen} customRange=${customRange} />
-        <${MsSelector} entries=${msEntries} selected=${selectedMs} onSelect=${setSelectedMs} mode=${mode} onMode=${setMode} partners=${partnerList} partner=${partner} onPartner=${setPartner} />
+        <${MsSelector} entries=${msEntries} selected=${selectedMs} onSelect=${setSelectedMs} mode=${mode} onMode=${setMode} partners=${partnerList} partner=${partnerName} onPartner=${setPartner} />
         <${LensToggle} lens=${lens} onSelect=${setLens} />
         ${reanalyzeButton(actions)}
       </div>`;
