@@ -1,6 +1,6 @@
 import { html, render } from './htm-preact-standalone.js';
 import { loadMatchesFromDB, saveMatchesToDB, replaceMatchesForUser, clearAllMatches, needsRebuild } from './lib/db.js';
-import { NOTE_DRAFTS_KEY } from './lib/note-drafts.js';
+import { NOTE_DRAFTS, NOTE_DRAFTS_KEY } from './lib/note-drafts.js';
 import { FOCUS_KEY } from './components/report/action-plan.js';
 import { CLASS_RECORD_KEY, Report, Skeleton } from './components/report/report.js';
 import { VIEW_KEY } from './components/shell.js';
@@ -341,7 +341,7 @@ async function logout() {
   }
 }
 
-// 設定・メモ API の共通呼び出し。通信失敗は status 0。本文(合言葉・メモ)は body だけで送り、URL・ログ・storage に載せない
+// 設定・メモ API の共通呼び出し。通信失敗は status 0。本文(合言葉・メモ)は body だけで送り、URL・ログに載せない
 async function apiCall(method, path, body) {
   try {
     var res = await fetch(path, {
@@ -385,6 +385,7 @@ var PASSKEY_ACTIONS = {
 // メモ API はセッション Cookie で本人を特定するので、ログイン状態を保持していないと使えない
 var NOTES_ACTIONS = {
   available: hasSavedSession,
+  drafts: NOTE_DRAFTS,
   list: function () { return apiCall('GET', '/notes'); },
   create: function (req) { return apiCall('POST', '/notes', req); },
   update: function (id, req) { return apiCall('PUT', '/notes/' + encodeURIComponent(id), req); },

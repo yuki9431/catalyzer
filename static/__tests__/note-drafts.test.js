@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { NOTE_DRAFTS_KEY, dropNoteDraft, keepNoteDraft, restoreNoteDraft } from '../lib/note-drafts.js';
+import { NOTE_DRAFTS_KEY, keepNoteDraft, putBackNoteDraft, restoreNoteDraft, takeNoteDraft } from '../lib/note-drafts.js';
 import { defaultDraft } from '../lib/notes.js';
 
 var store;
@@ -13,61 +12,92 @@ afterEach(function () { delete globalThis.localStorage; });
 
 var BASE = defaultDraft({ enemies: ['ザク'], my_ms: 'ジム', date: '2026-10-01' });
 function edited(p) { return Object.assign({}, BASE, p); }
+function restored(user, opened, notes, limits) { var r = restoreNoteDraft(user, opened, notes || [], limits); return r && r.draft; }
 
 describe('書きかけのメモ', function () {
-  it('新しいメモは、別の入口から開いても戻る', function () {
+  it('新しいメモは、別の試合から開いても対象ごと戻し、対象を案内に出す', function () {
     keepNoteDraft('a', edited({ text: '着地を見る', partner_ms: 'ドム' }), BASE);
-    assert.deepEqual(restoreNoteDraft('a', null, [], null), edited({ text: '着地を見る', partner_ms: 'ドム' }));
-    assert.equal(restoreNoteDraft('a', 'n1', [], null), null);
+    var r = restoreNoteDraft('a', defaultDraft({ enemies: ['ガルーダ'] }), [], null);
+    assert.deepEqual(r.draft, edited({ text: '着地を見る', partner_ms: 'ドム' }));
+    assert.equal(r.message, '書きかけのメモ（10/1 ザク）を戻しました。');
+    assert.equal(restoreNoteDraft('a', edited({ id: 'n1' }), [], null), null);
   });
   it('編集中のメモは、メモごとに戻る', function () {
     var n1 = edited({ id: 'n1', text: '元1' }), n2 = edited({ id: 'n2', text: '元2' });
     keepNoteDraft('a', Object.assign({}, n1, { text: '直し1' }), n1);
     keepNoteDraft('a', Object.assign({}, n2, { text: '直し2' }), n2);
     keepNoteDraft('a', edited({ text: '新規' }), BASE);
-    assert.deepEqual(['n1', 'n2', null].map(function (id) { return restoreNoteDraft('a', id, [], null).text; }), ['直し1', '直し2', '新規']);
-    dropNoteDraft('a', 'n1');
-    assert.equal(restoreNoteDraft('a', 'n1', [], null), null);
-    assert.equal(restoreNoteDraft('a', 'n2', [], null).text, '直し2');
+    assert.deepEqual([n1, n2, BASE].map(function (o) { return restored('a', o).text; }), ['直し1', '直し2', '新規']);
+    assert.equal(restoreNoteDraft('a', n1, [], null).message, '書きかけの内容を戻しました。');
   });
-  it('開いたときの内容から変わっていなければ残さず、元に戻したら消す', function () {
-    keepNoteDraft('a', edited({ enemies: ['ザク', ''], text: ' ' }), BASE);
+  it('編集は変えた項目だけを今のメモに重ね、同じ項目が変わっていたら知らせる', function () {
+    var n1 = edited({ id: 'n1', text: '元' });
+    keepNoteDraft('a', Object.assign({}, n1, { text: '直し' }), n1);
+    var r = restoreNoteDraft('a', Object.assign({}, n1, { pinned: true, partner_ms: 'ドム' }), [], null);
+    assert.deepEqual([r.draft.text, r.draft.pinned, r.draft.partner_ms], ['直し', true, 'ドム']);
+    assert.doesNotMatch(r.message, /別の場所/);
+    r = restoreNoteDraft('a', Object.assign({}, n1, { text: '別の端末の直し' }), [], null);
+    assert.equal(r.draft.text, '直し');
+    assert.match(r.message, /別の場所で変更されています/);
+  });
+  it('書きかけが今のメモと同じ内容になっていれば、戻さずに消す', function () {
+    var n1 = edited({ id: 'n1', text: '元' });
+    keepNoteDraft('a', Object.assign({}, n1, { text: '直し' }), n1);
+    assert.equal(restoreNoteDraft('a', Object.assign({}, n1, { text: '直し' }), [], null), null);
     assert.equal(store[NOTE_DRAFTS_KEY], undefined);
+  });
+  it('変わっていないものと、本文の無い新しいメモは残さない', function () {
     keepNoteDraft('a', edited({ text: 'x' }), BASE);
-    keepNoteDraft('a', BASE, BASE);
+    keepNoteDraft('a', edited({ enemies: ['ザク', 'ドム'], text: ' ' }), BASE);
+    assert.equal(store[NOTE_DRAFTS_KEY], undefined);
+    var n1 = edited({ id: 'n1', text: '元' });
+    keepNoteDraft('a', Object.assign({}, n1, { text: '' }), n1);
+    assert.equal(restored('a', n1).text, '');
+    keepNoteDraft('a', Object.assign({}, n1, { enemies: ['ザク', ''] }), n1);
     assert.equal(store[NOTE_DRAFTS_KEY], undefined);
   });
-  it('別の利用者の書きかけは出さず、書いたら置き換える', function () {
-    keepNoteDraft('a', edited({ text: 'a の' }), BASE);
-    assert.equal(restoreNoteDraft('b', null, [], null), null);
-    assert.equal(restoreNoteDraft('', null, [], null), null);
-    keepNoteDraft('b', edited({ text: 'b の' }), BASE);
-    assert.equal(restoreNoteDraft('a', null, [], null), null);
+  it('保存の間は取り出しておき、失敗したら戻す。その間に書いたものは上書きしない', function () {
+    keepNoteDraft('a', edited({ text: '送った分' }), BASE);
+    var item = takeNoteDraft('a', null);
+    assert.equal(restoreNoteDraft('a', BASE, [], null), null);
+    putBackNoteDraft('a', item);
+    assert.equal(restored('a', BASE).text, '送った分');
+    item = takeNoteDraft('a', null);
+    keepNoteDraft('a', edited({ text: '次の分' }), BASE);
+    putBackNoteDraft('a', item);
+    putBackNoteDraft('a', null);
+    assert.equal(restored('a', BASE).text, '次の分');
   });
-  it('ピン留めの上限が埋まっていれば外す。自分がピン留め済みなら外さない', function () {
+  it('別の利用者の書きかけは出さない', function () {
+    keepNoteDraft('a', edited({ text: 'a の' }), BASE);
+    assert.equal(restoreNoteDraft('b', BASE, [], null), null);
+    assert.equal(restoreNoteDraft('', BASE, [], null), null);
+    assert.equal(takeNoteDraft('b', null), null);
+    keepNoteDraft('b', edited({ text: 'b の' }), BASE);
+    assert.equal(restoreNoteDraft('a', BASE, [], null), null);
+  });
+  it('ピン留めの上限が埋まっていれば外して知らせる。自分がピン留め済みなら外さない', function () {
     var pins = [{ id: 'p1', pinned: true }, { id: 'n1', pinned: true }], limits = { pinned_max: 2 };
     keepNoteDraft('a', edited({ text: 'x', pinned: true }), BASE);
-    keepNoteDraft('a', edited({ id: 'n1', text: 'x', pinned: true }), BASE);
-    assert.equal(restoreNoteDraft('a', null, pins, limits).pinned, false);
-    assert.equal(restoreNoteDraft('a', null, pins.slice(1), limits).pinned, true);
-    assert.equal(restoreNoteDraft('a', 'n1', pins, limits).pinned, true);
+    var r = restoreNoteDraft('a', BASE, pins, limits);
+    assert.equal(r.draft.pinned, false);
+    assert.match(r.message, /ピン留めは上限/);
+    r = restoreNoteDraft('a', BASE, pins.slice(1), limits);
+    assert.equal(r.draft.pinned, true);
+    assert.doesNotMatch(r.message, /ピン留め/);
+    var n1 = edited({ id: 'n1', text: '元', pinned: true });
+    keepNoteDraft('a', Object.assign({}, n1, { text: 'x' }), n1);
+    assert.equal(restored('a', n1, pins, limits).pinned, true);
   });
   it('古いものから捨てて20件に収める', function () {
     for (var i = 0; i < 21; i++) keepNoteDraft('a', edited({ id: 'n' + i, text: 'x' + i }), BASE);
-    assert.equal(restoreNoteDraft('a', 'n0', [], null), null);
-    assert.equal(restoreNoteDraft('a', 'n1', [], null).text, 'x1');
+    assert.equal(restoreNoteDraft('a', edited({ id: 'n0' }), [], null), null);
+    assert.equal(restored('a', edited({ id: 'n1' })).text, 'x1');
   });
   it('壊れた保存では何も戻さない', function () {
-    ['{', 'null', '{"user_key":"a"}', '{"user_key":"a","items":[null,{"slot":"new"},{"slot":"new","draft":{"text":1}}]}'].forEach(function (v) {
+    ['{', 'null', '{"user_key":"a"}', '{"user_key":"a","items":[null,{"slot":"new"},{"slot":"new","draft":{"text":1}},{"slot":"new","draft":{"text":"x","enemies":[]}}]}'].forEach(function (v) {
       store[NOTE_DRAFTS_KEY] = v;
-      assert.equal(restoreNoteDraft('a', null, [], null), null, v);
+      assert.equal(restoreNoteDraft('a', BASE, [], null), null, v);
     });
-  });
-  it('保存・削除・ログアウトで消す配線がある', function () {
-    var notes = readFileSync(new URL('../components/notes.js', import.meta.url), 'utf8');
-    assert.match(notes, /if \(!fromRow\) dropNoteDraft\(userKey, d\.id\);/);
-    assert.match(notes, /dropNoteDraft\(userKey, id\);/);
-    var app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-    assert.ok(app.slice(app.indexOf('function clearUserState'), app.indexOf('function returnToLogin')).includes('NOTE_DRAFTS_KEY'));
   });
 });
