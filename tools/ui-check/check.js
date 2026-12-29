@@ -176,13 +176,19 @@ async function runScreen(conn, origin, screen, theme) {
       }
       if (kind === 'resume') {
         if (!screen.clock) throw new InfraError('resume には clock が要る');
-        // 起動時の取り込みが終わる前に戻すと、取り込み中として飛ばされる
-        for (var resEnd = Date.now() + WAIT_MS; !(await evalJs('performance.getEntriesByType("resource").some(function(e){return e.name.indexOf("/matches?after=")>=0&&e.responseEnd>0})'));) {
+        var pulls = function () { return evalJs('performance.getEntriesByType("resource").filter(function(e){return e.name.indexOf("/matches?after=")>=0&&e.responseEnd>0}).length'); };
+        var resEnd = Date.now() + WAIT_MS, before;
+        while (!(before = await pulls())) {
           if (Date.now() > resEnd) return fail('起動時の取り込みが無い');
           await sleep(50);
         }
-        await sleep(200);
-        await evalJs('document.cookie="preview_imported=1; path=/";window.__advanceClock(' + a[0] + ');document.dispatchEvent(new Event("visibilitychange"))');
+        await evalJs('document.cookie="preview_imported=1; path=/";window.__advanceClock(' + a[0] + ')');
+        // 起動時の取り込みの保存・再描画が終わるまでは飛ばされるので、次の取り込みが走るまで送り直す
+        while ((await pulls()) === before) {
+          if (Date.now() > resEnd) return fail('前面に戻しても取り込みが走らない');
+          await evalJs('document.dispatchEvent(new Event("visibilitychange"))');
+          await sleep(100);
+        }
         continue;
       }
       if (kind === 'absentNow') {
@@ -253,7 +259,11 @@ async function runScreen(conn, origin, screen, theme) {
         var at = await evalJs('"scrollY "+Math.round(scrollY)+" / 高さ "+(document.documentElement.scrollHeight-innerHeight)');
         return fail('必須要素なし ' + a[0] + ' (' + at + ')');
       }
-      if (kind === 'wait') continue;
+      if (kind === 'wait') {
+        // 閉じる処理(外側クリック・Esc)の登録は描画の後なので、要素が出た直後に操作すると取りこぼす
+        await evalJs('new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(r,0)})})})', true);
+        continue;
+      }
       if (kind === 'scroll') {
         await evalJs('Array.from(document.querySelectorAll(' + JSON.stringify(a[0]) + ')).filter(function(e){return e.getClientRects().length>0})[0].scrollIntoView({block:"center"})');
       } else if (kind === 'click') {

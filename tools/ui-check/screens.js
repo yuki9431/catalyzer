@@ -169,11 +169,11 @@ var SCREEN_DEFS = [
     required: [['[data-ui="match-detail-back"][aria-label="試合一覧に戻る"]'], ['[data-ui="search-filter"][inert]'], ['[inert] [data-ui="search-result"]'], [TABBAR + '[inert], [inert] ' + TABBAR], ['[data-ui="match-detail"]'], ['[data-ui="match-detail-back"]', '試合一覧'], ['[data-ui="match-result"]', '敗北'], ['[data-ui="match-score-table"] thead th', 'テスト僚機1'], ['[data-ui="match-score-table"] thead th', 'テスト対戦者15'], ['[data-ui="gantt-bar"]'], ['[data-ui="gantt-end"]', '終了']],
     inview: [['[data-ui="match-detail-back"]']], absent: [['[data-ui="match-timeline-toggle"]'], ['[data-ui="match-detail"] [data-ui="win-streak"]'], ['[data-ui="match-note-write"]']], outview: [[TABBAR]],
     tap: ['[data-ui="match-detail-back"]', '[data-ui="radar-toggle"]'] },
-  // 制限時間切れ(240秒)の試合経過。180 の目盛りは広い画面だけに出す
+  // 制限時間切れ(230秒)の試合経過。180 の目盛りは広い画面だけに出す
   { id: 'match-detail-timeup', viewport: D, full: false, start: 'report-timeup', ops: OPEN_DETAIL.concat([{ scroll: ['[data-ui="gantt"]'] }]),
-    required: [['[data-ui="match-result"]', 'タイムアップ'], ['[data-ui="gantt-end"]', '240秒'], ['[data-ui="gantt-tick"]', '120'], ['[data-ui="gantt-tick"]', '180']] },
+    required: [['[data-ui="match-result"]', 'タイムアップ'], ['[data-ui="gantt-end"]', '230秒'], ['[data-ui="gantt-tick"]', '120'], ['[data-ui="gantt-tick"]', '180']] },
   { id: 'mobile-match-detail-timeup', viewport: M, full: false, start: 'report-timeup', ops: OPEN_DETAIL.concat([{ scroll: ['[data-ui="gantt"]'] }]),
-    required: [['[data-ui="gantt-end"]', '240秒'], ['[data-ui="gantt-tick"]', '120']], absent: [['[data-ui="gantt-tick"]', '180']] },
+    required: [['[data-ui="gantt-end"]', '230秒'], ['[data-ui="gantt-tick"]', '120']], absent: [['[data-ui="gantt-tick"]', '180']] },
   // 連勝中の勝ちは詳細にも連勝数を出す。負けの詳細には出さない(mobile-match-detail)
   { id: 'mobile-match-detail-streak', viewport: M, full: false, start: 'report', ops: OPEN_SEARCH.concat([{ click: ['[data-ui="search-result"]', '2連勝'] }]),
     required: [['[data-ui="match-result"]', '勝利'], ['[data-ui="match-result"] [data-ui="win-streak"]', '2連勝']], outview: [[TABBAR]] },
