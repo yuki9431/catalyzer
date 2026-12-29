@@ -310,7 +310,7 @@ export function Report({ data, userKey, actions }) {
 
   if (view === 'more') {
     return html`<${AppShell} nav=${nav}>
-      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} />
+      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('home'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} />
     </${AppShell}>`;
   }
 
@@ -402,7 +402,7 @@ export function Skeleton({ actions, nav }) {
   }
   if (n.view === 'more') {
     return html`<${AppShell} nav=${n}>
-      <${MoreView} shareData=${null} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { n.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { n.onNavigate('classrecord'); }} />
+      <${MoreView} shareData=${null} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { n.onNavigate('home'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { n.onNavigate('classrecord'); }} />
     </${AppShell}>`;
   }
   return html`<${AppShell} filters=${filters} tabs=${tabs} nav=${n}>

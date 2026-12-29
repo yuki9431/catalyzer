@@ -1,5 +1,6 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert';
+import fs from 'node:fs';
 import { html, render } from '../htm-preact-standalone.js';
 import { MoreView, TAB_ITEMS, TAB_ICONS, VIEW_KEY, readView, tabOf, tabDot } from '../components/shell.js';
 import { fakeDocument, texts } from './helpers/fake-dom.js';
@@ -106,5 +107,13 @@ describe('shell ソース', () => {
     used.forEach((n) => {
       assert.ok(new RegExp('import \\{[^}]*\\b' + n + '\\b[^}]*\\}').test(src) || new RegExp('function ' + n + '\\b').test(src), n);
     });
+  });
+});
+
+describe('その他画面の再分析', () => {
+  it('どちらの画面からも、起動時と同じホームへ移ってから始める', () => {
+    const src = fs.readFileSync(new URL('../components/report/report.js', import.meta.url), 'utf8');
+    const to = [...src.matchAll(/onNavigate\('(\w+)'\); actions\.onReanalyze\(\)/g)].map((m) => m[1]);
+    assert.deepStrictEqual(to, ['home', 'home']);
   });
 });
