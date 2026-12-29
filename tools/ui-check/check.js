@@ -159,13 +159,19 @@ async function runScreen(conn, origin, screen, theme) {
 
     for (var i = 0; i < screen.ops.length; i++) {
       var op = screen.ops[i], kind = Object.keys(op)[0], a = op[kind];
-      if (!['click', 'type', 'scroll', 'wait', 'reload', 'scrollBy', 'pull', 'swipe', 'touchTap', 'release', 'absentNow', 'waitGone', 'colorScheme'].includes(kind)) throw new InfraError('未知の操作: ' + kind);
+      if (!['click', 'type', 'scroll', 'wait', 'reload', 'scrollBy', 'pull', 'swipe', 'touchTap', 'release', 'absentNow', 'waitGone', 'colorScheme', 'back'].includes(kind)) throw new InfraError('未知の操作: ' + kind);
       if ((kind === 'scrollBy' || kind === 'pull') && typeof a[0] !== 'number') throw new InfraError(kind + ' の第1引数は数値');
       if (kind === 'waitGone') {
         for (var goneEnd = Date.now() + WAIT_MS; await evalJs(countExpr(a[0], a[1] || null));) {
           if (Date.now() > goneEnd) return fail('消えない要素 ' + a[0] + (a[1] ? ' (' + a[1] + ')' : ''));
           await new Promise(function (r) { setTimeout(r, 50); });
         }
+        continue;
+      }
+      if (kind === 'back') {
+        // 履歴への反映は描画の後なので、積まれるのを待ってから戻る
+        await sleep(100);
+        await evalJs('new Promise(function(r){addEventListener("popstate",function(){requestAnimationFrame(function(){requestAnimationFrame(r)})},{once:true});setTimeout(r,' + WAIT_MS + ');history.back()})', true);
         continue;
       }
       if (kind === 'absentNow') {

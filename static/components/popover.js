@@ -1,4 +1,5 @@
 import { html, useState, useRef, useEffect } from '../htm-preact-standalone.js';
+import { createLayerHistory } from '../lib/layer-history.js';
 
 // responsive.css のモバイル切替幅と揃える。
 export var SHEET_MAX_WIDTH = 720;
@@ -85,15 +86,23 @@ export function createLayerStack() {
 }
 
 var layerStack = createLayerStack();
+var openLayerHistory = createLayerHistory({
+  get history() { return window.history; },
+  onPop: function (fn) { window.addEventListener('popstate', fn); },
+  defer: function (fn) { setTimeout(fn, 0); },
+});
 
 // 全画面の層。一覧はマウントしたまま背面に残し、背面スクロールは body・html の overflow で止める。
 export function Layer({ ui, label, head, foot, footUi, onClose, children }) {
   var ref = useRef(null);
   var tokenRef = useRef(null);
+  var closeRef = useRef(onClose);
+  closeRef.current = onClose;
   if (!tokenRef.current) { tokenRef.current = {}; layerStack.push(tokenRef.current); }
   // document の keydown は全ての層が聞くので、最上位でなければ何もしない
   useDismiss(true, null, function () { if (layerStack.isTop(tokenRef.current) && !hasOpenPopup(ref.current)) onClose(); });
   useEffect(function () {
+    var leaveHistory = openLayerHistory(function () { closeRef.current(); });
     var y = window.scrollY, back = document.activeElement;
     var b = document.body.style.overflow, h = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden'; document.documentElement.style.overflow = 'hidden';
@@ -106,6 +115,7 @@ export function Layer({ ui, label, head, foot, footUi, onClose, children }) {
     }
     if (ref.current) ref.current.focus({ preventScroll: true });
     return function () {
+      leaveHistory();
       layerStack.remove(tokenRef.current);
       dimmed.forEach(function (d) { d.inert = false; });
       document.body.style.overflow = b; document.documentElement.style.overflow = h;
