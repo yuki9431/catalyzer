@@ -356,23 +356,34 @@ async function apiCall(method, path, body) {
   }
 }
 
+function hasSavedSession() { try { return !!localStorage.getItem('catalyzer_has_session'); } catch (e) { return false; } }
+
+// 設定の操作。保持していないときは、前の人の Cookie が残っていても使わない(#826)
+function sessionCall(method, path, body) {
+  return hasSavedSession() ? apiCall(method, path, body) : Promise.resolve({ status: 401, body: null });
+}
+
 var AUTO_REFRESH_ACTIONS = {
   lastImportedAt: function () { return lastImportedAt; },
-  load: function () { return apiCall('GET', '/auto-refresh'); },
-  set: function (enabled, passphrase) { return apiCall('POST', '/auto-refresh', enabled ? { enabled: true, passphrase: passphrase } : { enabled: false }); },
+  load: function () { return sessionCall('GET', '/auto-refresh'); },
+  set: function (enabled, passphrase) { return sessionCall('POST', '/auto-refresh', enabled ? { enabled: true, passphrase: passphrase } : { enabled: false }); },
 };
 
 // パスキーの登録状態と解除。解除の通知は呼び出し側(設定画面)が revokeNotice で作る
 var sessionEpoch = 0;
+var passkeyAvailable = Promise.resolve(false); // サーバーでパスキーを使えるか(initPasskeyConsent が問い合わせる)
 var PASSKEY_ACTIONS = {
   epoch: function () { return sessionEpoch; },
-  load: function () { return apiCall('GET', '/passkey'); },
-  remove: function () { return apiCall('DELETE', '/passkey'); },
+  load: function () {
+    if (hasSavedSession()) return apiCall('GET', '/passkey');
+    return passkeyAvailable.then(function (ok) { return { status: 200, body: { available: ok, registered: false } }; });
+  },
+  remove: function () { return sessionCall('DELETE', '/passkey'); },
 };
 
 // メモ API はセッション Cookie で本人を特定するので、ログイン状態を保持していないと使えない
 var NOTES_ACTIONS = {
-  available: function () { try { return !!localStorage.getItem('catalyzer_has_session'); } catch (e) { return false; } },
+  available: hasSavedSession,
   list: function () { return apiCall('GET', '/notes'); },
   create: function (req) { return apiCall('POST', '/notes', req); },
   update: function (id, req) { return apiCall('PUT', '/notes/' + encodeURIComponent(id), req); },
@@ -725,9 +736,8 @@ function syncPasskeyConsent() {
   if (!rem || !group) return;
   rem.addEventListener('change', syncPasskeyConsent);
   syncPasskeyConsent();
-  apiCall('GET', '/passkey').then(function (res) {
-    if (res.status === 200 && res.body && res.body.available) group.style.display = '';
-  });
+  passkeyAvailable = apiCall('GET', '/passkey').then(function (res) { return !!(res.status === 200 && res.body && res.body.available); });
+  passkeyAvailable.then(function (ok) { if (ok) group.style.display = ''; });
 })();
 
 // ページロード時: IndexedDBにmatchesがあれば即時表示
@@ -793,12 +803,13 @@ function syncPasskeyConsent() {
     }).then(function (data) {
       if (!data.valid) {
         // キャッシュ描画済みのレポートを隠し、キーも消して次に開いた人に前ユーザーのレポートを出さない
-        if (!loggedOut()) returnToLogin();
+        // 応答を待つ間に始まった分析の画面を消さない。セッションでの分析なら自分で失効に気づく(#822)
+        if (!loggedOut() && !analysisBusy()) returnToLogin();
       } else if (!loggedOut() && (!hasLocalData || reloadRun)) {
         analysis.run(function () { return reanalyzeWithSession(true); });
       }
     }).catch(function () {
-      if (loginForm && !hasLocalData) loginForm.style.display = 'block';
+      if (loginForm && !hasLocalData && !loggedOut() && !analysisBusy()) loginForm.style.display = 'block';
     });
   }
 })();

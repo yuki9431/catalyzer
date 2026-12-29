@@ -378,6 +378,9 @@ func handleResult(w http.ResponseWriter, r *http.Request, id string) {
 	sessionSaved := j.Remember && j.SessionToken != ""
 	if sessionSaved {
 		setSessionCookie(w, j.SessionToken)
+	} else if getSessionToken(r) != "" {
+		// 保持しないログインの後に、前の人のセッションで設定やログアウトが動かないようにする(#826)
+		clearSessionCookie(w)
 	}
 
 	resp := matchesResponse{

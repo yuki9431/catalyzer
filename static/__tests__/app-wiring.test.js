@@ -121,3 +121,22 @@ describe('パスキーの登録状態の取り直し', function () {
     assert.match(shell, /\}, \[epoch\]\);/);
   });
 });
+
+describe('前の人のセッションを使わない(#826)', function () {
+  function actions(name) { return src.match(new RegExp('var ' + name + ' = \\{\\n([\\s\\S]*?)\\n\\};'))[1]; }
+  it('保持していないとき、自動更新とパスキーの操作は API を呼ばない', function () {
+    assert.match(body('sessionCall'), /^  return hasSavedSession\(\) \? apiCall\(method, path, body\) : Promise\.resolve\(\{ status: 401, body: null \}\);$/);
+    assert.doesNotMatch(actions('AUTO_REFRESH_ACTIONS'), /apiCall\(/);
+    var pk = actions('PASSKEY_ACTIONS');
+    assert.equal(pk.match(/apiCall\(/g).length, 1);
+    assert.match(pk, /if \(hasSavedSession\(\)\) return apiCall\('GET', '\/passkey'\);/);
+  });
+});
+
+describe('遅れて届いた起動時の /session(#822)', function () {
+  it('ログアウト後か分析中なら、画面を消さずログイン欄も出さない', function () {
+    var init = src.slice(src.indexOf('(async function initSession()'));
+    assert.match(init, /if \(!loggedOut\(\) && !analysisBusy\(\)\) returnToLogin\(\);/);
+    assert.match(init, /if \(loginForm && !hasLocalData && !loggedOut\(\) && !analysisBusy\(\)\) loginForm\.style\.display = 'block';/);
+  });
+});
