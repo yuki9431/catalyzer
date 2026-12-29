@@ -3,7 +3,7 @@ function names(s) { return Object.fromEntries(s.split(' ').map(function (n) { re
 var COMMON = 'console fetch URL URLSearchParams setTimeout clearTimeout setInterval clearInterval queueMicrotask TextEncoder crypto';
 // 使うものだけを足す。event や name など、打ち間違いを隠す window のプロパティは入れない
 var BROWSER = COMMON + ' window document navigator location history performance localStorage sessionStorage indexedDB IDBKeyRange getComputedStyle'
-  + ' requestAnimationFrame cancelAnimationFrame matchMedia Blob Event KeyboardEvent Image MutationObserver ResizeObserver IntersectionObserver';
+  + ' requestAnimationFrame cancelAnimationFrame matchMedia Blob Event Image MutationObserver ResizeObserver IntersectionObserver';
 var NODE = COMMON + ' process Buffer setImmediate';
 
 function group(files, sourceType, globals) {

@@ -168,10 +168,10 @@ var SCREEN_DEFS = [
   // 詳細に重ねたメモのシートは、戻る操作でシートだけが閉じる(#508)
   { id: 'mobile-note-sheet-history-back', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat([{ wait: ['[data-ui="note-sheet"]'] }, { layerDepth: [2] }, { back: true }]),
     required: [['[data-ui="match-detail"]']], absent: [['[data-ui="note-sheet"]'], ['[data-ui="match-detail"][inert], [inert] [data-ui="match-detail"]']] },
-  // シートの中の選択肢を開いているときは選択肢だけが閉じ、シートは残る
-  { id: 'mobile-note-popup-history-back', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat([{ click: ['[data-ui="note-my"] [data-ui="select-trigger"]'] }, { wait: ['[data-ui="select-panel"]'] }, { layerDepth: [2] }, { back: true }, { waitGone: ['[data-ui="select-panel"]'] }, { layerDepth: [2] }]),
-    required: [['[data-ui="note-sheet"] textarea']], absent: [['[data-ui="select-panel"]']] },
-  { id: 'mobile-search-filter-history-back', viewport: M, full: false, start: 'report', ops: OPEN_FILTER.concat([{ back: true }]),
+  // シートの中の選択肢を開いていても、戻る操作1回でシートごと閉じる
+  { id: 'mobile-note-popup-history-back', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat([{ click: ['[data-ui="note-my"] [data-ui="select-trigger"]'] }, { wait: ['[data-ui="select-panel"]'] }, { layerDepth: [2] }, { back: true }, { layerDepth: [1] }]),
+    required: [['[data-ui="match-detail"]']], absent: [['[data-ui="select-panel"]'], ['[data-ui="note-sheet"]']] },
+  { id: 'mobile-search-filter-history-back', viewport: M, full: false, start: 'report', ops: OPEN_FILTER.concat([{ click: [SHEET + ' [data-ui="select-trigger"]'] }, { wait: ['[data-ui="select-panel"]'] }, { back: true }, { layerDepth: [0] }]),
     required: [['[data-ui="search-total"]', '27試合'], ['[data-ui="search-applied"]', '勝敗: 勝利']], absent: [[SHEET]] },
   // 連勝中の勝ちは詳細にも連勝数を出す。負けの詳細には出さない(mobile-match-detail)
   { id: 'mobile-match-detail-streak', viewport: M, full: false, start: 'report', ops: OPEN_SEARCH.concat([{ click: ['[data-ui="search-result"]', '2連勝'] }]),

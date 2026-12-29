@@ -86,22 +86,13 @@ describe('createLayerHistory', () => {
     assert.strictEqual(b.pos(), 0);
   });
 
-  it('戻る操作で閉じなかった層は積み直し、次の戻る操作で閉じられる', () => {
-    var b = fakeBrowser(), open = createLayerHistory(b), calls = 0;
-    var leave = open(function () { if (++calls === 2) leave(); }); b.flush();
-    b.back();
-    assert.deepStrictEqual([calls, b.pos()], [1, 2]);
-    b.back();
-    assert.deepStrictEqual([calls, b.pos()], [2, 1]);
-  });
-
-  it('上の層が閉じなかったら、一度に2件戻っても下の層は閉じない', () => {
+  it('一度に2件戻ると、上の層から順に両方閉じる', () => {
     var b = fakeBrowser(), open = createLayerHistory(b), log = [];
     layer(open, log, 'detail'); b.flush();
-    open(function () { log.push('popup'); return false; }); b.flush();
+    layer(open, log, 'note'); b.flush();
     b.history.go(-2); b.flush();
-    assert.deepStrictEqual(log, ['popup']);
-    assert.strictEqual(b.pos(), 3);
+    assert.deepStrictEqual(log, ['note', 'detail']);
+    assert.strictEqual(b.pos(), 1);
   });
 
   it('進む操作では何も開かず閉じず元の位置へ戻り、次に開いた層は戻る操作で閉じる', () => {

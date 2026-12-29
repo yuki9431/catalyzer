@@ -182,8 +182,6 @@ async function runScreen(conn, origin, screen, theme) {
       if (kind === 'back') {
         // 履歴への反映は描画の後なので、積まれるのを待ってから戻る
         if (!(await waitDepth('>0'))) return fail('戻る操作の前に層の履歴が積まれない');
-        // 選択肢を閉じる処理の登録も描画の後になる
-        await evalJs('new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(r,0)})})})', true);
         await evalJs('new Promise(function(r){addEventListener("popstate",function(){requestAnimationFrame(function(){requestAnimationFrame(r)})},{once:true});setTimeout(r,' + WAIT_MS + ');history.back()})', true);
         continue;
       }

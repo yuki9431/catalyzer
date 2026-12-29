@@ -103,12 +103,8 @@ export function Layer({ ui, label, head, foot, footUi, onClose, children }) {
   // document の keydown は全ての層が聞くので、最上位でなければ何もしない
   useDismiss(true, null, function () { if (layerStack.isTop(tokenRef.current) && !hasOpenPopup(ref.current)) onClose(); });
   useEffect(function () {
-    // 戻る操作も Esc と同じく、層の中のポップアップが開いていればそれだけを閉じる
-    var leaveHistory = openLayerHistory(function () {
-      if (!hasOpenPopup(ref.current)) { closeRef.current(); return true; }
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-      return false;
-    });
+    // 戻る操作は Esc と違い、層の中のポップアップが開いていても層ごと閉じる
+    var leaveHistory = openLayerHistory(function () { closeRef.current(); });
     var y = window.scrollY, back = document.activeElement;
     var b = document.body.style.overflow, h = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden'; document.documentElement.style.overflow = 'hidden';
