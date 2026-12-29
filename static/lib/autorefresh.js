@@ -46,7 +46,7 @@ export function createPeriodicPull(o) {
 export var WATCH_MS = 5000, WATCH_SLOW_MS = 30000, WATCH_FAST_TRIES = 12;
 
 // サーバーが公式サイトから取得している間だけ active になる。check は true(取得中)/ false(終わった)/ null(分からない)を返す。
-// 分からないときは再分析を使える状態に戻す(取得中ならサーバーが 409 で断る)
+// 分からないときは再分析を使える状態に戻す(取得中ならサーバーが 409 で断る)。onEnd(done) の done は終わったと確かめられたか
 export function createRefreshWatch(o) {
   var active = false, timer = null, tries = 0, gen = 0, subs = new Set();
   function set(v) { active = v; subs.forEach(function (fn) { fn(v); }); }
@@ -64,7 +64,7 @@ export function createRefreshWatch(o) {
       if (g !== gen) return;
       if (refreshing === true) { schedule(); return; }
       stop();
-      if (refreshing === false) o.onEnd();
+      o.onEnd(refreshing === false);
     });
   }
   return {

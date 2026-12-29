@@ -43,7 +43,7 @@ function scopeText(periodKey, periods, ms, lens, mode) {
 function ReanalyzeButton({ actions }) {
   var refreshing = useRefreshing(actions.refreshWatch);
   // 分析中の判定は押したときに行う。描画時に無効にすると、分析の終わりに再描画が無く無効のまま残る
-  return html`<button type="button" class="controls-reanalyze" data-ui="reanalyze-button" disabled=${refreshing} onClick=${actions.onReanalyze}>${refreshing ? REFRESHING_TEXT : '再分析'}</button>`;
+  return html`<button type="button" class="controls-reanalyze" data-ui="reanalyze-button" disabled=${refreshing} title=${refreshing ? REFRESHING_TEXT : undefined} onClick=${actions.onReanalyze}>${refreshing ? '取得中' : '再分析'}</button>`;
 }
 
 function reanalyzeButton(actions) { return html`<${ReanalyzeButton} actions=${actions} />`; }

@@ -60,13 +60,13 @@ describe('createPeriodicPull', () => {
 describe('createRefreshWatch', () => {
   // fire() で登録中のタイマーを発火し、check の応答を answers から返す
   function setup(answers) {
-    var c = { timer: null, delays: [], checks: 0, ended: 0, visible: true, seen: [] };
+    var c = { timer: null, delays: [], checks: 0, ended: [], visible: true, seen: [] };
     var w = createRefreshWatch({
       setTimeout: function (fn, ms) { c.timer = fn; c.delays.push(ms); return 1; },
       clearTimeout: function () { c.timer = null; },
       isVisible: function () { return c.visible; },
       check: function () { c.checks++; return Promise.resolve(answers.length ? answers.shift() : true); },
-      onEnd: function () { c.ended++; },
+      onEnd: function (done) { c.ended.push(done); },
     });
     w.subscribe(function (v) { c.seen.push(v); });
     c.fire = async function () { var fn = c.timer; c.timer = null; fn(); await Promise.resolve(); await Promise.resolve(); };
@@ -80,13 +80,13 @@ describe('createRefreshWatch', () => {
     await t.c.fire();
     assert.strictEqual(t.w.active(), true);
     await t.c.fire();
-    assert.deepStrictEqual([t.w.active(), t.c.ended, t.c.timer, t.c.seen], [false, 1, null, [true, false]]);
+    assert.deepStrictEqual([t.w.active(), t.c.ended, t.c.timer, t.c.seen], [false, [true], null, [true, false]]);
   });
-  it('状態が分からないときは解除し、取り込みはしない', async () => {
+  it('状態が分からないときは解除し、終わったとは伝えない', async () => {
     var t = setup([null]);
     t.w.start();
     await t.c.fire();
-    assert.deepStrictEqual([t.w.active(), t.c.ended], [false, 0]);
+    assert.deepStrictEqual([t.w.active(), t.c.ended], [false, [false]]);
   });
   it('画面が隠れている間は問い合わせない', async () => {
     var t = setup([false]);
@@ -104,7 +104,7 @@ describe('createRefreshWatch', () => {
     var fired = t.c.fire();
     t.w.stop();
     await fired;
-    assert.deepStrictEqual([t.w.active(), t.c.ended, t.c.seen], [false, 0, [true, false]]);
+    assert.deepStrictEqual([t.w.active(), t.c.ended, t.c.seen], [false, [], [true, false]]);
   });
   it('長引いたら間隔を空ける', async () => {
     var t = setup([]);

@@ -67,15 +67,20 @@ var refreshWatch = createRefreshWatch({
   clearTimeout: function (id) { clearTimeout(id); },
   isVisible: function () { return document.visibilityState === 'visible'; },
   check: async function () {
-    var res = await apiCall('GET', '/auto-refresh');
+    // 応答が返らないまま再分析を止め続けない
+    var timeout = new Promise(function (r) { setTimeout(r, 10000, { status: 0 }); });
+    var res = await Promise.race([apiCall('GET', '/auto-refresh'), timeout]);
     return res.status === 200 && res.body ? !!res.body.refreshing : null;
   },
-  onEnd: function () {
-    var el = document.getElementById('error');
-    if (el && el.dataset.source === 'refreshing') hideNotice();
-    pullAutoRefresh({ touch: false, force: true });
+  onEnd: function (done) {
+    hideRefreshingNotice();
+    if (done) pullAutoRefresh({ touch: false, force: true });
   },
 });
+function hideRefreshingNotice() {
+  var el = document.getElementById('error');
+  if (el && el.dataset.source === 'refreshing') hideNotice();
+}
 
 // 通知は #error に Notice を描く。tone: info(409 案内)/ warn(途中保存)/ error(失敗)。source は再取得由来の表示だけを消すための目印
 function showNotice(tone, message, action, source) {
@@ -173,7 +178,9 @@ async function takePrelim(jobId, s, st, loggedOut) {
 }
 
 function reAnalyze() {
-  if (analysisBusy() || refreshWatch.active()) return;
+  if (analysisBusy()) return;
+  // 通知の中の「再分析」は無効にできないので、押されたら理由を出す
+  if (refreshWatch.active()) { showNotice('info', '最新の試合を取得中です。終わると再分析できます。', null, 'refreshing'); return; }
   // セッション保持中はパスワード不要で再分析
   if (localStorage.getItem('catalyzer_has_session')) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -302,7 +309,7 @@ async function reanalyzeWithSession(auto) {
     var noReport = !usedCache && !st.rendered;
     // 自動更新で取得中なら待てば済むので、ログイン画面は出さない(#510)
     if (noReport && !expired) { if (e.tone === 'info') clearReport(); else showLoginForm(); }
-    showNotice(e.tone || 'error', e.message, expired ? LOGIN_ACTION : noReport ? REANALYZE_ACTION : null, refreshWatch.active() ? 'refreshing' : null);
+    showNotice(e.tone || 'error', e.message, expired ? LOGIN_ACTION : noReport ? REANALYZE_ACTION : null, e.tone === 'info' && usedCache ? 'refreshing' : null);
   } finally {
     if (!loggedOut()) {
       activeJobId = null;
@@ -840,18 +847,20 @@ async function pullAutoRefresh(opts) {
   function stale() { return loggedOut() || analysis.busy() || rebuildStale(userKey); }
   // touch なしの取得で間引くと、直後の前面復帰で touch が抜ける
   if (touch) lastPullAt = Date.now();
+  var refreshing;
   try {
     // ここに来るのはセッションを保持していた人だけなので、401 は失効。差分取得もしない
     if (touch) {
       var touchRes = await fetch('/auto-refresh/touch', { method: 'POST' });
       if (loggedOut()) return;
       if (touchRes.status === 401) { returnToLogin(); return; }
-      var touched = touchRes.ok ? await touchRes.json() : {};
-      // 自分の分析もサーバーでは取得中になるので、分析を始めていたら見ない
-      if (touched.refreshing && !loggedOut() && !analysisBusy()) refreshWatch.start();
+      if (touchRes.ok) refreshing = (await touchRes.json().catch(function () { return {}; })).refreshing;
     }
     var after = diffAfterParam(await loadMatchesFromDB(userKey));
     if (!after) return;
+    // 自分の分析もサーバーでは取得中になるので、分析を始めていたら見ない。レポートが無いときも止めない(案内の「再分析」が唯一の操作になる)
+    if (refreshing && !loggedOut() && !analysisBusy()) refreshWatch.start();
+    if (refreshing === false) { refreshWatch.stop(); hideRefreshingNotice(); }
     var res = await fetch('/matches?after=' + encodeURIComponent(after));
     if (!res.ok) return;
     var data = await res.json();
