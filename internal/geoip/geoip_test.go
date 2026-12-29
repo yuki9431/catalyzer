@@ -12,8 +12,8 @@ func loadTestDB(t *testing.T) *DB {
 	t.Helper()
 	data := filepath.Join("..", "..", "data")
 	db, err := Load(
-		[]string{filepath.Join(data, "jp_ipv4.csv"), filepath.Join(data, "jp_apnic_ipv4.csv")},
-		[]string{filepath.Join(data, "jp_ipv6.csv"), filepath.Join(data, "jp_apnic_ipv6.csv")},
+		[]string{filepath.Join(data, "jp_ipv4.csv")},
+		[]string{filepath.Join(data, "jp_ipv6.csv")},
 	)
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
@@ -39,14 +39,10 @@ func TestContains_RealData(t *testing.T) {
 		{"NL スキャナ", "2.57.122.202", false},
 		{"IPv4射影されたJP", "::ffff:60.71.146.85", true},
 		{"プライベートIP", "192.168.1.1", false},
-		// 入れ子レンジの外側に含まれるJP。併合前は二分探索が取りこぼしていた。
-		{"入れ子外側のJP(v4)", "103.62.49.6", true},
-		{"入れ子外側のJP(v4)2", "134.159.160.224", true},
-		{"入れ子外側のJP(v6)", "2606:f187:c002::", true},
-		// geo-whois に無く APNIC の割当で補ったJP(誤拒否の実例)。
-		{"APNIC補完のJP(OPTAGE)", "2001:ce8:160:a0dd:7997:74d:dace:4f9d", true},
-		{"APNIC補完のJP(KDDI)", "2001:268:c2c2:28a0:f0bd:8717:839b:cf08", true},
-		// APNIC では JP 登録だが geo-whois が海外と判定する範囲は許可しない。
+		// 以前の許可リストに無く、誤って拒否した実例。
+		{"誤拒否の実例(OPTAGE)", "2001:ce8:160:a0dd:7997:74d:dace:4f9d", true},
+		{"誤拒否の実例(KDDI)", "2001:268:c2c2:28a0:f0bd:8717:839b:cf08", true},
+		// APNIC の登録は JP だが、海外で使われている範囲は許可しない。
 		{"JP登録の海外利用(KR)", "158.247.192.1", false},
 		{"JP登録の海外利用(KR)2", "141.164.32.1", false},
 		{"JP登録の海外利用(v6)", "2401:c080:1c00::1", false},

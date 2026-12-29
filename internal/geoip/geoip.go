@@ -1,5 +1,5 @@
 // Package geoip resolves whether a client IP belongs to an allowed country
-// using a bundled public-domain (CC0) country range list.
+// using a bundled public-domain (PDDL) country range list.
 package geoip
 
 import (

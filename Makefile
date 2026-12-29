@@ -1,7 +1,7 @@
 IMAGE_NAME := exvs-analyzer
 PORT ?= 8080
 
-.PHONY: build run restart stop test test-js lint-js ui-preview ui-check extract-grades update-geoip-apnic \
+.PHONY: build run restart stop test test-js lint-js ui-preview ui-check extract-grades update-geoip \
 	tofu-shared-plan tofu-shared-apply tofu-app-plan tofu-app-apply
 
 ## Docker イメージをビルド（キャッシュなし）
@@ -53,10 +53,10 @@ extract-grades:
 		-e GOOGLE_APPLICATION_CREDENTIALS=/root/.config/gcloud/application_default_credentials.json \
 		golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968 go run ./cmd/extract-grades
 
-## 国別アクセス制限の補完リスト(APNIC の JP 割当)を取り直す
-update-geoip-apnic:
+## 国別アクセス制限の許可リスト(日本の IP)を取り直す
+update-geoip:
 	docker run --rm -v "$(CURDIR)":/app -w /app \
-		golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968 go run ./cmd/update-geoip-apnic
+		golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968 go run ./cmd/update-geoip
 
 # OpenTofu。state_bucket と image_uri は TF_VAR_* で渡す(手元は infra/.envrc)。project は gcloud の設定から入れる
 TOFU_ENV = TF_VAR_project=$${TF_VAR_project:-$$(gcloud config get-value project 2>/dev/null)}

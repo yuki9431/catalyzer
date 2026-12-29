@@ -53,8 +53,8 @@
 │   │   └── main.go                # 指定ユーザーの最新N日間の戦績削除CLI
 │   ├── extract-grades/
 │   │   └── main.go                # Firestoreから未登録グレードURL抽出CLI
-│   ├── update-geoip-apnic/
-│   │   └── main.go                # 国別制限の補完リスト(data/jp_apnic_ipv*.csv)更新CLI
+│   ├── update-geoip/
+│   │   └── main.go                # 国別制限の許可リスト(data/jp_ipv*.csv)更新CLI
 │   ├── auto-refresh/
 │   │   └── main.go                # 自動更新の Cloud Run Job
 │   └── hash-passphrase/
@@ -79,7 +79,7 @@
 │   ├── autorefresh/               # 自動更新（合言葉・Job起動・差分取り込み）
 │   ├── pipeline/
 │   │   └── pipeline.go            # 分析パイプライン（Job管理・実行・JSON生成）
-│   ├── geoip/                     # 国別アクセス判定（CC0許可リストの二分探索）
+│   ├── geoip/                     # 国別アクセス判定（許可リストの二分探索）
 │   └── server/
 │       ├── server.go              # HTTPサーバー・API
 │       ├── ratelimit.go           # IPベースレート制限・クライアントIP解決
@@ -226,7 +226,7 @@
 | `internal/gradelist/` | グレードリストの読み込み・未知URL検出・階級の通し番号 |
 | `internal/scraper/` | スクレイピング・ログイン処理（パスキーの登録・ログイン・削除を含む） |
 | `internal/passkey/` | パスキーの保存・再ログイン・解除（Manager） |
-| `internal/geoip/` | 国別アクセス判定（CC0のIP許可リストを二分探索） |
+| `internal/geoip/` | 国別アクセス判定（IP許可リストを二分探索） |
 | `internal/session/` | セッション暗号化（AES-256-GCM）・CookieJarシリアライズ |
 | `internal/firestore/` | Firestoreクライアント・データの読み書き・セッション保存 |
 | `internal/pipeline/` | 分析パイプライン（ジョブ管理・実行・JSON生成・セッション永続化） |

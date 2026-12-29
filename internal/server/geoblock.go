@@ -9,10 +9,10 @@ import (
 	"github.com/yuki9431/catalyzer/internal/geoip"
 )
 
-// 許可国IPレンジ（日本のみ）。geo-whois-asn-country(CC0) の取りこぼしを APNIC の割当統計で補う。
+// 許可国IPレンジ（日本のみ）。ip-location-db の user-country(PDDL)から月1回作り直す。
 var (
-	defaultGeoIPv4Paths = []string{"data/jp_ipv4.csv", "data/jp_apnic_ipv4.csv"}
-	defaultGeoIPv6Paths = []string{"data/jp_ipv6.csv", "data/jp_apnic_ipv6.csv"}
+	defaultGeoIPv4Paths = []string{"data/jp_ipv4.csv"}
+	defaultGeoIPv6Paths = []string{"data/jp_ipv6.csv"}
 )
 
 // geoBlockedMessage は許可国外からのアクセスを拒否したときの応答文。
