@@ -14,11 +14,15 @@ function GradeTrendPanel({ data }) {
         return [{ sortValue: Number(c.date.replace(/-/g, '')), display: slashDate(c.date) }, gradeLabel(c.from) + ' → ' + gradeLabel(c.to)];
       });
       return html`<h3>${m.label}</h3>
-        <p>${slashDate(last.date)}時点で ${gradeLabel(last.grade)}（期間内の最高 ${gradeLabel(m.best)}）</p>
+        <p>${slashDate(last.date)}の試合で ${gradeLabel(last.grade)}（期間内の最高 ${gradeLabel(m.best)}）</p>
         ${rows.length > 0 && html`<${GradeTrendChart} days=${m.days} />
         <${SubSection} title=${'変わった日を表で見る（' + m.label + '）'}><${SortableTable} headers=${['日付', '変化']} rows=${rows} sortableColumns=${[0]} defaultLimit=${10} /><//>`}`;
     })}
-    <${Tips} tips=${['試合詳細に出ている自分の階級を、日ごとに最後の試合の値で並べています']} />
+    <${Tips} tips=${[
+      '階級は戦績を取り込んだ時点の値です。まとめて取り込んだ期間は、実際に変わった日とずれます',
+      '1日の値はその日の最後の試合のものです。機体と勝敗の絞り込みは効きません',
+      '階級はシーズンの変わり目にリセットされます',
+    ]} />
   <//>`;
 }
 

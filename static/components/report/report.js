@@ -183,7 +183,8 @@ export function Report({ data, userKey, actions }) {
       day_of_week: computeDayOfWeek(filtered),
       daily_trend: computeDailyTrend(filtered, selectedPeriod === 'custom'),
       season: computeSeason(filtered),
-      grade_trend: computeGradeTrend(filtered),
+      // 階級は本人のもので機体や勝敗によらないので、機体と勝敗では絞らない
+      grade_trend: computeGradeTrend(modeFiltered, selectedPeriod === 'custom'),
       basic_stats: computeBasicStats(filtered),
       win_loss_pattern: computeWinLossPattern(filtered),
       enemy_matchup: computeEnemyMatchup(filtered),

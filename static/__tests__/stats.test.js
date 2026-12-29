@@ -364,8 +364,13 @@ describe('computeGradeTrend', function () {
       changes: [{ date: '2026-06-02', from: 37, to: 38 }] });
     assert.deepEqual([r.modes[1].key, r.modes[1].days, r.modes[1].changes], ['fixed', [{ date: '2026-06-01', grade: 30 }], []]);
   });
+  it('日の区切りは朝5時で、日付指定の期間だけ暦日にする', function () {
+    var ms = [m('2026-06-01 22:00', 'shuffle', 37), m('2026-06-02 01:00', 'shuffle', 38)];
+    assert.deepEqual(computeGradeTrend(ms).modes[0].days, [{ date: '2026-06-01', grade: 38 }]);
+    assert.deepEqual(computeGradeTrend(ms, true).modes[0].days, [{ date: '2026-06-01', grade: 37 }, { date: '2026-06-02', grade: 38 }]);
+  });
   it('階級が不明な試合は飛ばし、1件も無ければ null', function () {
-    assert.deepEqual(computeGradeTrend([m('2026-06-01 20:00', 'fixed', 30), m('2026-06-01 21:00', 'fixed', undefined)]).modes.length, 1);
+    assert.deepEqual(computeGradeTrend([m('2026-06-01 20:00', 'fixed', 30), m('2026-06-01 21:00', 'fixed', undefined)]).modes[0].days, [{ date: '2026-06-01', grade: 30 }]);
     assert.equal(computeGradeTrend([m('2026-06-01 21:00', 'fixed', 0)]), null);
     assert.equal(computeGradeTrend([]), null);
   });

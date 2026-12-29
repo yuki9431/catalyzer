@@ -157,7 +157,7 @@ export function GradeTrendChart({ days }) {
       type: 'line',
       data: {
         labels: days.map(function (d) { return d.date.substring(5).replace('-', '/'); }),
-        datasets: [{ label: '階級', data: grades, stepped: 'before', borderColor: cssVar('--accent-2'), backgroundColor: cssVar('--accent-2'), borderWidth: 2, pointRadius: days.length > 30 ? 2 : 4, pointHoverRadius: 6 }],
+        datasets: [{ label: '階級', data: grades, stepped: 'before', borderColor: cssVar('--accent-2'), backgroundColor: cssVar('--accent-2'), borderWidth: 2, clip: 8, pointRadius: days.length > 30 ? 2 : 4, pointHoverRadius: 6 }],
       },
       options: {
         responsive: true, maintainAspectRatio: false,

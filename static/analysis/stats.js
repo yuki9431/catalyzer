@@ -371,18 +371,18 @@ export function gradeLabel(rank) {
   return ['Pilot', 'Valiant', 'Ace', 'Extreme'][Math.floor((rank - 1) / 10)] + ' ' + (10 - (rank - 1) % 10);
 }
 
-// 自分の階級の推移。形式ごとに階級が別なので分け、1日の値はその日の最後の試合で決める。階級が分かる試合が無ければ null
-export function computeGradeTrend(matches) {
+// 自分の階級の推移。形式ごとに階級が別なので分け、1日の値はその日の最後の試合で決める。日の区切りは computeDailyTrend と同じ。階級が分かる試合が無ければ null
+export function computeGradeTrend(matches, calendarDay) {
   var known = matches.filter(function (m) { return m.grade; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
-  var modes = [{ key: 'shuffle', label: 'シャッフル' }, { key: 'fixed', label: '固定' }].map(function (mode) {
-    var ms = known.filter(function (m) { return m.mode === mode.key; });
+  var modes = ['shuffle', 'fixed'].map(function (mode) {
+    var ms = known.filter(function (m) { return m.mode === mode; });
     var days = [], changes = [];
     ms.forEach(function (m) {
-      var date = m.date.substring(0, 10), last = days[days.length - 1];
+      var date = calendarDay ? m.date.substring(0, 10) : playDay(m.date), last = days[days.length - 1];
       if (last && last.date === date) last.grade = m.grade; else days.push({ date: date, grade: m.grade });
     });
     days.forEach(function (d, i) { if (i && d.grade !== days[i - 1].grade) changes.push({ date: d.date, from: days[i - 1].grade, to: d.grade }); });
-    return { key: mode.key, label: mode.label, days: days, changes: changes, best: Math.max.apply(null, ms.map(function (m) { return m.grade; })) };
+    return { key: mode, label: modeLabel(mode), days: days, changes: changes, best: Math.max.apply(null, ms.map(function (m) { return m.grade; })) };
   }).filter(function (m) { return m.days.length > 0; });
   return modes.length ? { modes: modes } : null;
 }
