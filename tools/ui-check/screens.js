@@ -351,12 +351,13 @@ var SCREEN_DEFS = [
     required: [[CURRENT, 'その他'], ['[data-ui="more"]'], ['[data-ui="share-item"]', null, 4], ['[data-ui="more"] [data-ui="row-list"]', null, 3], [THEME_BTN + '[aria-pressed="true"]', '端末に合わせる'], [THEME_BTN, null, 3], ['[data-ui="more-classrecord"] button', '総合戦歴'], ['[data-ui="more"] button', '再分析'], ['[data-ui="more-brand"] img'], ['[data-ui="more"] [data-ui="notice"]', 'ログイン状態を保持していません'], ['[data-ui="more"] a', 'ガンダムモバイルを開く'], ['[data-ui="more"] button', 'ログアウト'], ['footer', '非公式のファンツール']], absent: [['[data-ui="more-notes"]'], [AUTO_INPUT]], tap: TAP },
   { id: 'mobile-home-guide', home: true, viewport: M, full: true, start: 'report-guide', ops: [{ wait: ['[data-ui="guide-card"]'] }],
     required: [[CURRENT, 'ホーム'], ['[data-ui="guide-card"] button', '使い方を見る'], ['[data-ui="guide-card"] button', '閉じる']], tap: ['[data-ui="guide-card"] button'] },
-  // 案内から開いて戻ると、案内は消えている
-  { id: 'mobile-home-guide-seen', home: true, viewport: M, full: false, start: 'report-guide',
-    ops: [{ click: ['[data-ui="guide-card"] button', '使い方を見る'] }, { wait: ['[data-ui="guide"]'] }, goTab('ホーム'), { wait: ['[data-ui="home"]'] }],
+  // 「閉じる」だけで記録され、画面を移って戻っても案内が出ない
+  { id: 'mobile-home-guide-closed', home: true, viewport: M, full: false, start: 'report-guide',
+    ops: [{ click: ['[data-ui="guide-card"] button', '閉じる'] }, goTab('その他'), { wait: ['[data-ui="more"]'] }, goTab('ホーム'), { wait: ['[data-ui="home"]'] }],
     required: [[CURRENT, 'ホーム'], ['[data-ui="home"]']], absent: [['[data-ui="guide-card"]']] },
-  { id: 'mobile-guide', viewport: M, full: true, start: 'report', ops: [goTab('その他'), { click: ['[data-ui="more-guide"] button', '使い方'] }, { wait: ['[data-ui="guide"]'] }],
-    required: [[CURRENT, 'その他'], ['[data-ui="guide"] h2', null, 6], ['[data-ui="guide-back"]', 'その他']], tap: ['[data-ui="guide-back"]'] },
+  { id: 'mobile-guide', home: true, viewport: M, full: true, start: 'report-guide',
+    ops: [{ click: ['[data-ui="guide-card"] button', '使い方を見る'] }, { wait: ['[data-ui="guide"]'] }, { click: ['[data-ui="guide-back"]'] }, { click: ['[data-ui="more-guide"] button', '使い方'] }, { wait: ['[data-ui="guide"]'] }],
+    required: [[CURRENT, 'その他'], ['[data-ui="guide"] h1', '使い方'], ['[data-ui="guide"] h2', null, 6], ['[data-ui="guide-back"]', 'その他']], tap: ['[data-ui="guide-back"]'] },
   { id: 'mobile-more-passkey', viewport: M, full: true, start: 'report-passkey', ops: [goTab('その他'), { wait: ['[data-ui="passkey-settings"]'] }],
     required: [[CURRENT, 'その他'], ['[data-ui="passkey-settings"]', '登録済み'], ['[data-ui="passkey-settings"] button', 'パスキーを解除']], tap: TAP_FORM },
   { id: 'mobile-more-passkey-revoked', viewport: M, full: true, start: 'report-passkey',

@@ -34,4 +34,7 @@ describe('ユーザーの画面状態の消去', function () {
       assert.ok(shared.includes(k), k);
     });
   });
+  it('使い方の案内を見た記録は端末のものなので、ログアウトでも残す', function () {
+    assert.ok(!/GUIDE_SEEN_KEY|catalyzer_guide_seen/.test(body('clearUserState')));
+  });
 });

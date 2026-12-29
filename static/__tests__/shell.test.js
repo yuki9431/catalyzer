@@ -29,6 +29,7 @@ describe('shell', () => {
 
   it('tabOf は総合戦歴をその他に寄せ、他とプロトタイプ名はそのまま返す', () => {
     assert.strictEqual(tabOf('classrecord'), 'more');
+    assert.strictEqual(tabOf('guide'), 'more');
     assert.strictEqual(tabOf('notes'), 'notes');
     assert.strictEqual(tabOf('valueOf'), 'valueOf');
   });

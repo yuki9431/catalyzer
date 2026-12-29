@@ -103,6 +103,7 @@
 │   ├── components/
 │   │   ├── ui.js                  # 汎用UIコンポーネント（Tips/Table等）
 │   │   ├── classrecord.js         # モバイル総合戦歴ビュー（その他から開く）
+│   │   ├── guide.js               # 使い方ガイド（初回の案内と説明）
 │   │   ├── home.js                # ホーム画面（前回との比較・勝率アップミッション）
 │   │   ├── charts.js              # Chart.jsグラフ・レポートセクション・勝率の行リスト（WinRateRowList）
 │   │   ├── chart-canvas.js        # ChartCanvas・軸/凡例/色ヘルパ
@@ -119,6 +120,7 @@
 │   │   ├── runlock.js             # 分析の多重起動ロック
 │   │   ├── play-day.js            # プレイ日（朝5時区切り・JST）の計算
 │   │   ├── scope.js               # 期間・対戦形式を全画面で共有するための変換
+│   │   ├── guide.js               # 使い方の案内を見たかの記録
 │   │   ├── tabseen.js             # 下部タブの更新の点（最後に見たときの値との比較）
 │   │   ├── layer-history.js       # 全画面の層とブラウザの履歴を揃える（戻る操作で層を閉じる）
 │   │   ├── launch.js              # 起動経路の判定（再読み込み・ホーム画面アプリ・再分析の抑止）
