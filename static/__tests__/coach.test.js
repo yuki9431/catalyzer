@@ -188,6 +188,22 @@ describe('computeActionPlan', function () {
     assert.deepEqual(plan.after_streak, { streak: 3, total: 25, matches: 6, win_rate: 0, other_win_rate: 53 });
   });
 
+  it('連敗は朝5時区切りの日で数える(0時では切れず、5時で切れる)', function () {
+    function matchesAfter(time) {
+      var ms = [];
+      for (var d = 1; d <= 5; d++) {
+        var day = '2026-06-' + String(d * 2).padStart(2, '0'), next = '2026-06-' + String(d * 2 + 1).padStart(2, '0');
+        ['23:30', '23:40', '23:50'].forEach(function (t) { ms.push(makeMatch({ date: day + ' ' + t, win: false })); });
+        ms.push(makeMatch({ date: next + ' ' + time, win: false }), makeMatch({ date: next + ' 12:00', win: true }), makeMatch({ date: next + ' 12:10', win: true }));
+      }
+      var s = computeActionPlan(ms).after_streak;
+      return s && s.matches;
+    }
+    assert.equal(matchesAfter('00:10'), 5);
+    assert.equal(matchesAfter('04:59'), 5);
+    assert.equal(matchesAfter('05:00'), null);
+  });
+
   it('returns all actions sorted by impact', function () {
     var ms = [];
     for (var i = 0; i < 40; i++) {
