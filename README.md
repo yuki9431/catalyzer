@@ -162,6 +162,7 @@
 │   ├── htm-preact-standalone.js   # htm + Preactライブラリ
 │   └── chart.umd.min.js          # Chart.jsライブラリ
 ├── tools/ui-check/                # UIプレビュー（サンプルデータ）と画面確認スクリプト（ダーク・ライト両テーマで撮影。依存ゼロ・要Chrome）
+├── tools/lint/                    # JSの未定義参照の検査（ESLint の no-undef だけ。CI と手元だけで使う）
 ├── data/
 │   ├── ms_list.json               # 機体名・コストマッピング
 │   └── grade_list.json            # 階級画像URL→階級名・グレードマッピング
@@ -176,16 +177,19 @@
 │       ├── run.tf                 # Cloud Run・ドメインマッピング・自動更新の Job と Scheduler
 │       └── prod.tfvars, stg.tfvars # env
 ├── docs/
-│   ├── code-map.md                # ファイルごとの役割と制約・エンドポイント一覧
+│   ├── code-map.md                # ファイルごとの役割と制約・分析の流れ・エンドポイント一覧
 │   ├── ci.md                      # CI/CD・UI oracle・コンテナイメージ
 │   ├── tech-notes.md              # スクレイピング・自動更新・セッションの詳細
 │   └── design/                    # 設計書
+├── .claude/skills/verify/         # 変更を起動して確かめる手順（Claude Code の skill）
 ├── .github/
 │   ├── scripts/
 │   │   ├── tofu-plan-summary.sh   # tofu planの要約（PRコメント用。識別子を出さない）
 │   │   ├── mask-gcp-ids.sh        # ジョブログのプロジェクトID・番号をマスク
+│   │   ├── redact-gcp-errors.sh   # GCPのエラーIDとそのURLを出力から伏せる
 │   │   ├── image-tag.sh           # イメージのタグをソースとstateから求める
 │   │   ├── changed.sh             # PRが指定パスを変えたかの判定（必須チェック用）
+│   │   ├── no-deploy-label.sh     # マージされたPRの no-deploy ラベルの判定
 │   │   ├── scripts.test.js        # 上記スクリプトのテスト
 │   │   └── claude-md-size.test.js # CLAUDE.md の文字数の上限を検査
 │   └── workflows/
@@ -193,6 +197,7 @@
 │       ├── build.yml              # ビルド&デプロイ（developマージ→stg、mainマージ→prod）
 │       ├── deploy.yml             # デプロイ（tofu apply）
 │       ├── infra-ci.yml           # インフラCI（tofu fmt・tofu plan）
+│       ├── ui-check.yml           # 画面確認（全画面の撮影と検査）
 │       ├── renovate.yml           # Renovate（毎時。自前の GitHub App で実行）
 │       └── update-mslist.yml      # MSリスト自動更新
 ├── renovate.json5                 # Renovate設定（依存更新。公開7日後にPR、minor/patchは自動マージ）

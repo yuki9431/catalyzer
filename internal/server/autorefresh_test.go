@@ -176,6 +176,12 @@ func TestAutoRefreshEnable(t *testing.T) {
 	}{
 		{"Cookie が無ければ 409", `{"enabled":true,"passphrase":"right-pass"}`, "", nil, 409},
 		{"解決できないセッションは 401", `{"enabled":true,"passphrase":"right-pass"}`, "stale", nil, 401},
+		{"セッション読み込みの一時エラーは 503", `{"enabled":true,"passphrase":"right-pass"}`, "good", func(a *autoRefreshAPI) {
+			a.loadSession = func(string) (string, []byte, error) { return "", nil, errors.New("unavailable") }
+		}, 503},
+		{"無効化でも一時エラーは 503", `{"enabled":false}`, "good", func(a *autoRefreshAPI) {
+			a.loadSession = func(string) (string, []byte, error) { return "", nil, errors.New("unavailable") }
+		}, 503},
 		{"誤った合言葉は 403", `{"enabled":true,"passphrase":"nope"}`, "good", nil, 403},
 		{"正しい合言葉は 200", `{"enabled":true,"passphrase":"right-pass"}`, "good", nil, 200},
 		{"機能が無効なら 503", `{"enabled":true,"passphrase":"right-pass"}`, "good", func(a *autoRefreshAPI) { a.cfg.JobName = "" }, 503},
@@ -329,6 +335,13 @@ func TestAnalyzeGate(t *testing.T) {
 	acquire(false)
 	if _, msg := analyzeGate("gate-busy"); msg != manualLeaseBusyMessage {
 		t.Errorf("自動更新が取得中なら案内を返す: %q", msg)
+	}
+	// フロントは busy で失敗と区別し、ログイン画面に戻さない(#510)
+	if resp := statusResponse(model.JobSnapshot{Status: model.StatusError, Error: manualLeaseBusyMessage}); resp["busy"] != true {
+		t.Errorf("取得中のエラーに busy が無い: %v", resp)
+	}
+	if resp := statusResponse(model.JobSnapshot{Status: model.StatusError, Error: "他の失敗"}); resp["busy"] != nil {
+		t.Errorf("他のエラーに busy が付いた: %v", resp)
 	}
 
 	forbidden403.Block("gate-blocked")

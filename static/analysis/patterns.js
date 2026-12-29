@@ -194,6 +194,7 @@ export var PATTERNS = [
     reason: function (m) { return '与ダメ ' + m.dmg_given + '・被ダメ ' + m.dmg_taken; },
   },
   {
+    // 新しいミッションには出さない(#525)。挑戦中の人の達成判定のため goal は残す
     key: 'deaths', label: '被撃墜でコストオーバー', goal: true,
     test: function (m) { return COST_FATAL_DEATHS[m.ms_cost] ? m.deaths >= COST_FATAL_DEATHS[m.ms_cost] : null; },
     hits: limitDeath,

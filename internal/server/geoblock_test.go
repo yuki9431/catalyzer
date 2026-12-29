@@ -85,7 +85,7 @@ func TestHandleReanalyze_GeoBlocked(t *testing.T) {
 	r.Header.Set("X-Forwarded-For", "60.71.146.85, 8.8.8.8") // 末尾=海外の実クライアント
 	w := httptest.NewRecorder()
 
-	handleReanalyze(w, r, nil, g)
+	handleReanalyze(w, r, nil, g, noSession)
 
 	if w.Code != http.StatusForbidden {
 		t.Errorf("status = %d, want %d", w.Code, http.StatusForbidden)
