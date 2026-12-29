@@ -121,14 +121,16 @@ export function computeTimeOfDay(matches) {
   return { hours: hours, tips: tips };
 }
 
+// 'YYYY-MM-DD…' の曜日(月=0)。端末のタイムゾーンを使わない
+function dowOf(date) { return (new Date(date.substring(0, 10) + 'T00:00:00Z').getUTCDay() + 6) % 7; }
+
 export function computeDayOfWeek(matches) {
   var DOW_NAMES = ['月', '火', '水', '木', '金', '土', '日'];
   var daily = {};
   var weekdayData = [], weekendData = [];
   for (var i = 0; i < matches.length; i++) {
     var m = matches[i];
-    var d = new Date(m.date.replace(' ', 'T'));
-    var dow = (d.getDay() + 6) % 7;
+    var dow = dowOf(m.date);
     if (!daily[dow]) daily[dow] = [];
     daily[dow].push(m);
     if (dow < 5) weekdayData.push(m); else weekendData.push(m);
@@ -171,8 +173,7 @@ export function computeDailyTrend(matches) {
   var results = sortedKeys.map(function (dayKey) {
     var ms = daily[dayKey];
     var wr = jsWinRate(ms);
-    var d = new Date(ms[0].date.replace(' ', 'T'));
-    var dow = (d.getDay() + 6) % 7;
+    var dow = dowOf(dayKey);
     return { date: label(dayKey), sort_key: Number(dayKey.replace(/-/g, '')), dow_name: DOW_NAMES[dow], matches: ms.length, win_rate: round1(wr), dmg_efficiency: round3(jsDmgEfficiency(ms)), mark: wr >= 70 ? 'good' : wr <= 40 ? 'bad' : '' };
   });
   var tips = [];
