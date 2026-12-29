@@ -11,7 +11,7 @@ export function hasTimeline(m) {
 // 時刻はセンチ秒精度。浮動小数誤差で境界ちょうどが外れないよう整数に丸めて比べる
 function cs(sec) { return Math.round(sec * 100); }
 var TEAM_COST = 6000;
-// 最後のコストで 3.5秒以内しか使えなかった覚醒は意味がないので数えない（溜まってそのまま落ちたゲージ・入った時点で終わりかけの覚醒）
+// 3.5秒以内しか使えなかった覚醒は意味がないので数えない（溜まってそのまま落ちたゲージ・入った時点で終わりかけの覚醒）
 var EX_FRESH_CS = 350;
 function first(arr) { return arr.length ? [arr[0]] : []; }
 
@@ -68,9 +68,11 @@ function exEnd(m, e) {
   return cutByGameEnd ? end + 100 : end;
 }
 
-// 覚醒を使える状態のまま受けた自分の撃墜
+// 覚醒を使える状態のまま受けた自分の撃墜。溜まってすぐ落ちたものは使う間が無いので数えない
 function heldBurstDeaths(m) {
-  return deathsOf(m.actions).filter(function (d) { return exAround(m, d).length > 0; });
+  return deathsOf(m.actions).filter(function (d) {
+    return exAround(m, d).some(function (e) { return cs(d.action_start_sec) - cs(e.action_start_sec) > EX_FRESH_CS; });
+  });
 }
 
 function limitDeath(m) {

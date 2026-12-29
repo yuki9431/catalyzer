@@ -67,8 +67,12 @@ describe('PATTERNS', function () {
 
 describe('held_burst', function () {
   function held(actions, over) { return testPattern({ key: 'held_burst' }, makeMatch(Object.assign({ actions: actions }, over))); }
-  it('区間の始まりちょうどは含まず、終わりちょうどは含む', function () {
-    assert.deepEqual([held([ex(10, 50), death(10)]), held([ex(10, 50), death(50)]), held([ex(10, 50), death(51)])], [false, true, false]);
+  it('溜まって3.5秒以内の撃墜は含まず、区間の終わりちょうどは含む', function () {
+    assert.deepEqual([13.5, 13.51, 50, 51].map(function (t) { return held([ex(10, 50), death(t)]); }), [false, true, true, false]);
+  });
+  it('同じ撃墜が「最後のコストで覚醒が無かった」と両方には当てはまらない', function () {
+    var m = makeMatch({ game_end_sec: 100, actions: [death(30), ex(99, 100), death(100.4)] });
+    assert.deepEqual(['last_cost_burst', 'held_burst'].map(function (k) { return testPattern({ key: k }, m); }), [true, false]);
   });
   it('試合を終わらせた撃墜は、切り捨てられた終了時刻の1秒後まで含む', function () {
     assert.equal(held([ex(135, 170), death(170.52)], { game_end_sec: 170 }), true);

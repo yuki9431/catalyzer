@@ -89,7 +89,7 @@ function heldBurstCandidate(ms) {
   return candidate('held_burst', valid.filter(isBad('held_burst')), valid.filter(isGood('held_burst')), valid.length, function (s) {
     return {
       title: '覚醒を抱えたまま落ちない',
-      condition: '覚醒を使える状態のまま撃墜されない（撃墜されなかった試合も達成）',
+      condition: '覚醒を使える状態のまま撃墜されない。溜まってすぐ落ちたものは除く（撃墜されなかった試合も達成）',
       detail: '覚醒を抱えたまま撃墜された試合は' + s.count + '（勝率' + s.badWr + '%）。抱えずに撃墜された試合は勝率' + s.goodWr + '%',
     };
   });

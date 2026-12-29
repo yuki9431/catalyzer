@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeActionPlan, evaluateGoal, focusSince, isValidGoal } from '../analysis/coach.js';
+import { filterMatches } from '../analysis/search.js';
 import { goalPattern, testPattern } from '../analysis/patterns.js';
 
 function makeMatch(overrides) {
@@ -479,6 +480,7 @@ describe('burst-endgame missions', function () {
     assert.equal(held.title, '覚醒を抱えたまま落ちない');
     assert.equal(held.unachieved, ms.filter(function (m) { return testPattern(goalPattern(held.goal), m) === true; }).length);
     assert.equal(evaluateGoal(held.goal, ms).total, 20);
+    assert.equal(filterMatches(ms, { goal: held.goal }).length, held.unachieved);
   });
   it('excludes matches the pattern cannot judge from the missions', function () {
     var ms = build(ovMatch).concat([makeMatch({ date: dateAt(20), actions: [] })]);
