@@ -174,7 +174,7 @@ export function msChipLabel(selected, mode, partner) {
 // partners を渡すと、一覧を機体と相方で切り替えて相方でも絞れる
 export function MsSelector({ entries, selected, onSelect, mode, onMode, partners, partner, onPartner }) {
   var listRef = useState('ms');
-  var hasPartners = !!onPartner && (partners.length > 0 || !!partner);
+  var hasPartners = !!onPartner;
   var list = hasPartners ? listRef[0] : 'ms';
   var pop = usePopover({ mode: 'sheet-bottom', lockScroll: true });
   var isOpen = pop.isOpen;
@@ -192,7 +192,7 @@ export function MsSelector({ entries, selected, onSelect, mode, onMode, partners
         return html`<button data-ui="partner-item" aria-pressed=${p.active} class=${'ms-topbar-item' + (p.active ? ' active' : '')}
           onClick=${function () { onPartner(p.name); pop.close(); }}>${p.name} <span style="color:var(--muted)">(${p.matches}戦)</span></button>`;
       })}
-      <p class="ms-topbar-note">${PARTNER_CHOICE_MIN}試合以上組んだ相方を出しています</p>` : html`
+      <p class="ms-topbar-note">選択中の期間・形式・機体で、${PARTNER_CHOICE_MIN}試合以上組んだ相方を出しています</p>` : html`
       <button data-ui="ms-item" class=${'ms-topbar-item' + (!selected ? ' active' : '')}
         onClick=${function () { onSelect(null); pop.close(); }}>全機体</button>
       ${entries.map(function (e) {
