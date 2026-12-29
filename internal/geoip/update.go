@@ -8,8 +8,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"math/bits"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -114,21 +114,16 @@ func extractCountry(r io.Reader, country string, wantV6 bool) ([]ipRange, error)
 	return mergeRanges(out), nil
 }
 
-// addrCount はアドレス数の概算。IPv6 は桁が大きいので浮動小数で足す。
+// addrCount はアドレス数の概算。浮動小数にしてから引くと小さいレンジが桁落ちで消えるので、128ビット整数で引く。
 func addrCount(rs []ipRange) float64 {
 	var n float64
 	for _, r := range rs {
-		n += addrFloat(r.end) - addrFloat(r.start) + 1
+		s, e := r.start.As16(), r.end.As16()
+		lo, borrow := bits.Sub64(binary.BigEndian.Uint64(e[8:]), binary.BigEndian.Uint64(s[8:]), 0)
+		hi, _ := bits.Sub64(binary.BigEndian.Uint64(e[:8]), binary.BigEndian.Uint64(s[:8]), borrow)
+		n += float64(hi)*(1<<64) + float64(lo) + 1
 	}
 	return n
-}
-
-func addrFloat(a netip.Addr) float64 {
-	b := a.As16()
-	if a.Is4() {
-		return float64(binary.BigEndian.Uint32(b[12:]))
-	}
-	return float64(binary.BigEndian.Uint64(b[:8]))*(1<<64) + float64(binary.BigEndian.Uint64(b[8:]))
 }
 
 func formatRanges(rs []ipRange, country string) []byte {
