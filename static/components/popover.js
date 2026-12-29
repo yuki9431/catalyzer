@@ -1,4 +1,4 @@
-import { html, useState, useRef, useEffect } from '../htm-preact-standalone.js';
+import { html, useState, useRef, useEffect, useLayoutEffect } from '../htm-preact-standalone.js';
 import { createLayerHistory } from '../lib/layer-history.js';
 
 // responsive.css のモバイル切替幅と揃える。
@@ -60,7 +60,8 @@ export function usePopover(opts) {
   function close() { setOpen(false); if (o.onClose) o.onClose(); }
   useDismiss(isOpen, rootRef, close);
 
-  useEffect(function () {
+  // 次に開く全画面の層が古い値を覚えないよう、描画と同時に戻す
+  useLayoutEffect(function () {
     // 開いたときだけ書き、閉じたら元の値へ戻す。常に書くと、表示中の全画面の層のロックを外してしまう
     if (!o.lockScroll || !isOpen || window.innerWidth > SHEET_MAX_WIDTH) return;
     var prev = document.body.style.overflow;
@@ -68,9 +69,12 @@ export function usePopover(opts) {
     return function () { document.body.style.overflow = prev; };
   }, [isOpen]);
 
-  useEffect(function () {
+  // 中の部品の useEffect が先にフォーカスを移すので、その前に走る useLayoutEffect で覚える
+  useLayoutEffect(function () {
     if (!isOpen) return;
     var back = document.activeElement;
+    // Safari はボタンを押してもフォーカスを移さない
+    if ((!back || back === document.body) && rootRef.current) back = triggerRef.current || rootRef.current.querySelector('[aria-haspopup]');
     return function () { restoreFocus(document, back); };
   }, [isOpen]);
 

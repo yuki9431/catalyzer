@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { popoverStyle, createLayerStack, isEscape, hasOpenPopup, restoreFocus } from '../components/popover.js';
+import { popoverStyle, createLayerStack, isEscape, hasOpenPopup, restoreFocus, usePopover, Popover } from '../components/popover.js';
+import { html, render } from '../htm-preact-standalone.js';
+import { fakeDocument } from './helpers/fake-dom.js';
 
 var RECT = { bottom: 100 };
 
@@ -89,5 +91,50 @@ describe('restoreFocus', () => {
     assert.strictEqual(back.focused, 0);
     restoreFocus({ body, activeElement: body }, body);
     restoreFocus({ body, activeElement: body }, null);
+  });
+});
+
+describe('usePopover と見出しのあるシート', () => {
+  const wait = () => new Promise((r) => setTimeout(r, 200));
+  let doc, pop, trigger, prev;
+  // 描く。effect を流し切ってから開かないと、順番の誤りが隠れる
+  async function mount(width, before) {
+    prev = { document: globalThis.document, window: globalThis.window };
+    doc = globalThis.document = fakeDocument();
+    globalThis.window = { innerWidth: width };
+    if (before) before();
+    function Box() {
+      pop = usePopover({ mode: 'sheet-bottom', lockScroll: true });
+      return html`<div ref=${pop.rootRef}><button ref=${(e) => { trigger = e; }}>開く</button><${Popover} pop=${pop} title="期間" ui="panel" /></div>`;
+    }
+    const root = doc.createElement('div');
+    render(html`<${Box} />`, root);
+    await wait();
+    return () => { render(null, root); globalThis.document = prev.document; globalThis.window = prev.window; };
+  }
+  // 実際の DOM は、フォーカス中の要素が外れると body に戻す
+  async function close() { const el = doc.activeElement; pop.close(); if (el !== trigger) doc.activeElement = doc.body; await wait(); }
+
+  it('開くとシートへ、閉じると開いたボタンへフォーカスが移る', async () => {
+    const done = await mount(1280);
+    trigger.focus();
+    pop.open();
+    await wait();
+    assert.strictEqual(doc.activeElement.localName, 'div');
+    await close();
+    assert.strictEqual(doc.activeElement, trigger);
+    done();
+  });
+
+  it('スクロールの固定は、開いたときだけ書いて元の値へ戻す', async () => {
+    const done = await mount(390, () => { doc.body.style.overflow = 'hidden'; });
+    assert.strictEqual(doc.body.style.overflow, 'hidden');
+    doc.body.style.overflow = 'clip';
+    pop.open();
+    await wait();
+    assert.strictEqual(doc.body.style.overflow, 'hidden');
+    await close();
+    assert.strictEqual(doc.body.style.overflow, 'clip');
+    done();
   });
 });
