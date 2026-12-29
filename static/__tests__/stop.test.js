@@ -27,6 +27,28 @@ describe('findSlumps', function () {
       { key: 'nth', from: 6, matches: 36, win_rate: 0, other_win_rate: 60 },
     ]);
   });
+  // 連敗後の勝敗だけを指定する。前側は1敗後までの試合(1日に勝ち1・負け1)、後側は2連敗後の1試合
+  function sides(before, after) {
+    var d = 0;
+    function next() { d++; return new Date(Date.UTC(2026, 0, d)).toISOString().slice(0, 10); }
+    var out = [];
+    for (var i = 0; i < after[0]; i++) out = out.concat(day(next(), 'LL' + (i < after[1] ? 'W' : 'L')));
+    for (var j = 0; j < before[0] - after[0] * 2; j++) out = out.concat(day(next(), j < before[1] ? 'W' : 'L'));
+    return out;
+  }
+  function losses(before, after) { return findSlumps(sides(before, after)).filter(function (s) { return s.key === 'losses'; }).length; }
+  it('後側が20試合に届かないなら、差が大きくても出さない', function () {
+    assert.deepEqual([losses([140, 100], [19, 0]), losses([140, 100], [20, 0])], [0, 1]);
+  });
+  it('前側が20試合に届かないなら出さない', function () {
+    var few = function (n) { return days(1, 'W'.repeat(n)).concat(day('2026-10-01', 'LLLLLLLLLLLLLLLLLLLLLLLLLLLLLL')); };
+    var has = function (n) { return findSlumps(few(n)).some(function (s) { return s.key === 'losses' && s.from === 2; }); };
+    assert.deepEqual([has(17), has(18)], [false, true]);
+  });
+  it('差が8%以上でも、試合が少なく誤差の範囲なら出さない。試合が多くても8%未満なら出さない', function () {
+    assert.deepEqual([losses([100, 50], [20, 7]), losses([2000, 1000], [400, 140])], [0, 1]);
+    assert.deepEqual([losses([10000, 5000], [2000, 842]), losses([10000, 5000], [2000, 840])], [0, 1]);
+  });
   it('差が小さい・試合が少ないなら出さない', function () {
     assert.deepEqual(findSlumps(flat(12)), []);
     assert.deepEqual(findSlumps(days(5, 'WWLWLLLL')), []);
@@ -46,8 +68,13 @@ describe('stopAdvice', function () {
     assert.deepEqual(stopAdvice(past, AT('12:00')), []);
     assert.deepEqual(stopAdvice([], AT('12:00')), []);
     var night = past.concat(day('2026-10-07', 'WLL', 23));
-    assert.equal(stopAdvice(night, AT('04:59')).length, 1);
-    assert.equal(stopAdvice(night, AT('05:00')).length, 0);
+    var dawn = past.concat(day('2026-10-08', 'WLL', 4));
+    assert.equal(stopAdvice(night, AT('00:05')).length, 1);
+    assert.deepEqual([stopAdvice(dawn, AT('04:59')).length, stopAdvice(dawn, AT('05:00')).length], [1, 0]);
+    assert.equal(stopAdvice(dawn, AT('04:59'))[0].last, '2026-10-08 04:10');
+  });
+  it('最後の試合から1時間より空いたら、もう切り上げたとみなして消す', function () {
+    assert.deepEqual([keys('WLL', '13:10').length, keys('WLL', '13:11').length], [1, 0]);
   });
   it('今日の負けで目安は動かない', function () {
     assert.deepEqual(stopAdvice(flat(12).concat(day('2026-10-08', 'L'.repeat(40))), AT('15:20')), []);

@@ -5,7 +5,7 @@ import { DailyTrendChart, DayOfWeekChart, SeasonChart, TimeOfDayChart, WinRateRo
 
 var FEW_MATCHES = 10;
 
-var FATIGUE_SCOPE = '機体や対戦形式の絞り込みに関わらず全試合で数えます';
+var FATIGUE_SCOPE = 'は、機体や対戦形式の絞り込みに関わらず全試合で数えます。勝率と試合数は、絞り込んだ試合だけで出します';
 function fatigueEntries(rows) {
   return rows.map(function (r) { return { name: r.label, winRate: r.win_rate, sub: r.matches + '試合' + (r.matches < FEW_MATCHES ? '（少ない）' : '') }; });
 }
@@ -36,14 +36,12 @@ export function TimePane({ pd }) {
     <//>`}
     ${fatigue.after_losses.length > 1 && html`<${Panel} title="連敗した後の勝率">
       <${WinRateRowList} entries=${fatigueEntries(fatigue.after_losses)} />
-      <${Tips} tips=${['同じ日（朝5時区切り）の中で、直前まで続けて負けた数で分けています。その日の最初の試合は「直前に負けなし」に入ります', FATIGUE_SCOPE]} />
+      <${Tips} tips=${['同じ日（朝5時区切り）の中で、直前まで続けて負けた数で分けています。その日の最初の試合は「直前に負けなし」に入ります', '連敗の数' + FATIGUE_SCOPE]} />
     <//>`}
     ${(fatigue.by_nth.length > 1 || fatigue.by_minutes.length > 1) && html`<${Panel} title="続けて遊んだときの勝率">
-      <h3>その日の何戦目か</h3>
-      <${WinRateRowList} entries=${fatigueEntries(fatigue.by_nth)} />
-      <h3>続けて遊んだ時間</h3>
-      <${WinRateRowList} entries=${fatigueEntries(fatigue.by_minutes)} />
-      <${Tips} tips=${['続けて遊んだ時間は、試合の間が1時間より空いたら0から数え直します', FATIGUE_SCOPE]} />
+      ${fatigue.by_nth.length > 1 && html`<h3>その日の何戦目か</h3><${WinRateRowList} entries=${fatigueEntries(fatigue.by_nth)} />`}
+      ${fatigue.by_minutes.length > 1 && html`<h3>続けて遊んだ時間</h3><${WinRateRowList} entries=${fatigueEntries(fatigue.by_minutes)} />`}
+      <${Tips} tips=${['続けて遊んだ時間は、試合の間が1時間より空いたら0から数え直します', '何戦目かと続けた時間' + FATIGUE_SCOPE]} />
     <//>`}
     ${dow && dow.days && dow.days.length > 0 && html`<${Panel} title="曜日別の勝率">
       <${DayOfWeekChart} days=${dow.days} />

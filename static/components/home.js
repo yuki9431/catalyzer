@@ -1,4 +1,4 @@
-import { html, useMemo } from '../htm-preact-standalone.js';
+import { html, useEffect, useMemo, useState } from '../htm-preact-standalone.js';
 import { stopAdvice } from '../analysis/stop.js';
 import { compareToday } from '../analysis/today.js';
 import { ActionPlanPanel } from './report/action-plan.js';
@@ -11,13 +11,26 @@ function md(day) { return Number(day.slice(5, 7)) + '/' + Number(day.slice(8, 10
 function fmt(n, digits, unit) { return n.toFixed(digits) + unit; }
 function signed(n, digits) { return (n > 0 ? '+' : '') + n.toFixed(digits); }
 
+var MINUTE_MS = 60000;
+// 今の時刻。新しい試合が無いと再描画されないので、1分ごとと画面に戻ったときに進める
+function useNow() {
+  var ref = useState(function () { return new Date(); });
+  useEffect(function () {
+    function tick() { if (!document.hidden) ref[1](new Date()); }
+    var id = setInterval(tick, MINUTE_MS);
+    document.addEventListener('visibilitychange', tick);
+    return function () { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
+  }, []);
+  return ref[0];
+}
+
 function WinLoss({ s }) {
   return html`<span class="today-wl"><span class="w">${s.wins}勝</span> <span class="l">${s.losses}敗</span></span>`;
 }
 
 function TodayCompare({ matches, selectedMs }) {
   var target = selectedMs ? (matches || []).filter(function (m) { return m.ms === selectedMs; }) : matches;
-  var c = compareToday(target, new Date());
+  var c = compareToday(target, useNow());
   if (!c) return html`<p class="today-empty" data-ui="today-empty">まだ試合がありません。</p>`;
   return html`<div data-ui="today-card">
     <div class="today-label">${c.is_today ? '今日' : '前回'} ${md(c.day)}${selectedMs ? '・' + selectedMs : ''}</div>
@@ -40,25 +53,27 @@ function TodayCompare({ matches, selectedMs }) {
 
 // 当てはまった目安の説明。now は今の状況、from は崩れ始める所
 var STOP_TEXT = {
-  losses: function (s) { return '今日は' + s.now + '連敗中です。これまで' + s.from + '連敗以上した後の勝率は'; },
-  nth: function (s) { return '次が今日の' + s.now + '戦目です。これまで' + s.from + '戦目以降の勝率は'; },
-  minutes: function (s) { return '1時間以上空けずに' + Math.floor(s.now / 60) + '時間以上遊んでいます。これまで' + s.from / 60 + '時間以上続けたときの勝率は'; },
+  losses: function (s) { return s.now + '連敗中です。これまで' + s.from + '連敗以上した後の勝率は'; },
+  nth: function (s) { return '次が' + s.now + '戦目です。これまで' + s.from + '戦目以降の勝率は'; },
+  minutes: function (s) { return '遊び始めてから' + Math.floor(s.now / 60) + '時間以上たっています。これまで' + s.from / 60 + '時間以上たってからの勝率は'; },
 };
 
-function StopNotice({ advice }) {
+// やめどきの案内。疲れは機体や形式に関わらないので、絞り込まない全試合を渡す
+export function StopNotice({ matches }) {
+  var now = useNow();
+  var advice = useMemo(function () { return stopAdvice(matches, now); }, [matches, now]);
+  if (!advice.length) return null;
   return html`<div data-ui="stop-advice"><${Notice} tone="info">
-    <strong>今日はここで切り上げるのがおすすめ</strong>
+    <b>今日はここで切り上げるのがおすすめ</b>
     ${advice.map(function (s) { return html`<div>${STOP_TEXT[s.key](s)}${s.win_rate}%、それ以外は${s.other_win_rate}%です。</div>`; })}
+    <div>今日の${advice[0].last.slice(11, 16)}の試合までで見ています。</div>
   <//></div>`;
 }
 
 // ホーム画面: 今日(無ければ最後に遊んだ日)の成績と前回の比較と、勝率アップミッション
 // 挑戦中ミッションは形式で絞らない全試合(focusMatches)で数える。開始時点と枠が形式の切り替えで変わらないように
 export function HomeView({ matches, focusMatches, selectedMs, userKey, plan, modeFiltered, onShowMatches }) {
-  // 疲れは機体や形式に関わらないので、絞り込まない全試合で見る
-  var advice = useMemo(function () { return stopAdvice(focusMatches || [], new Date()); }, [focusMatches]);
   return html`<div class="tabpane home" data-ui="home">
-    ${advice.length > 0 && html`<${StopNotice} advice=${advice} />`}
     <${Panel} title="前回との比較">
       <${TodayCompare} matches=${matches} selectedMs=${selectedMs} />
     <//>

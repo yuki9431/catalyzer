@@ -17,7 +17,7 @@ import { OverviewPane } from './overview.js';
 import { PlaystylePane } from './playstyle.js';
 import { ReportSummary } from './summary.js';
 import { TimePane } from './time.js';
-import { HomeView } from '../home.js';
+import { HomeView, StopNotice } from '../home.js';
 import { modeLabel } from '../../lib/match.js';
 import { applyScope, customRangeLabel, inCustomRange, searchScope } from '../../lib/scope.js';
 
@@ -283,6 +283,7 @@ export function Report({ data, userKey, actions }) {
         ${reanalyzeButton(actions)}
       </div>`;
     return html`<${AppShell} nav=${nav} filters=${msOnly} onPull=${pullAction(actions)} canPull=${actions.canReanalyze}>
+      <${StopNotice} matches=${allMatches || []} />
       <${PinnedNotes} notes=${notes} myMs=${lastMs} />
       ${modeLabel(mode) && allMatches && allMatches.length && !homeMatches.length
         ? html`<${EmptyMode} scope=${modeLabel(mode)} onReset=${function () { setMode('all'); }} />`

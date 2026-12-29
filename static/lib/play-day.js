@@ -7,9 +7,14 @@ var JST_OFFSET_HOURS = 9;
 var HOUR_MS = 3600e3;
 function ymd(t) { return new Date(t).toISOString().slice(0, 10); }
 
-// 'YYYY-MM-DD HH:MM' の試合日時が属するプレイ日
+// 'YYYY-MM-DD HH:MM' の試合日時を、差を取るための分にする
+export function matchMinutes(date) {
+  return Date.parse(date.slice(0, 10) + 'T' + (date.slice(11, 16) || '12:00') + ':00Z') / 60000;
+}
+
+// 試合日時が属するプレイ日
 export function playDay(date) {
-  return ymd(Date.parse(date.slice(0, 10) + 'T' + (date.slice(11, 16) || '12:00') + ':00Z') - DAY_START_HOUR * HOUR_MS);
+  return ymd(matchMinutes(date) * 60000 - DAY_START_HOUR * HOUR_MS);
 }
 
 export function currentPlayDay(now) {

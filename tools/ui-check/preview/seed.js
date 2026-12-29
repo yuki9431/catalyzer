@@ -15,6 +15,14 @@ if (todayN > 0) {
     if (day) m.date = day + ' ' + (m.date.slice(11, 13) < '05' ? '20' : m.date.slice(11, 13)) + m.date.slice(13);
   });
 }
+// ?stop=1 は各日の3戦目以降を全て負けにし、連敗の後に勝率が落ちる人を再現する
+if (new URLSearchParams(location.search).get('stop') === '1') {
+  var nthOf = {};
+  matches.sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (m) {
+    var d = m.date.slice(0, 10); nthOf[d] = (nthOf[d] || 0) + 1;
+    m.win = nthOf[d] <= 2;
+  });
+}
 // ?focus=N は後ろから N 戦を「挑戦中」の対象にする。与ダメ12500以上のミッションで、fixture では ✗ が3戦
 var focusN = Number(new URLSearchParams(location.search).get('focus'));
 if (focusN > 0) {

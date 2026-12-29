@@ -1,5 +1,5 @@
 import { TIMEUP_SEC, isTimeUp, modeLabel } from '../lib/match.js';
-import { playDay } from '../lib/play-day.js';
+import { playDay, matchMinutes } from '../lib/play-day.js';
 
 // --- 分析関数 ---
 // 試合データの配列を受け取り、各種統計・分析結果を返す純粋な計算関数群。
@@ -452,16 +452,14 @@ export function computeBurstDeaths(matches) {
     function (m) { return m.deaths == null ? null : Math.min(m.deaths, MAX); });
 }
 
-var SESSION_GAP_MIN = 60;   // これより間が空いたら、続けて遊んだ時間を数え直す
-
-function dateMinutes(date) { return Date.parse(date.slice(0, 10) + 'T' + (date.slice(11, 16) || '12:00') + ':00Z') / 60000; }
+export var SESSION_GAP_MIN = 60;   // これより間が空いたら、続けて遊んだ時間を数え直す
 
 // 試合ごとに、始める直前の状況 {losses: 連敗数, nth: その日の何戦目か, minutes: 続けて遊んだ時間(分)} を持つ Map。
 // 連敗数と何戦目かは同じプレイ日の中で数える
 export function fatigueContext(played) {
   var out = new Map(), day = null, losses = 0, nth = 0, start = 0, last = -Infinity;
   played.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (m) {
-    var d = playDay(m.date), t = dateMinutes(m.date);
+    var d = playDay(m.date), t = matchMinutes(m.date);
     if (d !== day) { day = d; losses = 0; nth = 0; }
     if (t - last > SESSION_GAP_MIN) start = t;
     nth++;
@@ -473,7 +471,7 @@ export function fatigueContext(played) {
 }
 
 // 始める直前の状況ごとの勝率 {after_losses, by_nth, by_minutes}。各行は {label, matches, win_rate}。
-// 状況は絞り込む前の試合(played)から数え、勝率は絞り込んだ試合(matches)だけで出す
+// 状況は絞り込む前の試合(played)から数え、勝率は絞り込んだ試合(matches)だけで出す。matches は played の一部(同じオブジェクト)であること
 export function computeFatigue(matches, played) {
   var ctx = fatigueContext(played);
   // bands は [下限, 見出し] の小さい順
