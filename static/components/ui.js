@@ -85,10 +85,15 @@ export function SubSection({ title, open, children }) {
 // --- 範囲カレンダー（開始日〜終了日を2クリックで選択） ---
 var DOW_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
 
+// 最初に開く月。new Date('YYYY-MM-DD') は UTC の0時になり、日本より西の端末で前の月になるので文字列から読む
+export function calendarMonth(dateStr, now) {
+  var p = /^(\d{4})-(\d{2})/.exec(dateStr || '');
+  return p ? { year: Number(p[1]), month: Number(p[2]) - 1 } : { year: now.getFullYear(), month: now.getMonth() };
+}
+
 // startDate/endDate は 'YYYY-MM-DD' 文字列。onSelectStart/onSelectEnd で親に通知する。
 export function RangeCalendar({ startDate, endDate, onSelectStart, onSelectEnd }) {
-  var init = startDate ? new Date(startDate) : new Date();
-  var viewRef = useState({ year: init.getFullYear(), month: init.getMonth() });
+  var viewRef = useState(function () { return calendarMonth(startDate, new Date()); });
   var view = viewRef[0], setView = viewRef[1];
   var phaseRef = useState(startDate ? (endDate ? 'done' : 'end') : 'start');
   var phase = phaseRef[0], setPhase = phaseRef[1];
