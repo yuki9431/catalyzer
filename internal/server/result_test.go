@@ -112,3 +112,13 @@ func TestHandleStatus_DropsPrevSessionCookie(t *testing.T) {
 		})
 	}
 }
+
+func TestHandleResult_IssuesSessionCookie(t *testing.T) {
+	j := pipeline.NewJob()
+	j.Status, j.Report, j.Remember, j.SessionToken = model.StatusDone, "[]", true, "new"
+	rec := httptest.NewRecorder()
+	handleResult(rec, httptest.NewRequest(http.MethodGet, "/result/"+j.ID, nil), j.ID)
+	if got := rec.Result().Cookies(); len(got) != 1 || got[0].Value != "new" || got[0].MaxAge != sessionMaxAge {
+		t.Errorf("Set-Cookie = %v", got)
+	}
+}

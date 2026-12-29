@@ -43,8 +43,9 @@ func analyzeFlags(req analyzeRequest, encryption bool) (remember, registerPasske
 	return remember, remember && req.Passkey
 }
 
-// applyAnalyzeFlags は要求の remember・passkey をジョブに反映する
-func applyAnalyzeFlags(j *pipeline.Job, req analyzeRequest, encryption bool) {
+// applyAnalyzeFlags は要求の remember・passkey と、ブラウザに残っていたセッションをジョブに反映する
+func applyAnalyzeFlags(j *pipeline.Job, req analyzeRequest, prevToken string, encryption bool) {
+	j.PrevSessionToken = prevToken
 	remember, registerPasskey := analyzeFlags(req, encryption)
 	if remember {
 		j.Remember = true
@@ -157,10 +158,9 @@ func StartServer() {
 		// ジョブ作成。403 ブロックと lease はログイン成功後に判定する(パスワード無しで登録の有無を返さない)
 		j := pipeline.NewJob()
 		j.AfterLogin = analyzeGate
-		j.PrevSessionToken = getSessionToken(r)
 
 		// remember=true かつセッション暗号化が有効な場合、セッショントークンを生成
-		applyAnalyzeFlags(j, req, session.Enabled())
+		applyAnalyzeFlags(j, req, getSessionToken(r), session.Enabled())
 
 		// バックグラウンドで実行
 		go func() {

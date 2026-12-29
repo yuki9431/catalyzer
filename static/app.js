@@ -809,7 +809,7 @@ function syncPasskeyConsent() {
       if (!data.valid) {
         // キャッシュ描画済みのレポートを隠し、キーも消して次に開いた人に前ユーザーのレポートを出さない
         if (!outdated()) returnToLogin();
-      } else if (!loggedOut() && (!hasLocalData || reloadRun)) {
+      } else if (!outdated() && (!hasLocalData || reloadRun)) {
         analysis.run(function () { return reanalyzeWithSession(true); });
       }
     }).catch(function () {
