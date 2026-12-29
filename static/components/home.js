@@ -62,7 +62,7 @@ export function HomeView({ matches, focusMatches, selectedMs, userKey, plan, pee
     <${Panel} title="前回との比較">
       <${TodayCompare} matches=${matches} selectedMs=${selectedMs} />
     <//>
-    ${peerRates && html`<${PeerCompare} rates=${peerRates} />`}
+    ${peerRates && (peerRates.all.recent || peerRates.all.prev) && html`<${PeerCompare} rates=${peerRates} />`}
     <${ActionPlanPanel} plan=${plan} peerOnly=${peerOnly} onPeerOnly=${onPeerOnly} selectedMs=${selectedMs} modeFiltered=${modeFiltered} matches=${focusMatches} userKey=${userKey} onShowMatches=${onShowMatches} />
   </div>`;
 }
