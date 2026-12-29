@@ -91,7 +91,7 @@ export function OverviewPane({ pd, selectedMs, lens, frontendData, msNational, a
   // 特定機体を選択中は、その機体の全国平均勝率と自分の勝率を比較表示する（勝率>0のデータのみ）。
   var selNatl = (selectedMs && natl[selectedMs] && natl[selectedMs].win_rate > 0) ? natl[selectedMs] : null;
 
-  var natlTips = atPlay ? ['全国平均は、自分の試合があった週の値を試合ごとに平均しています。記録の無い時期の試合は、最も近い週の値を使います'] : [];
+  var natlTips = atPlay && Object.keys(natl).length ? ['全国平均は、自分の試合があった週の値を試合ごとに平均しています。記録の無い時期の試合は、最も近い週の値を使います'] : [];
 
   var msTableRows = msEntries.map(function (name) {
     var s = msSummary[name];

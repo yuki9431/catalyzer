@@ -66,26 +66,49 @@ func TestAppendHistory_KeepsBrokenFile(t *testing.T) {
 
 func TestLoadWeeklyHistory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "h.jsonl")
-	appendDay(t, path, "2026-10-04", model.MSNationalStat{Name: "A", WinRate: 40}) // 日曜。前の週
-	appendDay(t, path, "2026-10-05", model.MSNationalStat{Name: "A", WinRate: 50}, model.MSNationalStat{Name: "B", WinRate: 60})
-	appendDay(t, path, "2026-10-11", model.MSNationalStat{Name: "A", WinRate: 53.5}, model.MSNationalStat{Name: "B"}) // 勝率0は数えない
+	day := func(date string, a, b float64) {
+		appendDay(t, path, date, model.MSNationalStat{Name: "A", WinRate: a}, model.MSNationalStat{Name: "B", WinRate: b})
+	}
+	day("2026-10-04", 40, 60)
+	day("2026-10-05", 41, 61)                                                       // 月曜の早朝。前の週の最終値
+	appendDay(t, path, "2026-10-06", model.MSNationalStat{Name: "A", WinRate: 100}) // 週の始めで機体が揃わない
+	day("2026-10-07", 45, 65)
+	day("2026-10-11", 48, 0)                                                        // 勝率0は値なし
+	appendDay(t, path, "2026-10-12", model.MSNationalStat{Name: "A", WinRate: 100}) // リセット後に取れた月曜。前の週の値にしない
 	h, err := LoadWeeklyHistory(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, _ := json.Marshal(h)
-	want := `{"weeks":["2026-09-28","2026-10-05"],"win_rate":{"A":[40,51.8],"B":[null,60]}}`
+	want := `{"weeks":["2026-09-28","2026-10-05"],"win_rate":{"A":[41,48],"B":[61,null]}}`
 	if string(got) != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
 
 func TestLoadWeeklyHistory_RealFile(t *testing.T) {
-	h, err := LoadWeeklyHistory("../../data/national_ms_history.jsonl")
+	path := "../../data/national_ms_history.jsonl"
+	days, err := loadDays(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i < len(days); i++ {
+		if days[i-1].Date >= days[i].Date {
+			t.Errorf("日付が昇順でない: %s の次が %s", days[i-1].Date, days[i].Date)
+		}
+	}
+	h, err := LoadWeeklyHistory(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(h.Weeks) < 10 || len(h.WinRate) < 100 {
 		t.Errorf("weeks=%d 機体=%d", len(h.Weeks), len(h.WinRate))
+	}
+	for name, rates := range h.WinRate {
+		for i, r := range rates {
+			if r != nil && (*r < 10 || *r > 90) {
+				t.Errorf("%s の週の %s の勝率が %v。試合の少ない日の値が混ざっている", h.Weeks[i], name, *r)
+			}
+		}
 	}
 }

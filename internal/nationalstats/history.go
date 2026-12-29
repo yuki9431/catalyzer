@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"math"
 	"os"
 	"slices"
 	"time"
@@ -77,40 +76,43 @@ func AppendHistory(path, date string, stats []model.MSNationalStat) error {
 	return os.WriteFile(path, buf.Bytes(), 0o644)
 }
 
-// LoadWeeklyHistory は履歴を読み、日々の値の振れをならすため週ごとの平均勝率にして返す。
+// 載る機体が最も多い日のこの割合に満たない日は、週の始めで試合が少なく勝率が 0% や 100% に振れるので使わない
+const minCoverage = 0.9
+
+// LoadWeeklyHistory は履歴を読み、週ごとの全国平均勝率にして返す。
+// 公式の値は週ごとの累計とみられる(#409)ので、平均せず、その週の最後の記録を使う。
 func LoadWeeklyHistory(path string) (History, error) {
 	days, err := loadDays(path)
 	if err != nil {
 		return History{}, err
 	}
-	sums := map[string]map[string][]float64{} // 週→機体名→勝率
+	most := 0
+	for _, d := range days {
+		most = max(most, len(d.Stats))
+	}
+	last := map[string]map[string][2]float64{} // 週→最後の記録
 	for _, d := range days {
 		t, err := time.Parse(time.DateOnly, d.Date)
 		if err != nil {
 			return History{}, err
 		}
-		week := t.AddDate(0, 0, -(int(t.Weekday())+6)%7).Format(time.DateOnly)
-		if sums[week] == nil {
-			sums[week] = map[string][]float64{}
+		if float64(len(d.Stats)) < minCoverage*float64(most) {
+			continue
 		}
-		for name, v := range d.Stats {
-			if v[0] > 0 { // 勝率0は抽出失敗
-				sums[week][name] = append(sums[week][name], v[0])
-			}
-		}
+		// 早朝に取るので、中身は前日まで。月曜の記録は前の週の最終値になる
+		t = t.AddDate(0, 0, -1)
+		last[t.AddDate(0, 0, -(int(t.Weekday())+6)%7).Format(time.DateOnly)] = d.Stats
 	}
-	h := History{Weeks: slices.Sorted(maps.Keys(sums)), WinRate: map[string][]*float64{}}
+	h := History{Weeks: slices.Sorted(maps.Keys(last)), WinRate: map[string][]*float64{}}
 	for i, week := range h.Weeks {
-		for name, rates := range sums[week] {
+		for name, v := range last[week] {
+			if v[0] <= 0 { // 勝率0は抽出失敗
+				continue
+			}
 			if h.WinRate[name] == nil {
 				h.WinRate[name] = make([]*float64, len(h.Weeks))
 			}
-			var total float64
-			for _, r := range rates {
-				total += r
-			}
-			avg := math.Round(total/float64(len(rates))*10) / 10
-			h.WinRate[name][i] = &avg
+			h.WinRate[name][i] = &v[0]
 		}
 	}
 	return h, nil
