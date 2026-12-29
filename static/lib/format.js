@@ -9,7 +9,11 @@ export function boldText(s) {
   });
 }
 
+// % は勝率(勝率の差を含む)だけに付ける。試合の割合は countOf、ダメージの割合は ratio を使う(#457)
 export function pct(n) { return n != null ? n.toFixed(1) + '%' : '-'; }
+export function countOf(n, total) { return n != null && total ? n + ' / ' + total + '試合' : '-'; }
+// 0〜100 の割合を、全体を1とした小数で出す
+export function ratio(n) { return n != null ? (Math.round(n) / 100).toFixed(2) : '-'; }
 export function num(n, d) { return n != null ? n.toFixed(d != null ? d : 0) : '-'; }
 
 export { MODE_LABELS, TIMEUP_SEC, isTimeUp, modeLabel, winStreaks, streakKey, streakLabel } from './match.js';

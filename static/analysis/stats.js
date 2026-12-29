@@ -734,10 +734,10 @@ export function computeBurstCount(matches) {
 }
 
 // タブ別KPI用の派生指標。computeBurstCount の結果から
-// 「2回以上覚醒」「未覚醒(0回)」の割合と加重勝率を算出する。
+// 「2回以上覚醒」「未覚醒(0回)」の試合数・全体の試合数・加重勝率を算出する。
 // データ無し（null や空）のときは各値 null を返す。
 export function burstKpi(burstCount) {
-  var empty = { rate2: null, winRate2: null, matches2: null, rate0: null, winRate0: null, matches0: null };
+  var empty = { total: null, winRate2: null, matches2: null, winRate0: null, matches0: null };
   if (!burstCount || !burstCount.by_count || !burstCount.by_count.length) return empty;
   var byCount = burstCount.by_count;
   var total = 0;
@@ -753,7 +753,6 @@ export function burstKpi(burstCount) {
       wins += b.win_rate / 100 * b.matches;
     });
     return {
-      rate: round1(m / total * 100),
       winRate: m ? round1(wins / m * 100) : null,
       matches: m,
     };
@@ -762,8 +761,8 @@ export function burstKpi(burstCount) {
   var two = group(function (c) { return c >= 2; });
   var zero = group(function (c) { return c === 0; });
   return {
-    rate2: two.rate, winRate2: two.winRate, matches2: two.matches,
-    rate0: zero.rate, winRate0: zero.winRate, matches0: zero.matches,
+    total: total, winRate2: two.winRate, matches2: two.matches,
+    winRate0: zero.winRate, matches0: zero.matches,
   };
 }
 
@@ -852,7 +851,7 @@ export function computeFallOrder(matches) {
   var fallTotal = firstFall.length + secondFall.length + sameTime.length;
   if (firstFall.length && fallTotal > 0) {
     var firstRate = firstFall.length / fallTotal * 100;
-    if (firstRate >= 60) tips.push('自機が撃墜された試合のうち、先落ちは **' + Math.round(firstRate) + '%**');
+    if (firstRate >= 60) tips.push('自機が撃墜された' + fallTotal + '試合のうち、先落ちは **' + firstFall.length + '試合**');
   }
   if (noFall.length && firstFall.length) {
     var d2 = noFallWr - firstWr;
