@@ -402,6 +402,13 @@ describe('useNotes の取得の判定', () => {
     assert.match(row, /notes\.save\([^;]*\), true\)/);
     assert.match(row, /notes\.remove\(note\.id, true\)/);
   });
+  it('送信中のメモは、開き直しても入力・保存・削除ができない', function () {
+    assert.match(src, /function remove\(id, fromRow\) \{\s+var key = userKey;\s+if \(!fromRow\) begin\(id\);/);
+    assert.match(src, /var busy = notes\.isSending\(base\.id\);/);
+    assert.match(src, /<fieldset class="note-form" disabled=\$\{busy\}>/);
+    assert.match(src, /data-ui="note-delete" disabled=\$\{busy\}/);
+    assert.match(src, /data-ui="note-save" disabled=\$\{!!problem \|\| busy\}/);
+  });
   it('閉じるのは送ったメモのシートだけ', function () {
     assert.match(src, /if \(ok\) setDraft\(function \(now\) \{ return now && slotOf\(now\.id\) === slotOf\(id\) \? null : now; \}\);/);
   });
