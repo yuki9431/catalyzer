@@ -121,14 +121,16 @@ export function computeTimeOfDay(matches) {
   return { hours: hours, tips: tips };
 }
 
+// 'YYYY-MM-DD…' の曜日(月=0)。端末のタイムゾーンを使わない
+function dowOf(date) { return (new Date(date.substring(0, 10) + 'T00:00:00Z').getUTCDay() + 6) % 7; }
+
 export function computeDayOfWeek(matches) {
   var DOW_NAMES = ['月', '火', '水', '木', '金', '土', '日'];
   var daily = {};
   var weekdayData = [], weekendData = [];
   for (var i = 0; i < matches.length; i++) {
     var m = matches[i];
-    var d = new Date(m.date.replace(' ', 'T'));
-    var dow = (d.getDay() + 6) % 7;
+    var dow = dowOf(m.date);
     if (!daily[dow]) daily[dow] = [];
     daily[dow].push(m);
     if (dow < 5) weekdayData.push(m); else weekendData.push(m);
@@ -171,8 +173,7 @@ export function computeDailyTrend(matches) {
   var results = sortedKeys.map(function (dayKey) {
     var ms = daily[dayKey];
     var wr = jsWinRate(ms);
-    var d = new Date(ms[0].date.replace(' ', 'T'));
-    var dow = (d.getDay() + 6) % 7;
+    var dow = dowOf(dayKey);
     return { date: label(dayKey), sort_key: Number(dayKey.replace(/-/g, '')), dow_name: DOW_NAMES[dow], matches: ms.length, win_rate: round1(wr), dmg_efficiency: round3(jsDmgEfficiency(ms)), mark: wr >= 70 ? 'good' : wr <= 40 ? 'bad' : '' };
   });
   var tips = [];
@@ -287,16 +288,23 @@ export function computeWinLossPattern(matches) {
   return { metrics: metrics, tips: [], cost_patterns: costPatterns };
 }
 
-export function computeEnemyMatchup(matches, minMatches) {
-  if (minMatches === undefined) minMatches = 3;
-  var enemyStats = {};
-  matches.forEach(function (d) {
-    [d.opponent1_ms, d.opponent2_ms].forEach(function (ems) {
+// 敵機ごとに試合をまとめる。相手2機が同じ機体でも1試合は1回だけ数える
+export function groupByEnemy(matches) {
+  var byEnemy = {};
+  matches.forEach(function (m) {
+    var second = m.opponent2_ms === m.opponent1_ms ? '' : m.opponent2_ms;
+    [m.opponent1_ms, second].forEach(function (ems) {
       if (!ems) return;
-      if (!enemyStats[ems]) enemyStats[ems] = [];
-      enemyStats[ems].push(d);
+      if (!byEnemy[ems]) byEnemy[ems] = [];
+      byEnemy[ems].push(m);
     });
   });
+  return byEnemy;
+}
+
+export function computeEnemyMatchup(matches, minMatches) {
+  if (minMatches === undefined) minMatches = 3;
+  var enemyStats = groupByEnemy(matches);
 
   var results = [];
   Object.keys(enemyStats).forEach(function (ms) {
@@ -1294,14 +1302,7 @@ export function computeShareData(matches) {
   items.push({ type: 'top_ms', ms: topMs, count: msGroups[topMs].length });
 
   var topData = msGroups[topMs];
-  var enemyStats = {};
-  topData.forEach(function (d) {
-    [d.opponent1_ms, d.opponent2_ms].forEach(function (ems) {
-      if (!ems) return;
-      if (!enemyStats[ems]) enemyStats[ems] = [];
-      enemyStats[ems].push(d);
-    });
-  });
+  var enemyStats = groupByEnemy(topData);
 
   var bestEnemy = null, worstEnemy = null;
   Object.keys(enemyStats).forEach(function (ems) {
