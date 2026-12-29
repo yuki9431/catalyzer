@@ -348,7 +348,7 @@ describe('computeOpponentGrade', function () {
 describe('computeOpponentRegion', function () {
   function m(win, a, b) { return makeMatch({ win: win, opponent1_region: a, opponent2_region: b }); }
   it('地域が違えば両方に、同じなら1回だけ数え、試合数の多い順に並べる', function () {
-    assert.deepEqual(computeOpponentRegion([m(true, '東京都', '大阪府'), m(false, '東京都', '東京都'), m(false, '東京都', '愛知県')]).rows, [
+    assert.deepEqual(computeOpponentRegion([m(false, '愛知県', '東京都'), m(true, '大阪府', '東京都'), m(false, '東京都', '東京都')]).rows, [
       { region: '東京都', matches: 3, win_rate: 33.3 },
       { region: '大阪府', matches: 1, win_rate: 100 },
       { region: '愛知県', matches: 1, win_rate: 0 },
