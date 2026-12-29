@@ -15,3 +15,8 @@ export function playDay(date) {
 export function currentPlayDay(now) {
   return ymd(now.getTime() + (JST_OFFSET_HOURS - DAY_START_HOUR) * HOUR_MS);
 }
+
+// 今の日時を、試合日時と同じ 'YYYY-MM-DD HH:MM'(JST)で返す
+export function nowJst(now) {
+  return new Date(now.getTime() + JST_OFFSET_HOURS * HOUR_MS).toISOString().slice(0, 16).replace('T', ' ');
+}

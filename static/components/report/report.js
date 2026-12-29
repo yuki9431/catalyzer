@@ -1,5 +1,5 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../htm-preact-standalone.js';
-import { PERIOD_DAYS, computeAfterLosses, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstDeaths, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyByGrade, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computePartnerCostGrade, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays } from '../../analysis/stats.js';
+import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstDeaths, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyByGrade, computeEnemyMatchup, computeFallGap, computeFatigue, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computePartnerCostGrade, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays } from '../../analysis/stats.js';
 import { computeActionPlan } from '../../analysis/coach.js';
 import { buildReportMarkdown, exportMsOptions } from '../../analysis/report-export.js';
 import { emptyFilters } from '../../analysis/search.js';
@@ -180,7 +180,7 @@ export function Report({ data, userKey, actions }) {
       ms_summary: msSummary,
       share_data: shareItems,
       time_of_day: computeTimeOfDay(filtered),
-      after_losses: computeAfterLosses(filtered, allMatches),
+      fatigue: computeFatigue(filtered, allMatches),
       day_of_week: computeDayOfWeek(filtered),
       daily_trend: computeDailyTrend(filtered, selectedPeriod === 'custom'),
       season: computeSeason(filtered),

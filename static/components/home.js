@@ -1,6 +1,8 @@
-import { html } from '../htm-preact-standalone.js';
+import { html, useMemo } from '../htm-preact-standalone.js';
+import { stopAdvice } from '../analysis/stop.js';
 import { compareToday } from '../analysis/today.js';
 import { ActionPlanPanel } from './report/action-plan.js';
+import { Notice } from './parts.js';
 import { Panel } from './ui.js';
 
 var MS_CHIPS = 3;
@@ -36,10 +38,27 @@ function TodayCompare({ matches, selectedMs }) {
   </div>`;
 }
 
+// 当てはまった目安の説明。now は今の状況、from は崩れ始める所
+var STOP_TEXT = {
+  losses: function (s) { return '今日は' + s.now + '連敗中です。これまで' + s.from + '連敗以上した後の勝率は'; },
+  nth: function (s) { return '次が今日の' + s.now + '戦目です。これまで' + s.from + '戦目以降の勝率は'; },
+  minutes: function (s) { return '1時間以上空けずに' + Math.floor(s.now / 60) + '時間以上遊んでいます。これまで' + s.from / 60 + '時間以上続けたときの勝率は'; },
+};
+
+function StopNotice({ advice }) {
+  return html`<div data-ui="stop-advice"><${Notice} tone="info">
+    <strong>今日はここで切り上げるのがおすすめ</strong>
+    ${advice.map(function (s) { return html`<div>${STOP_TEXT[s.key](s)}${s.win_rate}%、それ以外は${s.other_win_rate}%です。</div>`; })}
+  <//></div>`;
+}
+
 // ホーム画面: 今日(無ければ最後に遊んだ日)の成績と前回の比較と、勝率アップミッション
 // 挑戦中ミッションは形式で絞らない全試合(focusMatches)で数える。開始時点と枠が形式の切り替えで変わらないように
 export function HomeView({ matches, focusMatches, selectedMs, userKey, plan, modeFiltered, onShowMatches }) {
+  // 疲れは機体や形式に関わらないので、絞り込まない全試合で見る
+  var advice = useMemo(function () { return stopAdvice(focusMatches || [], new Date()); }, [focusMatches]);
   return html`<div class="tabpane home" data-ui="home">
+    ${advice.length > 0 && html`<${StopNotice} advice=${advice} />`}
     <${Panel} title="前回との比較">
       <${TodayCompare} matches=${matches} selectedMs=${selectedMs} />
     <//>

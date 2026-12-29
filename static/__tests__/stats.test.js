@@ -33,7 +33,7 @@ import {
   computeEnemyByGrade,
   computePartnerCostGrade,
   computeBurstDeaths,
-  computeAfterLosses,
+  computeFatigue,
   opponentGradeBand,
   burstKpi,
   enemyKpi,
@@ -521,20 +521,29 @@ describe('computeBurstDeaths', function () {
   });
 });
 
-describe('computeAfterLosses', function () {
+describe('computeFatigue', function () {
   function day(d, h, results) { return results.map(function (w, i) { return makeMatch({ date: d + ' ' + h + ':' + String(i * 5).padStart(2, '0'), win: w === 'W', ms: i % 2 ? 'X' : 'Y' }); }); }
-  function rows(r) { return r.map(function (x) { return [x.losses, x.matches, x.win_rate]; }); }
+  var LABELS = ['直前に負けなし', '1敗の後', '2連敗の後', '3連敗の後', '4連敗以上の後'];
+  function afterLosses(ms, played) { return computeFatigue(ms, played).after_losses; }
+  function rows(r) { return r.map(function (x) { return [LABELS.indexOf(x.label), x.matches, x.win_rate]; }); }
   it('連敗数ごとに次の試合の勝率を出し、4連敗以上はまとめる', function () {
     var ms = day('2026-06-01', '20', 'LLLLLWL'.split(''));
-    assert.deepEqual(rows(computeAfterLosses(ms, ms.slice().reverse())), [[0, 2, 0], [1, 1, 0], [2, 1, 0], [3, 1, 0], [4, 2, 50]]);
+    assert.deepEqual(rows(afterLosses(ms, ms.slice().reverse())), [[0, 2, 0], [1, 1, 0], [2, 1, 0], [3, 1, 0], [4, 2, 50]]);
   });
   it('プレイ日(朝5時区切り)が変わると数え直し、深夜0時では切らない', function () {
     var ms = day('2026-06-01', '23', ['L', 'L']).concat(day('2026-06-02', '00', ['W']), day('2026-06-02', '01', ['L']), day('2026-06-02', '20', ['W']));
-    assert.deepEqual(rows(computeAfterLosses(ms, ms)), [[0, 3, 33.3], [1, 1, 0], [2, 1, 100]]);
+    assert.deepEqual(rows(afterLosses(ms, ms)), [[0, 3, 33.3], [1, 1, 0], [2, 1, 100]]);
+  });
+  it('その日の何戦目かと、続けて遊んだ時間で分ける(1時間より空いたら数え直す)', function () {
+    var at = ['20:00', '20:30', '21:30', '22:31', '22:40', '23:31'].map(function (t, i) { return makeMatch({ date: '2026-06-01 ' + t, win: i < 3 }); });
+    var r = computeFatigue(at, at);
+    assert.deepEqual(r.by_nth, [{ label: '1〜5戦目', matches: 5, win_rate: 60 }, { label: '6〜10戦目', matches: 1, win_rate: 0 }]);
+    // 21:30 は 20:00 から90分。22:31 は61分空いたので0分、23:31 はそこから60分
+    assert.deepEqual(r.by_minutes, [{ label: '1時間未満', matches: 4, win_rate: 50 }, { label: '1時間台', matches: 2, win_rate: 50 }]);
   });
   it('連敗は絞り込む前の試合で数える', function () {
     var ms = day('2026-06-01', '20', ['L', 'L', 'W']);
-    assert.deepEqual(rows(computeAfterLosses([ms[2]], ms)), [[2, 1, 100]]);
+    assert.deepEqual(rows(afterLosses([ms[2]], ms)), [[2, 1, 100]]);
   });
 });
 

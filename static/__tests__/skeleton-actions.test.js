@@ -126,7 +126,7 @@ describe('Skeleton', () => {
 describe('レポートの集計の受け渡し', () => {
   var read = function (f) { return fs.readFileSync(new URL('../components/report/' + f, import.meta.url), 'utf8'); };
   it('連敗は、期間で切る前の全試合から数える(開始日の最初の試合が「負けなし」にならない)', () => {
-    assert.match(read('report.js'), /after_losses: computeAfterLosses\(filtered, allMatches\)/);
+    assert.match(read('report.js'), /fatigue: computeFatigue\(filtered, allMatches\)/);
   });
   it('時間帯タブは集計をそのまま受け取る(項目を並べ直すと、足した集計が画面に出ない)', () => {
     assert.match(read('report.js'), /<\$\{TimePane\} pd=\$\{frontendData\} \/>/);

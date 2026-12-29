@@ -452,21 +452,43 @@ export function computeBurstDeaths(matches) {
     function (m) { return m.deaths == null ? null : Math.min(m.deaths, MAX); });
 }
 
-// 直前までの連敗数ごとの、次の試合の勝率。連敗は同じプレイ日の中で数える。
-// 連敗数は絞り込む前の試合(played)から数え、勝率は絞り込んだ試合(matches)だけで出す
-export function computeAfterLosses(matches, played) {
-  var MAX = 4;
-  var before = new Map(), day = null, losses = 0;
+var SESSION_GAP_MIN = 60;   // これより間が空いたら、続けて遊んだ時間を数え直す
+
+function dateMinutes(date) { return Date.parse(date.slice(0, 10) + 'T' + (date.slice(11, 16) || '12:00') + ':00Z') / 60000; }
+
+// 試合ごとに、始める直前の状況 {losses: 連敗数, nth: その日の何戦目か, minutes: 続けて遊んだ時間(分)} を持つ Map。
+// 連敗数と何戦目かは同じプレイ日の中で数える
+export function fatigueContext(played) {
+  var out = new Map(), day = null, losses = 0, nth = 0, start = 0, last = -Infinity;
   played.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (m) {
-    var d = playDay(m.date);
-    if (d !== day) { day = d; losses = 0; }
-    before.set(m, losses);
+    var d = playDay(m.date), t = dateMinutes(m.date);
+    if (d !== day) { day = d; losses = 0; nth = 0; }
+    if (t - last > SESSION_GAP_MIN) start = t;
+    nth++;
+    out.set(m, { losses: losses, nth: nth, minutes: t - start });
     losses = m.win ? 0 : losses + 1;
+    last = t;
   });
-  return ['直前に負けなし', '1敗の後', '2連敗の後', '3連敗の後', '4連敗以上の後'].map(function (label, n) {
-    var ms = matches.filter(function (m) { return Math.min(before.get(m), MAX) === n; });
-    return { losses: n, label: label, matches: ms.length, win_rate: round1(jsWinRate(ms)) };
-  }).filter(function (r) { return r.matches > 0; });
+  return out;
+}
+
+// 始める直前の状況ごとの勝率 {after_losses, by_nth, by_minutes}。各行は {label, matches, win_rate}。
+// 状況は絞り込む前の試合(played)から数え、勝率は絞り込んだ試合(matches)だけで出す
+export function computeFatigue(matches, played) {
+  var ctx = fatigueContext(played);
+  // bands は [下限, 見出し] の小さい順
+  function rows(key, bands) {
+    return bands.map(function (b, i) {
+      var max = i + 1 < bands.length ? bands[i + 1][0] : Infinity;
+      var ms = matches.filter(function (m) { var v = ctx.get(m)[key]; return v >= b[0] && v < max; });
+      return { label: b[1], matches: ms.length, win_rate: round1(jsWinRate(ms)) };
+    }).filter(function (r) { return r.matches > 0; });
+  }
+  return {
+    after_losses: rows('losses', [[0, '直前に負けなし'], [1, '1敗の後'], [2, '2連敗の後'], [3, '3連敗の後'], [4, '4連敗以上の後']]),
+    by_nth: rows('nth', [[1, '1〜5戦目'], [6, '6〜10戦目'], [11, '11〜15戦目'], [16, '16〜20戦目'], [21, '21戦目以降']]),
+    by_minutes: rows('minutes', [[0, '1時間未満'], [60, '1時間台'], [120, '2時間台'], [180, '3時間以上']]),
+  };
 }
 
 export function computePartner(matches, minMatches) {
