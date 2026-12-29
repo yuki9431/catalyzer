@@ -97,7 +97,7 @@ export function xAxis(cssVar, ticks, extra) {
   }, extra);
 }
 
-export function pctAxis(cssVar, extra) {
+function pctAxis(cssVar, extra) {
   return Object.assign({
     min: 0, max: 100,
     ticks: { color: cssVar('--chart-text'), callback: function (v) { return v + '%'; } },

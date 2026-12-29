@@ -731,7 +731,7 @@ export function computeBurstCount(matches) {
 }
 
 // タブ別KPI用の派生指標。computeBurstCount の結果から
-// 「2回以上覚醒」「未覚醒(0回)」の割合と加重勝率を算出する。
+// 「2回以上覚醒」「未覚醒(0回)」の試合数・全体の試合数・加重勝率を算出する。
 // データ無し（null や空）のときは各値 null を返す。
 export function burstKpi(burstCount) {
   var empty = { total: null, winRate2: null, matches2: null, winRate0: null, matches0: null };

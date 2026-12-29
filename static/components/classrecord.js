@@ -22,7 +22,7 @@ export function ClassRecordView({ record, analyzedCount }) {
   var items = [
     { label: '通算対戦数', value: fmtInt(total.matches) },
     { label: '通算K/D比', value: cellDisplay(colorKD(kd)) },
-    { label: '分析済みの試合', value: fmtInt(analyzedCount) + '戦', sub: total.matches > 0 ? '通算' + fmtInt(total.matches) + '戦中' : null },
+    { label: '分析済みの試合', value: fmtInt(analyzedCount) + '戦', sub: total.matches > 0 && analyzedCount <= total.matches ? '通算' + fmtInt(total.matches) + '戦中' : null },
   ];
   return html`<div class="tabpane">
     <div class="report-summary"><${Summary} hero=${hero} items=${items} /></div>
