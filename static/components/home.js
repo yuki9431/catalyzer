@@ -54,7 +54,7 @@ function TodayCompare({ matches, selectedMs }) {
 // 当てはまった目安の説明。now は今の状況、from は崩れ始める所
 var STOP_TEXT = {
   losses: function (s) { return s.now + '連敗中です。これまで' + s.from + '連敗以上した後の勝率は'; },
-  nth: function (s) { return '次が' + s.now + '戦目です。これまで' + s.from + '戦目以降の勝率は'; },
+  nth: function (s) { return '次が今日の' + s.now + '戦目です。これまでその日の' + s.from + '戦目以降の勝率は'; },
   minutes: function (s) { return '遊び始めてから' + Math.floor(s.now / 60) + '時間以上たっています。これまで' + s.from / 60 + '時間以上たってからの勝率は'; },
 };
 
@@ -63,7 +63,7 @@ export function StopNotice({ matches }) {
   var now = useNow();
   var advice = useMemo(function () { return stopAdvice(matches, now); }, [matches, now]);
   if (!advice.length) return null;
-  return html`<div data-ui="stop-advice"><${Notice} tone="info">
+  return html`<div class="stop-advice" data-ui="stop-advice"><${Notice} tone="info">
     <b>今日はここで切り上げるのがおすすめ</b>
     ${advice.map(function (s) { return html`<div>${STOP_TEXT[s.key](s)}${s.win_rate}%、それ以外は${s.other_win_rate}%です。</div>`; })}
     <div>今日の${advice[0].last.slice(11, 16)}の試合までで見ています。</div>

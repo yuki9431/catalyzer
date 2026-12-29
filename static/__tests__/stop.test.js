@@ -46,8 +46,8 @@ describe('findSlumps', function () {
     assert.deepEqual([has(17), has(18)], [false, true]);
   });
   it('差が8%以上でも、試合が少なく誤差の範囲なら出さない。試合が多くても8%未満なら出さない', function () {
-    assert.deepEqual([losses([100, 50], [20, 7]), losses([2000, 1000], [400, 140])], [0, 1]);
-    assert.deepEqual([losses([10000, 5000], [2000, 842]), losses([10000, 5000], [2000, 840])], [0, 1]);
+    assert.deepEqual([losses([1000, 500], [100, 37]), losses([1000, 500], [100, 36])], [0, 1]);
+    assert.deepEqual([losses([10000, 5000], [2000, 842]), losses([10000, 5000], [2000, 840]), losses([10000, 5800], [2000, 1000])], [0, 1, 1]);
   });
   it('差が小さい・試合が少ないなら出さない', function () {
     assert.deepEqual(findSlumps(flat(12)), []);

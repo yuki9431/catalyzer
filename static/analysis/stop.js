@@ -4,7 +4,7 @@ import { currentPlayDay, matchMinutes, nowJst, playDay } from '../lib/play-day.j
 
 var MIN_SIDE = 20;   // 境目の前後それぞれの最低試合数
 var MIN_GAP = 8;     // 崩れたとみなす勝率差（%）
-var MIN_Z = 2.5;     // 勝率差が誤差の何倍以上なら偶然でないとみなすか（14か所を順に試しても誤検出が5%に収まる値）
+var MIN_Z = 2.5;     // 勝率差が誤差の何倍以上なら偶然でないとみなすか（何か所も順に試すので、1か所だけ見るときの基準より厳しくする）
 
 function round1(n) { return Math.round(n * 10) / 10; }
 
