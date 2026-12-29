@@ -11,7 +11,7 @@
   .login-form { padding: 20px; }
   .report h1 { font-size: 1.1875rem; }
   .report th, .report td { padding: 5px 8px; }
-  /* 勝率の2軸の表は、横スクロール無しで全部の列が見えるように詰める */
+  /* 勝率の2軸の表は、列がなるべく画面に収まるように詰める */
   .report .heatmap th, .report .heatmap td { padding: 5px 4px; }
   .report .heatmap thead th:first-child { white-space: normal; }
   .heatmap-cell { min-width: 60px; }
