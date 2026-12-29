@@ -64,11 +64,12 @@ export function saveTrophies(userKey, list) {
 // 端末とサーバーの突き合わせ。端末に必ず残し、ログイン状態を保持していればサーバーに無い分を1件ずつ送る。
 // 送れなかった分は、次の sync(分析の完了時・開き直したとき・次の獲得時)で送り直す
 export function createTrophyStore(userKey, api, onChange) {
-  var list = loadTrophies(userKey), saved = null, refused = [], busy = false, closed = false;
+  var list = loadTrophies(userKey), saved = null, refused = [], busy = false, failed = false, closed = false;
   function unsent() { return unsavedTrophies(list, saved.concat(refused)); }
   function status() {
     if (!api || !api.available()) return 'local';
-    if (saved === null) return busy ? 'loading' : 'pending';
+    if (busy) return 'loading';
+    if (saved === null) return failed ? 'error' : 'loading';
     return unsavedTrophies(list, saved).length ? 'pending' : 'synced';
   }
   function changed() { onChange({ list: list, status: status() }); }
@@ -97,7 +98,7 @@ export function createTrophyStore(userKey, api, onChange) {
     if (busy || closed || !userKey || !api || !api.available()) return Promise.resolve();
     busy = true;
     changed();
-    return exchange().then(function () { busy = false; if (!closed) changed(); });
+    return exchange().then(function () { busy = false; failed = saved === null; if (!closed) changed(); });
   }
   function award(t) {
     if (list.some(function (x) { return trophyId(x) === trophyId(t); })) return Promise.resolve();

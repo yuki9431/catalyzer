@@ -90,6 +90,16 @@ describe('端末とサーバーの突き合わせ', function () {
     await s.sync();
     assert.deepEqual([last.status, server.items.length], ['synced', 1]);
   });
+  it('一覧を読めなかったときは、未保存ではなく読み込みの失敗とする', async function () {
+    var s = open();
+    assert.equal(s.state().status, 'loading');
+    opts.list = 500;
+    await s.sync();
+    assert.deepEqual([last.status, server.posts], ['error', []]);
+    opts.list = 200;
+    await s.sync();
+    assert.equal(last.status, 'synced');
+  });
   it('断られた分は繰り返し送らず、残りは送る', async function () {
     var s = open();
     opts.add = 409;

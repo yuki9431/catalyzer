@@ -22,7 +22,8 @@ export var RANK_RULE = TROPHY_MATCHES + '戦中、' + RANKS.slice().reverse().ma
 
 var NOTICE = {
   local: 'この端末に保存した分だけを出しています。ログイン状態を保持すると、他の端末でも見られます。ログアウトすると、この端末の分は消えます。',
-  pending: 'サーバーに保存できていないトロフィーがあります。次に開いたときに送り直します。それまでにログアウトすると消えます。',
+  error: 'サーバーのトロフィーを読み込めませんでした。この端末に保存した分だけを出しています。',
+  pending: 'サーバーに保存できていないトロフィーがあります。ログアウトすると、その分は消えます。',
 };
 
 export function TrophiesView({ trophies }) {
