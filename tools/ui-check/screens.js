@@ -129,7 +129,7 @@ var SCREEN_DEFS = [
       { click: ['[data-ui="period-trigger"]'] }, { wait: ['[data-ui="period-panel"]'] }, { key: ['Escape'] }],
     required: [SCOPE, ['[data-ui="period-trigger"][aria-expanded="false"]']], absent: [['[data-ui="period-panel"]']] },
   // 自動更新で取り込まれた2試合が、前面に戻ったときに足される
-  { id: 'report-auto-refresh-import', viewport: D, full: false, start: 'report-session-valid', clock: HOME_CLOCK, ops: [{ wait: SCOPE }, { resume: [60000] }],
+  { id: 'report-auto-refresh-import', viewport: D, full: false, start: 'report-session-valid', clock: HOME_CLOCK, ops: [{ wait: ['[data-ui="report-scope"]', '全期間・60試合'] }, { resume: [60000] }],
     required: [['[data-ui="report-scope"]', '全期間・62試合']] },
   { id: 'search', viewport: D, full: true, start: 'report', ops: OPEN_SEARCH,
     required: [[CURRENT, '試合一覧'], REANALYZE_BTN, ['[data-ui="search-filter-toggle"]', '絞り込み'], ['[data-ui="search-result"]', null, 20], ['[data-ui="search-result"] [data-ui="win-streak"]', '2連勝'], ['[data-ui="search-day"]'], ['[data-ui="search-sort-trigger"]', '日付が新しい順'], ['[data-ui="search-pager"]']] },
