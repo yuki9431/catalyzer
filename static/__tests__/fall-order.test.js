@@ -27,10 +27,10 @@ describe('FallOrderContent', function () {
 
 describe('ConsecutiveFallContent', function () {
   it('0戦の群は勝率・与被ダメ比が "-"（色付けしない）', function () {
-    var rows = findRows(ConsecutiveFallContent({ consecutiveFall: { mid_fall: stat(0, 0), finish_fall: stat(3, 0), no_fall: stat(7, 60) } }));
+    var rows = findRows(ConsecutiveFallContent({ consecutiveFall: { total: 10, mid_fall: stat(0, 0), finish_fall: stat(3, 0), no_fall: stat(7, 60) } }));
     var mid = rows.find(function (r) { return r[0] === '順落ち（試合継続）'; });
-    assert.deepEqual([mid[1], mid[3], mid[4]], ['0戦', '-', '-']);
+    assert.deepEqual(mid.slice(1), ['0 / 10戦', '-', '-']);
     var none = rows.find(function (r) { return r[0] === '順落ちなし'; });
-    assert.equal(none[3].sortValue, 60);
+    assert.equal(none[2].sortValue, 60);
   });
 });

@@ -1,6 +1,6 @@
 import { html } from '../htm-preact-standalone.js';
-import { classRecordCoverage, classRecordKD } from '../analysis/classrecord.js';
-import { num, pct, colorPct, colorKD, cellDisplay } from '../lib/format.js';
+import { classRecordKD } from '../analysis/classrecord.js';
+import { num, colorPct, colorKD, cellDisplay } from '../lib/format.js';
 import { Notice, Summary } from './parts.js';
 import { Table } from './ui.js';
 
@@ -17,13 +17,12 @@ export function ClassRecordView({ record, analyzedCount }) {
     </div>`;
   }
   var total = record.total;
-  var coverage = classRecordCoverage(total.matches, analyzedCount);
   var kd = classRecordKD(record.counts);
   var hero = { label: '通算勝率', value: total.matches > 0 ? num(total.win_rate, 1) : '-', unit: total.matches > 0 ? '%' : null, aside: fmtInt(total.wins) + '勝 ' + fmtInt(total.matches - total.wins) + '敗' };
   var items = [
     { label: '通算対戦数', value: fmtInt(total.matches) },
     { label: '通算K/D比', value: cellDisplay(colorKD(kd)) },
-    { label: '分析カバー率', value: pct(coverage), sub: fmtInt(analyzedCount) + '戦を分析済み' },
+    { label: '分析済みの試合', value: fmtInt(analyzedCount) + '戦', sub: total.matches > 0 ? '通算' + fmtInt(total.matches) + '戦中' : null },
   ];
   return html`<div class="tabpane">
     <div class="report-summary"><${Summary} hero=${hero} items=${items} /></div>

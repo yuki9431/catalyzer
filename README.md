@@ -98,7 +98,7 @@
 │   │   ├── coach.js               # 勝率アップミッションの診断
 │   │   ├── today.js               # 今日(無ければ最後に遊んだ日)と前回プレイした日の比較
 │   │   ├── report-export.js       # AIエージェントに渡すレポート（期間・機体で絞った集計の Markdown。固定相方以外の名前は出さない）
-│   │   └── classrecord.js         # 通算戦績の整形（カバー率・通算K/D）
+│   │   └── classrecord.js         # 通算戦績の整形（通算K/D）
 │   ├── components/
 │   │   ├── ui.js                  # 汎用UIコンポーネント（Tips/Table等）
 │   │   ├── classrecord.js         # モバイル総合戦歴ビュー（その他から開く）

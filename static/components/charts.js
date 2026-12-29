@@ -1,9 +1,9 @@
 import { html } from '../htm-preact-standalone.js';
-import { pct, colorPct, colorDE, colorDmgGiven, colorDmgTaken, signed, wrBarTone, wrMark, wrTone } from '../lib/format.js';
+import { pct, ratio, colorPct, colorDE, colorDmgGiven, colorDmgTaken, signed, wrBarTone, wrMark, wrTone } from '../lib/format.js';
 import { RowList } from './parts.js';
 import { NoteMark } from './notes.js';
 import { Tips, SortableTable, SubSection, Table } from './ui.js';
-import { ChartCanvas, winRateComboConfig, xAxis, pctAxis } from './chart-canvas.js';
+import { ChartCanvas, winRateComboConfig, xAxis, ratioAxis } from './chart-canvas.js';
 
 // --- Report sections ---
 
@@ -57,17 +57,18 @@ export function CostPairSubSection({ costPair }) {
 
 export function DmgContributionSubSection({ dmg }) {
   if (!dmg) return null;
-  function diffPct(win, lose) {
+  function diff(win, lose) {
     if (win == null || lose == null) return '-';
-    var d = win - lose;
-    var s = d >= 0 ? '+' : '';
-    return s + d.toFixed(1) + '%';
+    // 表示の2桁どうしの引き算と合うよう、丸めてから引く
+    var d = Math.round(win) - Math.round(lose);
+    return (d < 0 ? '-' : '+') + ratio(Math.abs(d));
   }
   var rows = [];
   (dmg.by_cost || []).forEach(function (c) {
-    rows.push([c.matches, pct(c.avg_contribution), pct(c.avg_win_contribution), pct(c.avg_lose_contribution), diffPct(c.avg_win_contribution, c.avg_lose_contribution)]);
+    rows.push([c.matches, ratio(c.avg_contribution), ratio(c.avg_win_contribution), ratio(c.avg_lose_contribution), diff(c.avg_win_contribution, c.avg_lose_contribution)]);
   });
   return html`<div>
+    <p>チームの与ダメを1としたときの、自分の与ダメ</p>
     <${Table} headers=${['試合数', '平均貢献率', '勝利時', '敗北時', '差分']} rows=${rows} />
   </div>`;
 }
@@ -164,15 +165,15 @@ export function DmgContributionChart({ dmg }) {
     if (!dmg || !dmg.by_cost || !dmg.by_cost.length) return null;
     var c = dmg.by_cost[0];
     var labels = ['全体', '勝利時', '敗北時'];
-    var values = [c.avg_contribution || 0, c.avg_win_contribution || 0, c.avg_lose_contribution || 0];
+    var values = [c.avg_contribution || 0, c.avg_win_contribution || 0, c.avg_lose_contribution || 0].map(function (v) { return v / 100; });
     var colors = [cssVar('--accent-2-a50'), cssVar('--great-a60'), cssVar('--terrible-a60')];
     return {
       type: 'bar',
-      data: { labels: labels, datasets: [{ label: '貢献率 (%)', data: values, backgroundColor: colors, borderWidth: 0 }] },
+      data: { labels: labels, datasets: [{ label: '貢献率', data: values, backgroundColor: colors, borderWidth: 0 }] },
       options: {
         responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (ctx) { return '貢献率: ' + ctx.parsed.y.toFixed(1) + '%'; } } } },
-        scales: { x: xAxis(cssVar), y: pctAxis(cssVar) },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (ctx) { return '貢献率: ' + ctx.parsed.y.toFixed(2); } } } },
+        scales: { x: xAxis(cssVar), y: ratioAxis(cssVar) },
       },
     };
   }} />`;
@@ -286,11 +287,11 @@ export function ConsecutiveFallContent({ consecutiveFall }) {
     { label: '順落ちなし', s: cf.no_fall },
   ].map(function (r) {
     var has = r.s.count > 0;
-    return [r.label, r.s.count + '戦', pct(r.s.rate), colorPct(has && !r.hideWin ? r.s.win_rate : null), colorDE(has ? r.s.dmg_efficiency : null, 3)];
+    return [r.label, r.s.count + ' / ' + cf.total + '戦', colorPct(has && !r.hideWin ? r.s.win_rate : null), colorDE(has ? r.s.dmg_efficiency : null, 3)];
   });
   return html`<div>
     <${SubSection} title="表で見る">
-      <${Table} headers=${['パターン', '試合数', '割合', '勝率', '与被ダメ比']} rows=${rows} />
+      <${Table} headers=${['パターン', '試合数', '勝率', '与被ダメ比']} rows=${rows} />
     <//>
   </div>`;
 }

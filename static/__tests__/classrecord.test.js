@@ -1,19 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { classRecordCoverage, classRecordKD } from '../analysis/classrecord.js';
-
-describe('classRecordCoverage', () => {
-  it('通算に対する分析済み試合数の割合を返す', () => {
-    assert.strictEqual(classRecordCoverage(200, 50), 25);
-  });
-  it('分析済みが通算を超えても100%で頭打ち', () => {
-    assert.strictEqual(classRecordCoverage(100, 120), 100);
-  });
-  it('通算が0や不明ならnull', () => {
-    assert.strictEqual(classRecordCoverage(0, 10), null);
-    assert.strictEqual(classRecordCoverage(undefined, 10), null);
-  });
-});
+import { classRecordKD } from '../analysis/classrecord.js';
 
 describe('classRecordKD', () => {
   it('敵撃破数/被撃破数を返す', () => {

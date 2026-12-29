@@ -105,6 +105,11 @@ export function pctAxis(cssVar, extra) {
   }, extra);
 }
 
+// 全体を1とした割合の軸(% は勝率だけに付ける。#457)
+export function ratioAxis(cssVar) {
+  return pctAxis(cssVar, { max: 1, ticks: { color: cssVar('--chart-text'), callback: function (v) { return v.toFixed(1); } } });
+}
+
 export function countAxis(cssVar) {
   return {
     position: 'right', min: 0,

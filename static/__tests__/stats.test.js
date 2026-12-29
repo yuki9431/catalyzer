@@ -979,15 +979,14 @@ describe('computeFixedPartners', function () {
 
 describe('burstKpi', function () {
   it('returns nulls for null / empty input', function () {
-    var empty = { rate2: null, winRate2: null, matches2: null, rate0: null, winRate0: null, matches0: null };
+    var empty = { total: null, winRate2: null, matches2: null, winRate0: null, matches0: null };
     assert.deepEqual(burstKpi(null), empty);
     assert.deepEqual(burstKpi({ by_count: [] }), empty);
     assert.deepEqual(burstKpi({}), empty);
   });
 
-  it('computes 2覚醒以上/未覚醒 の割合と加重勝率', function () {
-    // count>=2: 2回(4試合,勝率50) + 3回(1試合,勝率100) → 5/10=50%, 加重勝率=(2+1)/5=60%
-    // count==0: 2試合,勝率0 → 2/10=20%, 勝率0
+  it('2覚醒以上・未覚醒の試合数と加重勝率を返す', function () {
+    // count>=2: 2回(4試合,勝率50) + 3回(1試合,勝率100) → 加重勝率=(2+1)/5=60%
     var burstCount = {
       by_count: [
         { count: 0, matches: 2, win_rate: 0 },
@@ -997,17 +996,18 @@ describe('burstKpi', function () {
       ],
     };
     var r = burstKpi(burstCount);
-    assert.equal(r.rate2, 50);
+    assert.equal(r.total, 10);
+    assert.equal(r.matches2, 5);
     assert.equal(r.winRate2, 60);
-    assert.equal(r.rate0, 20);
+    assert.equal(r.matches0, 2);
     assert.equal(r.winRate0, 0);
   });
 
-  it('winRate は該当試合が無ければ null（割合は 0）', function () {
+  it('winRate は該当試合が無ければ null', function () {
     var r = burstKpi({ by_count: [{ count: 1, matches: 5, win_rate: 40 }] });
-    assert.equal(r.rate2, 0);
+    assert.equal(r.matches2, 0);
     assert.equal(r.winRate2, null);
-    assert.equal(r.rate0, 0);
+    assert.equal(r.matches0, 0);
     assert.equal(r.winRate0, null);
   });
 
@@ -1027,7 +1027,7 @@ describe('burstKpi', function () {
   it('computeBurstCount の実出力を受け取れる', function () {
     var matches = makeMatches(3, { bursts: 2, win: true, actions: [{ event: 'x' }] });
     var r = burstKpi(computeBurstCount(matches));
-    assert.equal(r.rate2, 100);
+    assert.equal(r.matches2, 3);
     assert.equal(r.winRate2, 100);
   });
 });
@@ -1302,7 +1302,7 @@ describe('アドバイス文言', function () {
     var result = computeFallOrder(falls(3, 30, 60, false).concat(falls(2, 60, 30, true)));
     assert.deepEqual(result.tips, [
       '**後落ち**の試合の勝率は先落ちの試合より **100%** 高い',
-      '自機が撃墜された試合のうち、先落ちは **60%**',
+      '自機が撃墜された5試合のうち、先落ちは **3試合**',
     ]);
   });
 

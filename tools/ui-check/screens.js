@@ -2,7 +2,7 @@
 export var THEMES = ['dark', 'light'];
 var D = { width: 1280, height: 800 };
 var M = { width: 390, height: 844 };
-var HERO = { overview: '勝率', playstyle: '先落ち率', burst: '平均覚醒回数', matchup: '得意な敵機', time: '最も勝率が高い時間帯' };
+var HERO = { overview: '勝率', playstyle: '先落ちした試合', burst: '平均覚醒回数', matchup: '得意な敵機', time: '最も勝率が高い時間帯' };
 var SUMMARY = function (tab) { return [['[data-ui="summary-hero"]', HERO[tab]], ['[data-ui="summary"] dt', null, 4], ['[data-ui="report-scope"]', '全期間・60試合']]; };
 var TABS = { playstyle: '立ち回り', burst: '覚醒', matchup: '相性', time: '時間帯' };
 var TABBAR_ITEM = '[data-ui="tabbar-item"]';
