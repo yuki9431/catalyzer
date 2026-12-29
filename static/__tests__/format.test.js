@@ -1,6 +1,38 @@
-import { describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { pct, countOf, ratio, num, cellValue, cellDisplay, wrMark, wrTone, wrBarTone, signed, sortNumber, isTimeUp, TIMEUP_SEC } from '../lib/format.js';
+import { X_TEXT_MAX, buildShareText, xTextLength, pct, countOf, ratio, num, cellValue, cellDisplay, wrMark, wrTone, wrBarTone, signed, sortNumber, isTimeUp, TIMEUP_SEC } from '../lib/format.js';
+
+describe('xTextLength', function () {
+  it('半角は1、日本語と絵文字は2、URL は長さによらず23と数える', function () {
+    assert.deepEqual(['abc 1', 'あア漢', '🤖', '①', 'https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'あ\nhttp://a.b'].map(xTextLength), [5, 6, 2, 2, 23, 26]);
+  });
+});
+
+describe('buildShareText', function () {
+  var ITEMS = [{ type: 'top_ms', ms: 'エアリアル', count: 120 }, { type: 'strong_enemy', enemy: 'ガルーダ零', wr: 67 }, { type: 'weak_enemy', enemy: 'ミニマルガード', wr: 35 }, { type: 'dmg_efficiency', ms: 'エアリアル', value: 0.938 }];
+  before(function () { globalThis.location = { origin: 'https://example.com' }; });
+  after(function () { delete globalThis.location; });
+  it('課題を選ばなければ戦績だけを出す', function () {
+    var t = buildShareText(ITEMS, null);
+    assert.ok(t.includes('⚔ エアリアルの与被ダメ比: 0.938（被ダメが上回ってます）'));
+    assert.ok(!t.includes('課題'));
+  });
+  it('選んだ課題を順に入れる。機体を絞らない課題は機体名を付けない', function () {
+    assert.ok(buildShareText(ITEMS.slice(0, 1), { ms: 'エアリアル', titles: ['2落ちしない', '1機目で覚醒する'] }).includes('📝 エアリアルの課題\n①2落ちしない\n②1機目で覚醒する\n'));
+    assert.ok(buildShareText(ITEMS.slice(0, 1), { ms: null, titles: ['2落ちしない'] }).includes('📝 今の課題\n①2落ちしない\n'));
+  });
+  it('X の上限を超えるときは、課題を残して戦績の行を後ろから外す', function () {
+    var titles = ['1機目で覚醒を使ってから落ちる', '被ダメを1050以下に抑える', '後のコストで覚醒を使わずに負けない'];
+    var t = buildShareText(ITEMS, { ms: 'エアリアル', titles: titles });
+    titles.forEach(function (x) { assert.ok(t.includes(x), x); });
+    assert.ok(t.includes('最多使用') && !t.includes('与被ダメ比'));
+    assert.ok(xTextLength(t) <= X_TEXT_MAX);
+  });
+  it('課題だけで上限を超えるなら、課題も後ろから外す', function () {
+    var t = buildShareText(ITEMS, { ms: 'エアリアル', titles: ['あ'.repeat(60), 'い'.repeat(60)] });
+    assert.ok(t.includes('あ'.repeat(60)) && !t.includes('い') && xTextLength(t) <= X_TEXT_MAX);
+  });
+});
 
 // --- 勝率以外の割合 ---
 

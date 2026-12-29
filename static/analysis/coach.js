@@ -313,6 +313,15 @@ export function computeActionPlan(matches) {
   };
 }
 
+// 共有の文章に入れる課題 {ms, titles}(影響度の大きい順)。ms の試合に課題が無ければ全機体で診断し ms を null にする。どちらにも無ければ null
+export function computeShareMissions(matches, ms) {
+  function titles(list) { return (computeActionPlan(list).actions || []).map(function (a) { return a.title; }); }
+  var own = titles(matches.filter(function (m) { return m.ms === ms; }));
+  if (own.length) return { ms: ms, titles: own };
+  var all = titles(matches);
+  return all.length ? { ms: null, titles: all } : null;
+}
+
 // 保存値などから復元した goal が判定に必要な項目を備えているか
 export function isValidGoal(goal) {
   return goalPattern(goal) !== null;

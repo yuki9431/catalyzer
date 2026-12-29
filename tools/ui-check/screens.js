@@ -349,6 +349,8 @@ var SCREEN_DEFS = [
       { click: ['[data-ui="more-classrecord"] button', '総合戦歴'] }, { wait: ['h2', '通算記録'] }, { click: ['[data-ui="classrecord-back"]'] }, { wait: ['[data-ui="more-classrecord"]'] },
       { click: ['[data-ui="more-classrecord"] button', '総合戦歴'] }, { wait: ['h2', '通算記録'] }, { reload: true }, { wait: [CURRENT, 'ホーム'] }, goTab('その他')],
     required: [[CURRENT, 'その他'], ['[data-ui="more"]'], ['[data-ui="share-item"]', null, 4], ['[data-ui="more"] [data-ui="row-list"]', null, 3], [THEME_BTN + '[aria-pressed="true"]', '端末に合わせる'], [THEME_BTN, null, 3], ['[data-ui="more-classrecord"] button', '総合戦歴'], ['[data-ui="more"] button', '再分析'], ['[data-ui="more-brand"] img'], ['[data-ui="more"] [data-ui="notice"]', 'ログイン状態を保持していません'], ['[data-ui="more"] a', 'ガンダムモバイルを開く'], ['[data-ui="more"] button', 'ログアウト'], ['footer', '非公式のファンツール']], absent: [['[data-ui="more-notes"]'], [AUTO_INPUT]], tap: TAP },
+  { id: 'mobile-more-share-missions', viewport: M, full: true, start: 'report', ops: [goTab('その他'), { wait: ['[data-ui="share-missions"]'] }, { click: ['[data-ui="share-missions"] button', '2件'] }],
+    required: [['[data-ui="share-preview"]', '今の課題'], ['[data-ui="share-preview"]', '②'], ['[data-ui="share-preview"]', '最多使用'], ['[data-ui="share-item"]', null, 4]], tap: ['[data-ui="share-missions"] button'] },
   { id: 'mobile-more-passkey', viewport: M, full: true, start: 'report-passkey', ops: [goTab('その他'), { wait: ['[data-ui="passkey-settings"]'] }],
     required: [[CURRENT, 'その他'], ['[data-ui="passkey-settings"]', '登録済み'], ['[data-ui="passkey-settings"] button', 'パスキーを解除']], tap: TAP_FORM },
   { id: 'mobile-more-passkey-revoked', viewport: M, full: true, start: 'report-passkey',

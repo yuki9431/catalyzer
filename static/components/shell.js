@@ -6,7 +6,7 @@ import { passkeyRow, passkeyStatus, revokeNotice } from '../lib/passkey.js';
 import { PULL_IDLE, pullStep, pullReady, BAR_SHOWN, nextBar } from '../lib/topbar.js';
 import { TAB_SEEN_KEY, markSeen, tabBadges } from '../lib/tabseen.js';
 import { EXPORT_PERIODS, keepMs, reportFileName } from '../analysis/report-export.js';
-import { buildShareText, SVG_X, SVG_BSKY, SVG_LINE, SVG_COPY, SVG_CHECK } from '../lib/format.js';
+import { SHARE_MISSIONS_MAX, buildShareText, SVG_X, SVG_BSKY, SVG_LINE, SVG_COPY, SVG_CHECK } from '../lib/format.js';
 
 // --- 画面切替(下部タブバー) ---
 
@@ -125,16 +125,26 @@ function CopyButton({ text }) {
   </button>`;
 }
 
-function ShareArea({ shareData }) {
+// missions = {ms, titles} は最多使用の機体の課題(影響度の大きい順)。何件入れるかを選べる
+function ShareArea({ shareData, missions }) {
+  var countRef = useState(0);
   if (!shareData || !shareData.length) return null;
-  var text = buildShareText(shareData);
+  var max = missions ? Math.min(missions.titles.length, SHARE_MISSIONS_MAX) : 0;
+  var count = Math.min(countRef[0], max);
+  var text = buildShareText(shareData, count ? { ms: missions.ms, titles: missions.titles.slice(0, count) } : null);
+  var options = Array.from({ length: max + 1 }, function (_, i) { return { value: i, label: i ? i + '件' : 'なし' }; });
   var encoded = encodeURIComponent(text);
   function link(href, cls, label, svg) {
     return html`<a href=${href} target="_blank" rel="noopener noreferrer" class="share-item" data-ui="share-item" aria-label=${label + 'で共有'}>
       <span class=${'share-icon ' + cls} dangerouslySetInnerHTML=${{ __html: svg }} />${label}
     </a>`;
   }
-  return html`<div class="share-grid">
+  return html`${max > 0 && html`<div class="more-theme">
+    <span class="more-theme-label">課題を入れる</span>
+    <${ToggleGroup} options=${options} value=${count} label="課題を入れる件数" ui="share-missions" onChange=${countRef[1]} />
+  </div>`}
+  <p class="share-preview" data-ui="share-preview">${text}</p>
+  <div class="share-grid">
     ${link('https://x.com/intent/tweet?text=' + encoded, 'share-x', 'X', SVG_X)}
     ${link('https://bsky.app/intent/compose?text=' + encoded, 'share-bsky', 'Bluesky', SVG_BSKY)}
     ${link('https://line.me/R/share?text=' + encoded, 'share-line', 'LINE', SVG_LINE)}
@@ -303,7 +313,7 @@ function ReportExport({ report }) {
 
 // --- その他画面 ---
 
-export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, passkey, onClassRecord }) {
+export function MoreView({ shareData, shareMissions, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, passkey, onClassRecord }) {
   var ref = useState(false);
   var confirming = ref[0], setConfirming = ref[1];
   var hasShare = !!(shareData && shareData.length);
@@ -327,8 +337,8 @@ export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanal
       <div data-ui="more-classrecord"><${RowList} rows=${classRows} onSelect=${function () { onClassRecord(); }} /></div>
     </${Panel}>
     ${hasShare && html`<${Panel} title="結果を共有">
-      <p class="more-lead">最多使用の機体と敵機との相性を文章にして共有します。</p>
-      <${ShareArea} shareData=${shareData} />
+      <p class="more-lead">最多使用の機体と敵機との相性を文章にして共有します。X の文字数に収まらないときは、戦績の行を減らします。</p>
+      <${ShareArea} shareData=${shareData} missions=${shareMissions} />
     </${Panel}>`}
     ${report && html`<${Panel} title="レポート出力">
       <${ReportExport} report=${report} />

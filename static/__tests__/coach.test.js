@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeActionPlan, evaluateGoal, focusSince, isValidGoal } from '../analysis/coach.js';
+import { computeActionPlan, evaluateGoal, focusSince, isValidGoal, computeShareMissions } from '../analysis/coach.js';
 import { goalPattern, testPattern } from '../analysis/patterns.js';
 
 function makeMatch(overrides) {
@@ -497,5 +497,16 @@ describe('focusSince', function () {
   it('試合が無ければ空文字（全試合が対象）', function () {
     assert.equal(focusSince([]), '');
     assert.equal(focusSince(null), '');
+  });
+});
+
+describe('computeShareMissions', function () {
+  function ms(name, wins) { return Array.from({ length: 20 }, function (_, i) { return makeMatch({ ms: name, date: dateAt(i), win: i < wins, dmg_taken: i < wins ? 800 : 1500 }); }); }
+  it('指定の機体の課題を影響度の順に返し、無ければ全機体、それも無ければ null', function () {
+    var matches = ms('A', 10), titles = computeActionPlan(matches).actions.map(function (a) { return a.title; });
+    assert.ok(titles.length > 0);
+    assert.deepEqual(computeShareMissions(matches, 'A'), { ms: 'A', titles: titles });
+    assert.deepEqual(computeShareMissions(matches, 'B'), { ms: null, titles: titles });
+    assert.equal(computeShareMissions([], 'A'), null);
   });
 });

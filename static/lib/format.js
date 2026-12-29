@@ -99,23 +99,42 @@ export var SVG_LINE = '<svg viewBox="0 0 24 24"><path d="M19.365 9.863c.349 0 .6
 export var SVG_COPY = '<svg viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>';
 export var SVG_CHECK = '<svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
 
-export function buildShareText(items) {
-  var lines = ['【EXVS2IB 戦績診断】'];
-  for (var i = 0; i < items.length; i++) {
-    var item = items[i];
-    if (item.type === 'top_ms') {
-      lines.push('🤖 最多使用: ' + item.ms + '（' + item.count + '戦）');
-    } else if (item.type === 'strong_enemy') {
-      lines.push('💪 ' + item.enemy + '相手に勝率' + item.wr + '%！');
-    } else if (item.type === 'weak_enemy') {
-      lines.push('😈 ' + item.enemy + 'に勝率' + item.wr + '%...天敵かも');
-    } else if (item.type === 'dmg_efficiency') {
-      var desc = item.value >= 1.0 ? '与ダメが上回ってます' : '被ダメが上回ってます';
-      lines.push('⚔ ' + item.ms + 'の与被ダメ比: ' + item.value + '（' + desc + '）');
-    }
+// X の投稿の長さ。日本語や絵文字は1字で2、URL は長さによらず23と数え、上限は280
+export var X_TEXT_MAX = 280;
+var X_URL_LENGTH = 23;
+export function xTextLength(text) {
+  var n = 0;
+  Array.from(text.replace(/https?:\/\/\S+/g, function () { n += X_URL_LENGTH; return ''; })).forEach(function (ch) {
+    var c = ch.codePointAt(0);
+    n += c <= 4351 || (c >= 8192 && c <= 8205) || (c >= 8208 && c <= 8223) || (c >= 8242 && c <= 8247) ? 1 : 2;
+  });
+  return n;
+}
+
+var CIRCLED = ['①', '②', '③'];
+export var SHARE_MISSIONS_MAX = CIRCLED.length;
+
+function shareLine(item) {
+  if (item.type === 'top_ms') return '🤖 最多使用: ' + item.ms + '（' + item.count + '戦）';
+  if (item.type === 'strong_enemy') return '💪 ' + item.enemy + '相手に勝率' + item.wr + '%！';
+  if (item.type === 'weak_enemy') return '😈 ' + item.enemy + 'に勝率' + item.wr + '%...天敵かも';
+  if (item.type === 'dmg_efficiency') return '⚔ ' + item.ms + 'の与被ダメ比: ' + item.value + '（' + (item.value >= 1.0 ? '与ダメが上回ってます' : '被ダメが上回ってます') + '）';
+  return null;
+}
+
+// missions = {ms, titles}(省略可)は課題として入れる。ms が無ければ全機体の課題。X の上限を超えるときは、選んで入れた課題を残し、先に戦績の行を後ろから外す
+export function buildShareText(items, missions) {
+  var lines = items.map(shareLine).filter(Boolean);
+  var titles = missions ? missions.titles.slice(0, SHARE_MISSIONS_MAX) : [];
+  function build() {
+    var head = titles.length ? ['📝 ' + (missions.ms ? missions.ms + 'の課題' : '今の課題')].concat(titles.map(function (t, i) { return CIRCLED[i] + t; })) : [];
+    return ['【EXVS2IB 戦績診断】'].concat(lines, head, ['', '▶ 自分も診断してみる', location.origin]).join('\n');
   }
-  lines.push('');
-  lines.push('▶ 自分も診断してみる');
-  lines.push(location.origin);
-  return lines.join('\n');
+  var text = build();
+  while (titles.length && xTextLength(text) > X_TEXT_MAX) {
+    if (lines.length) lines.pop();
+    else titles = titles.slice(0, -1);
+    text = build();
+  }
+  return text;
 }

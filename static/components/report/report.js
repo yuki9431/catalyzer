@@ -1,6 +1,6 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../htm-preact-standalone.js';
 import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays } from '../../analysis/stats.js';
-import { computeActionPlan } from '../../analysis/coach.js';
+import { computeActionPlan, computeShareMissions } from '../../analysis/coach.js';
 import { buildReportMarkdown, exportMsOptions } from '../../analysis/report-export.js';
 import { emptyFilters } from '../../analysis/search.js';
 import { loadMatchesFromDB } from '../../lib/db.js';
@@ -220,6 +220,9 @@ export function Report({ data, userKey, actions }) {
   }, [msStats, view]);
 
   var shareData = (frontendData && frontendData.share_data) || [];
+  // 共有に入れる課題。最多使用の機体を、ホームのミッションと同じく全期間で診断する。その機体に課題が無ければ全機体で診断する
+  var shareMs = shareData.length && shareData[0].type === 'top_ms' ? shareData[0].ms : null;
+  var shareMissions = useMemo(function () { return shareMs ? computeShareMissions(allMatches || [], shareMs) : null; }, [allMatches, shareMs]);
   var exportReport = useMemo(function () {
     if (!allMatches || !allMatches.length) return null;
     return { msOptions: function (period) { return exportMsOptions(allMatches, period); }, build: function (scope) { return buildReportMarkdown(allMatches, tagPartners, new Date(), scope); } };
@@ -310,7 +313,7 @@ export function Report({ data, userKey, actions }) {
 
   if (view === 'more') {
     return html`<${AppShell} nav=${nav}>
-      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} />
+      <${MoreView} shareData=${shareData} shareMissions=${shareMissions} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} />
     </${AppShell}>`;
   }
 
