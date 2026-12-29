@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # イメージのタグ(content key)を扱う。タグは git に書かず、ソースと tofu の state から求める
 set -euo pipefail
+redact="$(cd "$(dirname "$0")" && pwd)/redact-gcp-errors.sh"
 cd "$(git rev-parse --show-toplevel)"
 
 fail() { echo "::error::$1" >&2; exit 1; }
@@ -22,7 +23,7 @@ key() {
 # 稼働中のタグ。infra/app を対象の環境で init 済みであること
 deployed() {
   local tag
-  tag=$(TF_VAR_env=$1 TF_VAR_image_tag=- tofu -chdir=infra/app show -json \
+  tag=$(TF_VAR_env=$1 TF_VAR_image_tag=- tofu -chdir=infra/app show -json 2> >("$redact" >&2) \
     | jq -r '.values.root_module.resources[]? | select(.type == "google_cloud_run_v2_service") | .values.template[0].containers[0].image | sub("^.*:"; "")') \
     || fail "state から稼働中のタグを読めない"
   [[ $tag =~ ^[0-9a-f]{16}$ ]] || fail "稼働中のタグの形式が想定外"
@@ -41,7 +42,7 @@ resolve() {
       echo "$tag"
       return
     elif [[ $err != *"Image not found"* ]]; then
-      echo "$err" >&2
+      "$redact" <<<"$err" >&2
       fail "イメージの有無を確かめられない"
     fi
     echo "::warning::イメージ $tag は未ビルド。1つ前のソースを見る" >&2

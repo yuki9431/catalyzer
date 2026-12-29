@@ -637,7 +637,7 @@ collectLoop:
 		}
 
 		// バースト区間(先頭burst件)は並列・無遅延で高速取得。以降はスロットル区間
-		throttled := burst > 0 && dispatched >= burst
+		throttled := dispatched >= burst
 		dispatched++
 
 		idx := dispatched - 1
