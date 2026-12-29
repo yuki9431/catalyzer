@@ -98,6 +98,10 @@ export function createServer() {
       });
     }
     if (p === '/auto-refresh/touch' && req.method === 'POST') return json(res, 200, { enabled: false, status: 'off' });
+    if (p === '/trophies') {
+      if (!/(?:^|;\s*)preview_session=valid(?:;|$)/.test(req.headers.cookie || '')) return json(res, 401, { error: 'ログイン状態が保持されていません' });
+      return get ? json(res, 200, { user_key: fx.USER_KEY, trophies: fx.trophies() }) : json(res, 200, { ok: true });
+    }
     if (p === '/notes' || p.startsWith('/notes/')) {
       var noteId = p.startsWith('/notes/') ? p.slice('/notes/'.length) : null;
       if (get && !noteId) {

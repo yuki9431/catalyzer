@@ -274,6 +274,9 @@ func StartServer() {
 	// メモ（GET/POST /notes, PUT/DELETE /notes/{id}）
 	registerNotes(http.DefaultServeMux)
 
+	// ミッションのトロフィー（GET/POST /trophies）
+	registerTrophies(http.DefaultServeMux)
+
 	// 静的ファイル（フロントエンド）
 	// .webmanifest はGo組み込みのMIMEテーブルに無く、実行環境(alpine)に
 	// /etc/mime.types も無いため、PWA仕様が要求するContent-Typeを明示登録する

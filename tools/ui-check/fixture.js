@@ -161,6 +161,13 @@ export function classRecord() {
 }
 
 // 架空のメモ6件(先頭 pins 件がピン留め。既定1件)。敵機は先頭の試合の相手(ストームレイダー・ヴァルキュリア)と、相性タブの苦手な敵機(ガルーダ零)。僚機は1件だけで、先頭の試合の僚機(ガルーダ零)。日時は固定
+export function trophies() {
+  return [
+    { title: '覚醒を3回以上使う', goal_key: 'burst_count', ms: '', since: '2026-05-01 20:00', completed: '2026-05-03 21:00', achieved: 10 },
+    { title: '1機目で覚醒する', goal_key: 'burst', ms: 'ガルーダ零', since: '2026-05-04 20:00', completed: '2026-05-06 21:00', achieved: 6 },
+  ];
+}
+
 export function notes(pins) {
   var n = pins === undefined ? 1 : pins;
   return [

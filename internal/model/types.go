@@ -113,6 +113,16 @@ type Note struct {
 	UpdatedAt time.Time
 }
 
+// Trophy はミッションを達成して得たトロフィー。段階は達成数から画面側で決める
+type Trophy struct {
+	Title     string
+	GoalKey   string // ミッションの種類
+	MS        string // "" = 機体を選ばずに挑戦した
+	Since     string // 挑戦開始の時点の最新試合(YYYY-MM-DD HH:MM)
+	Completed string // 最後に数えた試合(YYYY-MM-DD HH:MM)
+	Achieved  int    // 達成した試合数
+}
+
 // JobStatus はジョブの状態
 type JobStatus string
 

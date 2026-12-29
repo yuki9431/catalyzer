@@ -1,12 +1,13 @@
 import { html, useEffect, useState } from '../../htm-preact-standalone.js';
 import { evaluateGoal, focusSince, isValidGoal } from '../../analysis/coach.js';
 import { pct } from '../../lib/format.js';
+import { RANKS, TROPHY_MATCHES as FOCUS_SLOTS, rankOf, trophyFrom } from '../../lib/trophies.js';
+import { RANK_RULE, TrophyIcon } from '../trophies.js';
 import { Panel } from '../ui.js';
 
 // 「勝率アップミッション」: 勝率への影響が大きい順にミッションを示し、影響度「小」は「もっと見る」に畳む
 var IMPACT_LABEL = { high: '大', mid: '中', low: '小' };
 export var FOCUS_KEY = 'catalyzer_focus';
-var FOCUS_SLOTS = 10;
 
 function WinRateGain({ from, to }) {
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null;
@@ -47,12 +48,22 @@ function MatchesLink({ ui, label, count, onClick }) {
   return html`<button type="button" class="action-link" data-ui=${ui} onClick=${onClick}><span>${label}</span><span class="action-link-count">${count}戦 ›</span></button>`;
 }
 
-function FocusCard({ focus, matches, selectedMs, onClear, onContinue, onShowMatches }) {
+// 10戦を終えたときのトロフィー。届かなければブロンズまでの残りを出す
+function TrophyResult({ achieved, onShowTrophies }) {
+  var rank = rankOf(achieved);
+  var bronze = RANKS[RANKS.length - 1];
+  if (!rank) return html`<div class="focus-condition" data-ui="trophy-result">${bronze.label}のトロフィーまで、あと${bronze.min - achieved}戦の達成でした</div>`;
+  return html`<button type="button" class="action-link trophy-result" data-ui="trophy-result" onClick=${onShowTrophies}><span class="trophy-title"><${TrophyIcon} rank=${rank} />${rank.label}のトロフィーを獲得</span><span class="action-link-count">一覧 ›</span></button>`;
+}
+
+function FocusCard({ focus, matches, selectedMs, onClear, onContinue, onShowMatches, trophies, onShowTrophies }) {
   var targets = (matches || []).filter(function (m) { return m.date > focus.since && (!selectedMs || m.ms === selectedMs); });
   var ev = evaluateGoal(focus.goal, targets, FOCUS_SLOTS);
   var marks = ev.marks, achieved = ev.achieved, streak = ev.streak;
   var complete = marks.length >= FOCUS_SLOTS;
   var last = marks[marks.length - 1];
+  var trophy = trophyFrom(focus, selectedMs, ev);
+  useEffect(function () { if (trophy) trophies.award(trophy); }, [trophy && trophy.since, trophy && trophy.title, trophy && trophy.ms]);
   var slots = [];
   for (var j = 0; j < FOCUS_SLOTS; j++) slots.push(marks[j] || null);
   var missed = marks.filter(function (x) { return !x.ok; }).length;
@@ -74,6 +85,7 @@ function FocusCard({ focus, matches, selectedMs, onClear, onContinue, onShowMatc
       if (!x) return html`<span class="focus-mark empty">${k + 1}</span>`;
       return html`<span class=${'focus-mark' + (x.ok ? ' ok' : '')} title=${x.date}>${x.ok ? '✓' : '✗'}</span>`;
     })}</div>
+    ${complete ? html`<${TrophyResult} achieved=${achieved} onShowTrophies=${onShowTrophies} />` : html`<div class="focus-condition">${RANK_RULE}のトロフィー</div>`}
     <div class="focus-caption">${marks.length ? '✓ 達成 / ✗ 未達成。試合ごとに左から埋まります' : '次の試合から、試合ごとに左から埋まります'}</div>
     ${missed > 0 && html`<${MatchesLink} ui="focus-review" label="✗ の試合を見返す" count=${missed} onClick=${review} />`}
     <div class="focus-actions">
@@ -83,7 +95,7 @@ function FocusCard({ focus, matches, selectedMs, onClear, onContinue, onShowMatc
   </div>`;
 }
 
-export function ActionPlanPanel({ plan, selectedMs, modeFiltered, matches, userKey, onShowMatches }) {
+export function ActionPlanPanel({ plan, selectedMs, modeFiltered, matches, userKey, onShowMatches, trophies, onShowTrophies }) {
   var scope = userKey + '|' + (selectedMs || '');
   var focusRef = useState(function () { return { scope: scope, value: loadFocus(userKey, selectedMs) }; });
   var focusState = focusRef[0], setFocusState = focusRef[1];
@@ -107,7 +119,7 @@ export function ActionPlanPanel({ plan, selectedMs, modeFiltered, matches, userK
   if (focus) {
     return html`<${Panel} title=${title}>
       <${FocusCard} focus=${focus} matches=${matches} selectedMs=${selectedMs} onClear=${function () { setFocus(null); }}
-        onContinue=${function () { setFocus(Object.assign({}, focus, { since: focusSince(matches) })); }} onShowMatches=${onShowMatches} />
+        onContinue=${function () { setFocus(Object.assign({}, focus, { since: focusSince(matches) })); }} onShowMatches=${onShowMatches} trophies=${trophies} onShowTrophies=${onShowTrophies} />
     <//>`;
   }
   if (plan.insufficient) {

@@ -73,6 +73,7 @@
 │   ├── firestore/
 │   │   ├── client.go              # Firestoreクライアント初期化
 │   │   ├── notes.go               # メモの読み書き
+│   │   ├── trophies.go            # ミッションのトロフィーの読み書き
 │   │   ├── scores.go              # 戦績（matches）の読み書き
 │   │   ├── tag_partners.go        # 固定相方データの読み書き
 │   │   └── users.go               # ユーザーデータの読み書き
@@ -86,7 +87,8 @@
 │       ├── geoblock.go            # 国別アクセス制限（日本のみ許可）
 │       ├── basicauth.go           # Basic認証ミドルウェア
 │       ├── block403.go            # 403時の一時ブロック管理
-│       └── notes.go               # メモAPI
+│       ├── notes.go               # メモAPI
+│       └── trophies.go            # ミッションのトロフィーAPI
 ├── static/
 │   ├── index.html                 # フロントエンドHTML骨格
 │   ├── styles/                    # CSS（tokens.css に色・文字・余白の定義とライト配色、parts.css に共通部品、他は画面ごと。全16ファイル）
@@ -107,6 +109,7 @@
 │   │   ├── chart-canvas.js        # ChartCanvas・軸/凡例/色ヘルパ
 │   │   ├── popover.js             # 共通ポップオーバー（開閉・外側クリック・Esc）と全画面の層 Layer
 │   │   ├── notes.js               # メモ（取得・書くシート・試合詳細・相性タブの一覧・メモタブ・ホームのピン留め）
+│   │   ├── trophies.js            # ミッションのトロフィー（獲得の記録・一覧）
 │   │   ├── shell.js               # AppShell（絞り込み行を隠す上部バー・本文・下部タブバー・ホーム画面アプリの引っ張り再分析）と下部タブ5種（ホーム・レポート・試合一覧・メモ・その他）、その他画面（再分析・自動更新とパスキーの設定・総合戦歴への入口を含む）
 │   │   ├── parts.js               # 共通部品（Chip/ToggleGroup/Summary/RowList/Notice。Notice は操作ボタン付き）
 │   │   └── report/                # レポート画面（report.js・controls.js・各タブ Pane）
@@ -124,6 +127,7 @@
 │   │   ├── progress.js            # 分析の進み具合の段階判定（読み込み/取得/集計）
 │   │   ├── userkey.js             # ユーザーキーの導出（サーバーの model.UserKey と同じ）
 │   │   ├── notes.js               # メモの純粋ロジック（抽出・下書き・検証・ピン留め・機体の選択肢）
+│   │   ├── trophies.js            # トロフィーの純粋ロジック（段階・一覧の統合・端末への保存）
 │   │   ├── passkey.js             # パスキーの純粋ロジック（登録・解除結果の通知文言・設定行）
 │   │   ├── text.js                # 文字列検索の照合用の正規化（全角半角・大小文字・ひらがなカタカナを区別しない）
 │   │   └── theme.js               # canvas/Chart.js 用に CSS 定義を読む themeReader
@@ -154,6 +158,7 @@
 │   │   ├── progress.test.js       # progress.js テスト
 │   │   ├── userkey.test.js        # userkey.js テスト
 │   │   ├── notes.test.js          # lib/notes.js テスト
+│   │   ├── trophies.test.js       # lib/trophies.js テスト
 │   │   ├── passkey.test.js        # lib/passkey.js テスト
 │   │   ├── text.test.js           # lib/text.js テスト
 │   │   ├── report-export.test.js  # レポート出力（report-export.js）の見出し・名前の不在・サイズのテスト

@@ -7,6 +7,7 @@ import { loadMatchesFromDB } from '../../lib/db.js';
 import { AppShell, MoreView, useTabBadges, useView } from '../shell.js';
 import { SearchView } from '../search.js';
 import { ClassRecordView } from '../classrecord.js';
+import { TrophiesView, useTrophies } from '../trophies.js';
 import { Chip } from '../parts.js';
 import { NoteSheet, NotesView, PinnedNotes, useNotes } from '../notes.js';
 import { msChoices, lastPlayedMs } from '../../lib/notes.js';
@@ -270,6 +271,7 @@ export function Report({ data, userKey, actions }) {
   var count = allMatches ? allMatches.length : null;
   // メモは Report が持つ。書くシートはどの画面からも同じものを開く
   var notes = useNotes(userKey, actions.notes, data);
+  var trophies = useTrophies(userKey, actions.trophies, data);
   var noteChoices = useMemo(function () { return msChoices(msImages, allMatches); }, [msImages, allMatches]);
   var lastMs = useMemo(function () { return lastPlayedMs(allMatches); }, [allMatches]);
   nav.badges = useTabBadges(userKey, { home: count, report: count, search: count }, view);
@@ -282,7 +284,7 @@ export function Report({ data, userKey, actions }) {
       <${PinnedNotes} notes=${notes} myMs=${lastMs} />
       ${modeLabel(mode) && allMatches && allMatches.length && !homeMatches.length
         ? html`<${EmptyMode} scope=${modeLabel(mode)} onReset=${function () { setMode('all'); }} />`
-        : html`<${HomeView} matches=${homeMatches} focusMatches=${allMatches || []} selectedMs=${selectedMs} userKey=${userKey} plan=${homePlan} modeFiltered=${!!modeLabel(mode)} onShowMatches=${showMatches} />`}
+        : html`<${HomeView} matches=${homeMatches} focusMatches=${allMatches || []} selectedMs=${selectedMs} userKey=${userKey} plan=${homePlan} modeFiltered=${!!modeLabel(mode)} onShowMatches=${showMatches} trophies=${trophies} onShowTrophies=${function () { nav.onNavigate('trophies'); }} />`}
       <${NoteSheet} notes=${notes} choices=${noteChoices} />
     </${AppShell}>`;
   }
@@ -302,15 +304,21 @@ export function Report({ data, userKey, actions }) {
 
   if (view === 'classrecord') {
     return html`<${AppShell} nav=${nav} trailing=${reanalyzeButton(actions)} onPull=${pullAction(actions)} canPull=${actions.canReanalyze}>
-      <button type="button" class="search-back" data-ui="classrecord-back" aria-label="その他に戻る" onClick=${function () { nav.onNavigate('more'); }}>
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>その他</button>
+      <${BackToMore} ui="classrecord-back" nav=${nav} />
       <${ClassRecordView} record=${classRecord} analyzedCount=${(allMatches || []).length} />
+    </${AppShell}>`;
+  }
+
+  if (view === 'trophies') {
+    return html`<${AppShell} nav=${nav}>
+      <${BackToMore} ui="trophies-back" nav=${nav} />
+      <${TrophiesView} trophies=${trophies} />
     </${AppShell}>`;
   }
 
   if (view === 'more') {
     return html`<${AppShell} nav=${nav}>
-      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} />
+      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} onTrophies=${function () { nav.onNavigate('trophies'); }} />
     </${AppShell}>`;
   }
 
@@ -354,6 +362,12 @@ export function Report({ data, userKey, actions }) {
     ${pane}
     <${NoteSheet} notes=${notes} choices=${noteChoices} />
   </${AppShell}>`;
+}
+
+// その他の下の画面から戻るボタン
+function BackToMore({ ui, nav }) {
+  return html`<button type="button" class="search-back" data-ui=${ui} aria-label="その他に戻る" onClick=${function () { nav.onNavigate('more'); }}>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>その他</button>`;
 }
 
 // 日付指定で期間内の試合が0件のとき、本文の代わりに出す(絞り込み行は本物のまま残し、期間を変えて戻れる)
@@ -402,7 +416,7 @@ export function Skeleton({ actions, nav }) {
   }
   if (n.view === 'more') {
     return html`<${AppShell} nav=${n}>
-      <${MoreView} shareData=${null} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { n.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { n.onNavigate('classrecord'); }} />
+      <${MoreView} shareData=${null} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { n.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { n.onNavigate('classrecord'); }} onTrophies=${function () { n.onNavigate('trophies'); }} />
     </${AppShell}>`;
   }
   return html`<${AppShell} filters=${filters} tabs=${tabs} nav=${n}>

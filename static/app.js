@@ -1,6 +1,7 @@
 import { html, render } from './htm-preact-standalone.js';
 import { loadMatchesFromDB, saveMatchesToDB, replaceMatchesForUser, clearAllMatches, needsRebuild } from './lib/db.js';
 import { FOCUS_KEY } from './components/report/action-plan.js';
+import { TROPHY_KEY } from './lib/trophies.js';
 import { CLASS_RECORD_KEY, Report, Skeleton } from './components/report/report.js';
 import { VIEW_KEY } from './components/shell.js';
 import { TAB_SEEN_KEY } from './lib/tabseen.js';
@@ -390,8 +391,14 @@ var NOTES_ACTIONS = {
   remove: function (id) { return apiCall('DELETE', '/notes/' + encodeURIComponent(id)); },
 };
 
+var TROPHY_ACTIONS = {
+  available: hasSavedSession,
+  list: function () { return apiCall('GET', '/trophies'); },
+  add: function (t) { return apiCall('POST', '/trophies', t); },
+};
+
 // report/ は app.js を import できない(循環)ため、操作は props で渡す
-var REPORT_ACTIONS = { onReanalyze: reAnalyze, canReanalyze: function () { return !analysisBusy(); }, pullEnabled: STANDALONE, onLogout: logout, onRebuildCache: rebuildCache, autoRefresh: AUTO_REFRESH_ACTIONS, passkey: PASSKEY_ACTIONS, notes: NOTES_ACTIONS };
+var REPORT_ACTIONS = { onReanalyze: reAnalyze, canReanalyze: function () { return !analysisBusy(); }, pullEnabled: STANDALONE, onLogout: logout, onRebuildCache: rebuildCache, autoRefresh: AUTO_REFRESH_ACTIONS, passkey: PASSKEY_ACTIONS, notes: NOTES_ACTIONS, trophies: TROPHY_ACTIONS };
 
 function showSkeleton() {
   var reportEl = document.getElementById('report');
@@ -436,7 +443,7 @@ function setRebuildBackoff(active) {
 function clearUserState() {
   [
     'catalyzer_user_key', 'catalyzer_has_session', ANALYSIS_STARTED_KEY, ANALYSIS_FINISHED_KEY,
-    CLASS_RECORD_KEY, FOCUS_KEY, VIEW_KEY, TAB_SEEN_KEY,
+    CLASS_RECORD_KEY, FOCUS_KEY, TROPHY_KEY, VIEW_KEY, TAB_SEEN_KEY,
   ].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
   try { sessionStorage.removeItem('catalyzer_cred'); } catch (e) {}
 }

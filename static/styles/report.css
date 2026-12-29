@@ -92,3 +92,11 @@ button.action-link:hover { background: var(--accent-a10); }
 .today-cmp .up { color: var(--good); font-weight: 700; }
 .today-cmp .down { color: var(--bad); font-weight: 700; }
 .today-cmp .flat { color: var(--muted); }
+.trophy-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.trophy-icon.gold { color: var(--trophy-gold); }
+.trophy-icon.silver { color: var(--trophy-silver); }
+.trophy-icon.bronze { color: var(--trophy-bronze); }
+.trophy-title { display: inline-flex; align-items: center; gap: 8px; }
+.trophy-result { margin-top: 8px; font-weight: 700; }
+.trophy-counts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 16px; padding: 0; list-style: none; font-size: 0.875rem; }
+.trophy-counts li { display: flex; align-items: center; gap: 6px; }
