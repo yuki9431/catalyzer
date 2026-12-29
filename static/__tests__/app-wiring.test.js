@@ -134,9 +134,15 @@ describe('前の人のセッションを使わない(#826)', function () {
 });
 
 describe('遅れて届いた起動時の /session(#822)', function () {
-  it('ログアウト後か分析中なら、画面を消さずログイン欄も出さない', function () {
+  it('ログアウト後かパスワードでの分析が始まった後なら、画面を消さずログイン欄も出さない', function () {
     var init = src.slice(src.indexOf('(async function initSession()'));
-    assert.match(init, /if \(!loggedOut\(\) && !analysisBusy\(\)\) returnToLogin\(\);/);
-    assert.match(init, /if \(loginForm && !hasLocalData && !loggedOut\(\) && !analysisBusy\(\)\) loginForm\.style\.display = 'block';/);
+    assert.match(init, /function outdated\(\) \{ return loggedOut\(\) \|\| passwordRuns > 0; \}/);
+    assert.match(init, /if \(!outdated\(\)\) returnToLogin\(\);/);
+    assert.match(init, /if \(loginForm && !hasLocalData && !outdated\(\)\) loginForm\.style\.display = 'block';/);
+  });
+  it('入力が揃った分析だけを数え、最初の await より先に進める', function () {
+    var b = body('analyze');
+    assert.ok(b.indexOf('passwordRuns++;') > b.indexOf('を入力してください'));
+    assert.ok(b.indexOf('passwordRuns++;') < b.indexOf('await '));
   });
 });

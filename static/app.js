@@ -559,6 +559,8 @@ function clearRebuildError() {
   if (error && error.dataset.source === 'rebuild') hideNotice();
 }
 
+// パスワードでの分析を始めた回数。起動時の /session が遅れて届いたとき、新しい人の画面を消さないために見る(#822)
+var passwordRuns = 0;
 async function analyze() {
   var username = document.getElementById('username').value;
   var password = document.getElementById('password').value;
@@ -572,6 +574,7 @@ async function analyze() {
     showNotice('error', 'メールアドレスとパスワードを入力してください。');
     return;
   }
+  passwordRuns++;
 
   btn.disabled = true;
   status.style.display = 'block';
@@ -743,6 +746,8 @@ function syncPasskeyConsent() {
 // ページロード時: IndexedDBにmatchesがあれば即時表示
 (async function initSession() {
   var loggedOut = loggedOutSince(runGen);
+  // 分析中かどうかでは見ない。起動時の再構築中に失効が分かったときは、画面を戻す必要がある
+  function outdated() { return loggedOut() || passwordRuns > 0; }
   var cachedUserKey = null;
   var hasSession = false;
   try {
@@ -803,13 +808,12 @@ function syncPasskeyConsent() {
     }).then(function (data) {
       if (!data.valid) {
         // キャッシュ描画済みのレポートを隠し、キーも消して次に開いた人に前ユーザーのレポートを出さない
-        // 応答を待つ間に始まった分析の画面を消さない。セッションでの分析なら自分で失効に気づく(#822)
-        if (!loggedOut() && !analysisBusy()) returnToLogin();
+        if (!outdated()) returnToLogin();
       } else if (!loggedOut() && (!hasLocalData || reloadRun)) {
         analysis.run(function () { return reanalyzeWithSession(true); });
       }
     }).catch(function () {
-      if (loginForm && !hasLocalData && !loggedOut() && !analysisBusy()) loginForm.style.display = 'block';
+      if (loginForm && !hasLocalData && !outdated()) loginForm.style.display = 'block';
     });
   }
 })();

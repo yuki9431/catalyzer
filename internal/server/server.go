@@ -157,6 +157,7 @@ func StartServer() {
 		// ジョブ作成。403 ブロックと lease はログイン成功後に判定する(パスワード無しで登録の有無を返さない)
 		j := pipeline.NewJob()
 		j.AfterLogin = analyzeGate
+		j.PrevSessionToken = getSessionToken(r)
 
 		// remember=true かつセッション暗号化が有効な場合、セッショントークンを生成
 		applyAnalyzeFlags(j, req, session.Enabled())
@@ -172,15 +173,7 @@ func StartServer() {
 
 	// GET /status/{id} → ジョブ状態を返す
 	http.HandleFunc("/status/", func(w http.ResponseWriter, r *http.Request) {
-		id := r.URL.Path[len("/status/"):]
-
-		j, ok := pipeline.GetJob(id)
-		if !ok {
-			sendJSON(w, http.StatusNotFound, map[string]string{"error": "Job not found"})
-			return
-		}
-
-		sendJSON(w, http.StatusOK, statusResponse(j.Snapshot()))
+		handleStatus(w, r, r.URL.Path[len("/status/"):])
 	})
 
 	// POST /cancel/{id} → 実行中のジョブ（スクレイピング）を中断する（ログアウト時などに使用）
@@ -312,6 +305,20 @@ func analyzeGate(userKey string) (release func(), clientErr string) {
 	return func() { releaseManualLease(userKey, owner) }, ""
 }
 
+func handleStatus(w http.ResponseWriter, r *http.Request, id string) {
+	j, ok := pipeline.GetJob(id)
+	if !ok {
+		sendJSON(w, http.StatusNotFound, map[string]string{"error": "Job not found"})
+		return
+	}
+	snap := j.Snapshot()
+	// 別の人がログインできたら、前の人のセッションで設定やログアウトが動かないようにする(#826)。別のタブが付けた新しい Cookie は消さない
+	if snap.LoggedIn && j.PrevSessionToken != "" && getSessionToken(r) == j.PrevSessionToken {
+		clearSessionCookie(w)
+	}
+	sendJSON(w, http.StatusOK, statusResponse(snap))
+}
+
 // statusResponse は GET /status/{id} の応答を組み立てる
 func statusResponse(snap model.JobSnapshot) map[string]interface{} {
 	resp := map[string]interface{}{
@@ -378,9 +385,6 @@ func handleResult(w http.ResponseWriter, r *http.Request, id string) {
 	sessionSaved := j.Remember && j.SessionToken != ""
 	if sessionSaved {
 		setSessionCookie(w, j.SessionToken)
-	} else if getSessionToken(r) != "" {
-		// 保持しないログインの後に、前の人のセッションで設定やログアウトが動かないようにする(#826)
-		clearSessionCookie(w)
 	}
 
 	resp := matchesResponse{

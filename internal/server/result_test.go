@@ -78,46 +78,36 @@ func TestPreliminaryRequiresLogin(t *testing.T) {
 	}
 }
 
-func TestHandleResult_SessionCookie(t *testing.T) {
+func TestHandleStatus_DropsPrevSessionCookie(t *testing.T) {
 	tests := []struct {
-		name       string
-		remember   bool
-		status     model.JobStatus
-		cookie     string // 前の人が残したセッション
-		wantValue  string
-		wantMaxAge int // 0 なら Set-Cookie なし
+		name     string
+		loggedIn bool
+		status   model.JobStatus
+		prev     string // 分析を始めたときの Cookie
+		cookie   string // 今の Cookie
+		want     bool
 	}{
-		{"保持しないログインは前の人の Cookie を消す", false, model.StatusDone, "old", "", -1},
-		{"Cookie が無ければ何も付けない", false, model.StatusDone, "", "", 0},
-		{"保持するログインは新しい Cookie に替える", true, model.StatusDone, "old", "new", sessionMaxAge},
-		{"完了前は触らない", false, model.StatusScraping, "old", "", 0},
-		{"失敗したジョブでは触らない", false, model.StatusError, "old", "", 0},
+		{"ログインできたら前の人の Cookie を消す", true, model.StatusScraping, "old", "old", true},
+		{"ログイン後に失敗しても消す", true, model.StatusError, "old", "old", true},
+		{"ログイン前は消さない", false, model.StatusPending, "old", "old", false},
+		{"ログインに失敗したら消さない", false, model.StatusError, "old", "old", false},
+		{"別のタブが付けた新しい Cookie は消さない", true, model.StatusScraping, "old", "new", false},
+		{"セッションでの再分析は消さない", true, model.StatusScraping, "", "own", false},
+		{"Cookie が無ければ何もしない", true, model.StatusDone, "", "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			j := pipeline.NewJob()
-			j.Status = tt.status
-			j.Report = "[]"
-			j.Remember = tt.remember
-			if tt.remember {
-				j.SessionToken = "new"
-			}
-			req := httptest.NewRequest(http.MethodGet, "/result/"+j.ID, nil)
+			j.Status, j.LoggedIn, j.PrevSessionToken = tt.status, tt.loggedIn, tt.prev
+			req := httptest.NewRequest(http.MethodGet, "/status/"+j.ID, nil)
 			if tt.cookie != "" {
 				req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: tt.cookie})
 			}
 			rec := httptest.NewRecorder()
-			handleResult(rec, req, j.ID)
-
+			handleStatus(rec, req, j.ID)
 			got := rec.Result().Cookies()
-			if tt.wantMaxAge == 0 {
-				if len(got) != 0 {
-					t.Fatalf("Set-Cookie = %v, want none", got)
-				}
-				return
-			}
-			if len(got) != 1 || got[0].Name != sessionCookieName || got[0].Value != tt.wantValue || got[0].MaxAge != tt.wantMaxAge {
-				t.Errorf("Set-Cookie = %v, want value=%q maxAge=%d", got, tt.wantValue, tt.wantMaxAge)
+			if dropped := len(got) == 1 && got[0].Name == sessionCookieName && got[0].MaxAge < 0; dropped != tt.want || len(got) > 1 {
+				t.Errorf("Set-Cookie = %v, want dropped=%v", got, tt.want)
 			}
 		})
 	}
