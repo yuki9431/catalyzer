@@ -181,6 +181,7 @@ export function Report({ data, userKey, actions }) {
       ms_summary: msSummary,
       share_data: shareItems,
       same_cost: lens === 'all' && !selectedMs ? compareSameCost(modeFiltered) : [],
+      same_cost_narrowed: modeFiltered.length < allMatches.length,
       time_of_day: computeTimeOfDay(filtered),
       day_of_week: computeDayOfWeek(filtered),
       daily_trend: computeDailyTrend(filtered, selectedPeriod === 'custom'),
