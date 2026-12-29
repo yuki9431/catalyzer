@@ -129,6 +129,8 @@ describe('前の人のセッションを使わない(#826)', function () {
     assert.doesNotMatch(actions('AUTO_REFRESH_ACTIONS'), /apiCall\(/);
     var pk = actions('PASSKEY_ACTIONS');
     assert.equal(pk.match(/apiCall\(/g).length, 1);
+    [actions('AUTO_REFRESH_ACTIONS'), pk].forEach(function (src) { assert.doesNotMatch(src, /fetch\(/); });
+    assert.match(pk, /remove: function \(\) \{ return sessionCall\('DELETE', '\/passkey'\); \}/);
     assert.match(pk, /if \(hasSavedSession\(\)\) return apiCall\('GET', '\/passkey'\);/);
   });
 });
