@@ -79,6 +79,7 @@ export function createTrophyStore(userKey, api, onChange) {
     saveTrophies(userKey, list);
   }
   async function exchange() {
+    put([]); // 別のタブで増えた未送信分も送る
     if (saved === null) {
       var res = await api.list();
       if (closed || res.status !== 200 || !res.body || res.body.user_key !== userKey || !Array.isArray(res.body.trophies)) return;

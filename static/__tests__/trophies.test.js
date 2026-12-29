@@ -127,6 +127,13 @@ describe('端末とサーバーの突き合わせ', function () {
     await p;
     assert.deepEqual(loadTrophies('a'), []);
   });
+  it('同期を終えた後に別のタブで増えた未送信分も、次の同期で送る', async function () {
+    var s = open();
+    await s.sync();
+    saveTrophies('a', [T3]);
+    await s.sync();
+    assert.deepEqual([server.posts.map(function (t) { return t.ms; }), last.list.length, last.status], [['ジム'], 1, 'synced']);
+  });
   it('別のタブで増えた分を消さない', async function () {
     opts.available = false;
     var s = open();

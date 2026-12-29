@@ -422,10 +422,21 @@ func TestScraping_BurstZeroThrottlesAll(t *testing.T) {
 
 // 詳細ページは並列に取るので、古い試合の応答が遅れることがある。速報に、途中の試合が抜けた並びを渡さない(#408)
 func TestScraping_BatchHasNoGap(t *testing.T) {
+	t.Run("並列", testBatchHasNoGap)
+	t.Run("直列", func(t *testing.T) {
+		t.Setenv("SCRAPER_BURST_COUNT", "0") // 1件ずつ増えるので、同じ分の片方だけの状態を必ず通る
+		testBatchHasNoGap(t)
+	})
+}
+
+func testBatchHasNoGap(t *testing.T) {
 	t.Setenv("SCRAPER_THROTTLE_DELAY_MS", "0")
 	orig := http.DefaultTransport
-	site := newSite([]string{"2026/10/03"}, 12, 12, 4)
-	site.slowDetail = "d0-m09" // 古い順で3番目
+	site := &fakeSite{dates: []string{"2026/10/03"}, perPage: 12}
+	for i := 0; i < 12; i++ {
+		site.hours = append(site.hours, fmt.Sprintf("17:%02d", 50-i/2*4)) // 2試合ずつ同じ分
+	}
+	site.slowDetail = "d0-m07" // 古い順で5番目
 	http.DefaultTransport = site
 	t.Cleanup(func() { http.DefaultTransport = orig })
 	jar, _ := cookiejar.New(nil)
@@ -442,6 +453,9 @@ func TestScraping_BatchHasNoGap(t *testing.T) {
 	}
 	want := site.oldestFirstIDs()
 	for _, b := range batches {
+		if len(b)/4%2 != 0 {
+			t.Errorf("速報(%d 試合)が、同じ分の片方だけを含む", len(b)/4)
+		}
 		for i := 0; i < len(b)/4; i++ {
 			if b[i*4].MatchID != want[i] {
 				t.Fatalf("速報(%d 試合)の古い順で %d 番目が抜けている", len(b)/4, i+1)
