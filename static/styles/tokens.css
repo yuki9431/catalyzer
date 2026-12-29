@@ -20,7 +20,7 @@
   --shadow-modal: 0 16px 48px rgba(0,0,0,.5);
   --bg-glow: #14222c;
   --text-dim: var(--muted);
-  --input-border: var(--line);
+  --input-border: #74828f;
   --on-accent: #06222f;
   --danger: #d32f2f;
   --on-danger: #ffffff;
@@ -68,7 +68,7 @@
   --gantt-team-ally: rgba(94,198,242,.07);
   --gantt-team-enemy: rgba(255,141,128,.07);
   --gantt-deathline: rgba(255,141,128,.45);
-  --gantt-ex: #5f6a75;
+  --gantt-ex: #74828f;
   --gantt-f: #ff9e7a;
   --gantt-s: #5ec6f2;
   --gantt-e: #6fdc9f;
@@ -124,6 +124,7 @@
   --shadow-modal: 0 16px 48px rgba(0,0,0,.2);
   --bg-glow: #e6eef2;
   --on-accent: #ffffff;
+  --input-border: #6f7b87;
   --danger: #c62828;
   --on-danger: #ffffff;
   --accent-a10: rgba(10,108,153,.1);
@@ -151,7 +152,7 @@
   --gantt-team-ally: rgba(10,108,153,.08);
   --gantt-team-enemy: rgba(166,42,26,.07);
   --gantt-deathline: rgba(166,42,26,.4);
-  --gantt-ex: #99a2aa;
+  --gantt-ex: #6f7b87;
   --gantt-f: #c2541f;
   --gantt-s: #0a6c99;
   --gantt-e: #13803f;

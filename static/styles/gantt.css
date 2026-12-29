@@ -21,6 +21,7 @@
 .gantt-bar { position: absolute; top: 0; height: 100%; border-radius: 3px; min-width: 2px; }
 .gantt-bar.gantt-ex, .gantt-bar.gantt-ov { z-index: 1; }
 .gantt-bar.gantt-f, .gantt-bar.gantt-s, .gantt-bar.gantt-e, .gantt-bar.gantt-ov-on { z-index: 2; }
+/* 撃墜の印は帯と色が近いので、背景色で縁取る(.gantt-death) */
 /* 帯・凡例スウォッチ共通の色 */
 .gantt-ex { background: var(--gantt-ex); }
 .gantt-f { background: var(--gantt-f); }
@@ -30,7 +31,7 @@
 .gantt-ov-on { background: var(--gantt-ov-on); }
 /* 発動タイミングの菱形（覚醒・OL）。色は .gantt-{f,s,e,ov-on} を流用 */
 .gantt-diamond { position: absolute; top: 50%; width: 9px; height: 9px; transform: translate(-50%, -50%) rotate(45deg); border-radius: 1px; z-index: 3; box-shadow: 0 0 0 1px var(--gantt-diamond-ring); }
-.gantt-death { position: absolute; top: 50%; transform: translate(-50%, -50%); color: var(--terrible); font-weight: 800; font-size: 0.875rem; z-index: 3; text-shadow: 0 0 2px var(--bg); pointer-events: none; }
+.gantt-death { position: absolute; top: 50%; transform: translate(-50%, -50%); color: var(--terrible); font-weight: 800; font-size: 0.875rem; z-index: 3; text-shadow: 1px 0 var(--bg), -1px 0 var(--bg), 0 1px var(--bg), 0 -1px var(--bg), 1px 1px var(--bg), -1px -1px var(--bg), 1px -1px var(--bg), -1px 1px var(--bg); pointer-events: none; }
 /* ui-check の inview（elementFromPoint）で拾うため pointer-events は auto */
 .gantt-ov-hit { position: absolute; top: 50%; box-sizing: border-box; width: 20px; height: 20px; transform: translate(-50%, -50%); border: 2px solid var(--terrible); border-radius: 50%; background: var(--terrible-a15); z-index: 4; pointer-events: auto; }
 .gantt-death-hit { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 20px; height: 20px; border: 2px solid var(--terrible); border-radius: 50%; background: var(--terrible-a15); line-height: 1; text-shadow: none; z-index: 4; pointer-events: auto; }

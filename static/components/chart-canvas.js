@@ -90,6 +90,11 @@ export function winRateColors(cssVar, values, midColor) {
   return values.map(function (v) { return v >= 60 ? cssVar('--win-a70') : v < 50 ? cssVar('--terrible-a70') : midColor; });
 }
 
+// 薄い塗りだけでは背景と見分けにくいので、棒の縁を同じ系統の濃い色で描く
+export function winRateBorders(cssVar, values) {
+  return values.map(function (v) { return v >= 60 ? cssVar('--great') : v < 50 ? cssVar('--terrible') : cssVar('--accent-2'); });
+}
+
 export function xAxis(cssVar, ticks, extra) {
   return Object.assign({
     ticks: Object.assign({ color: cssVar('--chart-text-sub') }, ticks),
@@ -167,7 +172,7 @@ export function winRateComboConfig(cssVar, o) {
     data: {
       labels: o.labels,
       datasets: [
-        { label: '勝率 (%)', data: o.winRates, backgroundColor: winRateColors(cssVar, o.winRates, cssVar('--accent-2-a30')), borderWidth: 0, yAxisID: 'y' },
+        { label: '勝率 (%)', data: o.winRates, backgroundColor: winRateColors(cssVar, o.winRates, cssVar('--accent-2-a30')), borderColor: winRateBorders(cssVar, o.winRates), borderWidth: 1, yAxisID: 'y' },
         line,
       ],
     },

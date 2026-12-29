@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { canvasFont, winRateColors, winRateComboConfig } from '../components/chart-canvas.js';
+import { canvasFont, winRateBorders, winRateColors, winRateComboConfig } from '../components/chart-canvas.js';
 
 const token = (n) => n;
 const base = { labels: ['a', 'b'], winRates: [60, 40], matches: [3, 4] };
@@ -9,6 +9,7 @@ const base = { labels: ['a', 'b'], winRates: [60, 40], matches: [3, 4] };
 describe('winRateColors', () => {
   it('60以上は win、50未満は terrible、他は中間色', () => {
     assert.deepEqual(winRateColors(token, [60, 59.9, 50, 49.9], 'mid'), ['--win-a70', 'mid', 'mid', '--terrible-a70']);
+    assert.deepEqual(winRateBorders(token, [60, 59.9, 50, 49.9]), ['--great', '--accent-2', '--accent-2', '--terrible']);
   });
 });
 
