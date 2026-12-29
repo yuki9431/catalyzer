@@ -1,8 +1,9 @@
 import { html } from '../../htm-preact-standalone.js';
 import { themeReader } from '../../lib/theme.js';
 import { clampMetric } from '../../analysis/stats.js';
-import { colorBursts, colorDE, colorDeaths, colorDmgGiven, colorDmgTaken, colorExDmg, colorKD, colorKills, colorPct, signed } from '../../lib/format.js';
+import { colorBursts, colorDE, colorDeaths, colorDmgGiven, colorDmgTaken, colorExDmg, colorKD, colorKills, colorPct, pct, signed } from '../../lib/format.js';
 import { Panel, SortableTable, SubSection, Table, Tips } from '../ui.js';
+import { ENOUGH } from '../../analysis/ms-compare.js';
 import { useThemeName } from '../chart-canvas.js';
 import { CompareRadar, WinRateRowList } from '../charts.js';
 
@@ -69,6 +70,28 @@ function BasicLensSection({ basic, pattern, lens }) {
   </div>`;
 }
 
+// どの機体を練習するかの一言。試合の少ない機体は判断を保留する
+function adviceTips(g) {
+  var a = g.advice, tips = [];
+  if (a.best) tips.push('コスト' + g.cost + 'では**' + a.best + '**の勝率が最も高く出ています');
+  if (a.close) tips.push('コスト' + g.cost + 'で20戦以上乗った機体の勝率に、大きな差はありません');
+  if (a.few) tips.push('**' + a.few.ms + '**は' + a.few.matches + '戦と少ないので、あと' + a.few.more + '戦ほど乗ってから判断するのがおすすめです');
+  return tips;
+}
+
+function SameCostCompare({ groups }) {
+  return html`<div data-ui="same-cost"><${Panel} title="同じコストの機体を比べる">
+    ${groups.map(function (g) {
+      return html`<h3>コスト${g.cost}</h3>
+        <${WinRateRowList} entries=${g.rows.map(function (r) {
+          return { name: r.ms, winRate: r.adjusted, sub: r.matches + '戦・実際の勝率 ' + pct(r.win_rate) + (r.recent !== null ? '・直近' + ENOUGH + '戦 ' + pct(r.recent) : '') + '・与被ダメ比 ' + r.dmg_efficiency.toFixed(2) };
+        })} />
+        <${Tips} tips=${adviceTips(g)} />`;
+    })}
+    <p class="more-lead">右の数字は、試合の少ない機体が極端な順位にならないように補正した勝率です。試合が少ないほど、同じコスト全体の勝率に近づけています。</p>
+  <//></div>`;
+}
+
 // 機体別の勝率比較に並べる最低試合数
 var msCompareMinMatches = 10;
 
@@ -112,5 +135,7 @@ export function OverviewPane({ pd, selectedMs, lens, frontendData, msNational })
         <${SortableTable} headers=${['機体名', '試合', '勝率', '全国平均']} rows=${msTableRows} defaultLimit=${10} />
       <//>
     <//>`}
+
+    ${frontendData.same_cost && frontendData.same_cost.length > 0 && html`<${SameCostCompare} groups=${frontendData.same_cost} />`}
   </div>`;
 }

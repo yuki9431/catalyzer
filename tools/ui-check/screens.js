@@ -293,6 +293,8 @@ var SCREEN_DEFS = [
   { id: 'classrecord', viewport: D, full: true, start: 'report',
     ops: [goTab('その他'), { click: ['[data-ui="more-classrecord"] button'] }, { wait: ['h2', '通算記録'] }],
     required: [[CURRENT, 'その他'], ['[data-ui="classrecord-back"]', 'その他'], REANALYZE_BTN, ['[data-ui="summary-hero"]', '通算勝率'], ['h2', 'クラスマッチG戦績'], ['h2', '通算記録']] },
+  { id: 'mobile-report-same-cost', viewport: M, full: true, start: 'report', ops: [{ wait: ['[data-ui="same-cost"]'] }],
+    required: [['[data-ui="same-cost"] h3', 'コスト', 3], ['[data-ui="same-cost"] [data-ui="row-list"] li', '実際の勝率', 6], ['[data-ui="same-cost"]', '戦ほど乗ってから判断']] },
   { id: 'mobile-report-overview', viewport: M, full: true, start: 'report', ops: [{ wait: ['[data-ui="report-scope"]'] }, { scrollBy: [600] }, { wait: COLLAPSED }],
     required: [['[data-ui="tab"][aria-selected="true"]', '総合']].concat(SUMMARY('overview')),
     inview: [ACTIVE_TAB], outview: FILTERS, absent: [['[data-ui="reanalyze-button"]']], fixedMax: 120,

@@ -12,6 +12,7 @@
 - 勝率・与被ダメ比・K/D比・EXダメージなどをタブごとの要約と行リストで見られるレポート
 - 勝利時/敗北時の傾向比較（レーダーチャート）
 - 機体別の勝率比較（全国平均と比較）
+- 同じコストの自分の機体の比較（試合の少なさを補正した勝率・直近20戦・与被ダメ比と、どれを練習するかの一言）
 - 各分析の要点（時間帯・曜日・シーズン・覚醒・先落ち/後落ちなどの数値比較）
 
 ### 立ち回り
@@ -96,6 +97,7 @@
 │   │   ├── stats.js               # 統計分析関数（時間帯/曜日/敵相性等）
 │   │   ├── patterns.js            # 試合の展開（負け筋）の定義一覧（ミッション判定・試合一覧が共用）
 │   │   ├── coach.js               # 勝率アップミッションの診断
+│   │   ├── ms-compare.js          # 同じコストの自分の機体を比べる
 │   │   ├── today.js               # 今日(無ければ最後に遊んだ日)と前回プレイした日の比較
 │   │   ├── report-export.js       # AIエージェントに渡すレポート（期間・機体で絞った集計の Markdown。固定相方以外の名前は出さない）
 │   │   └── classrecord.js         # 通算戦績の整形（通算K/D）
@@ -130,6 +132,7 @@
 │   ├── __tests__/                 # JSユニットテスト（Node.js組み込みテストランナー。contrast.test はダーク・ライトのコントラスト、typography.test は14px 下限を検査）
 │   │   ├── stats.test.js          # stats.js テスト
 │   │   ├── coach.test.js          # coach.js テスト
+│   │   ├── ms-compare.test.js     # ms-compare.js テスト
 │   │   ├── patterns.test.js       # patterns.js テスト
 │   │   ├── streak.test.js         # 連勝数（match.js の winStreaks）テスト
 │   │   ├── today.test.js          # today.js テスト
