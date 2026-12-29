@@ -43,7 +43,7 @@ function EnemyByGradePanel({ bands }) {
   return html`<${Panel} title="相手の階級ごとの敵機">
     <${ToggleGroup} options=${bands.map(function (b) { return { value: b.key, label: b.label }; })} value=${band.key} onChange=${state[1]} label="相手の階級" ui="enemy-grade" />
     <${WinRateRowList} entries=${entries} />
-    <${Tips} tips=${['負けた数の多い順に' + ENEMY_BY_GRADE_MAX + '機まで（3試合以上）', '相手2人の階級の平均で分けています。∞は2人とも∞の試合です']} />
+    <${Tips} tips=${['負けた数の多い順に' + ENEMY_BY_GRADE_MAX + '機まで（3試合以上。同じなら試合数の多い順）', '相手2人の階級の平均で分けています。∞は2人とも∞の試合です。階級が分からない試合は含めていません']} />
   <//>`;
 }
 
@@ -178,7 +178,7 @@ export function MatchupPane({ frontendData, lens, notes, selectedMs, lastMs }) {
 
     ${frontendData.opponent_grade && html`<${OpponentGradePanel} data=${frontendData.opponent_grade} />`}
 
-    ${frontendData.enemy_by_grade.length > 0 && html`<${EnemyByGradePanel} bands=${frontendData.enemy_by_grade} />`}
+    ${frontendData.enemy_by_grade && frontendData.enemy_by_grade.length > 0 && html`<${EnemyByGradePanel} bands=${frontendData.enemy_by_grade} />`}
 
     ${partnerData && partnerData.length > 0 && html`<${Panel} title="僚機との相性">
       <${WinRateRowList} entries=${partnerEntries} />
@@ -203,7 +203,7 @@ export function MatchupPane({ frontendData, lens, notes, selectedMs, lastMs }) {
 
     ${frontendData.partner_cost_grade && html`<${Panel} title="相方のコストと相手の階級">
       <${WinRateHeatmap} table=${frontendData.partner_cost_grade} corner="相方＼相手" />
-      <${Tips} tips=${['相手2人の階級の平均で分けています。階級が分からない試合は含めていません']} />
+      <${Tips} tips=${['相手2人の階級の平均で分けています。階級が分からない試合は含めていません', '試合数の少ないマスは勝率が大きく振れます']} />
     <//>`}
   </div>`;
 }

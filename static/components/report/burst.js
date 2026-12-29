@@ -1,5 +1,5 @@
 import { html } from '../../htm-preact-standalone.js';
-import { Panel } from '../ui.js';
+import { Panel, Tips } from '../ui.js';
 import { BurstCountContent, BurstCrossContent, BurstEndDeathContent, BurstTimingContent, BurstTypeContent, OverlimitContent, WinRateBarChart, WinRateHeatmap } from '../charts.js';
 
 export function BurstPane({ frontendData }) {
@@ -26,6 +26,7 @@ export function BurstPane({ frontendData }) {
 
     ${frontendData.burst_deaths && html`<${Panel} title="覚醒回数と被撃墜数">
       <${WinRateHeatmap} table=${frontendData.burst_deaths} corner="覚醒＼被撃墜" />
+      <${Tips} tips=${['試合経過が取れていない試合は含めていません', '試合数の少ないマスは勝率が大きく振れます']} />
     <//>`}
 
     ${typeItems.length > 0 && html`<${Panel} title="覚醒タイプ別傾向">

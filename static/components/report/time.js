@@ -3,6 +3,8 @@ import { colorDE, colorPct } from '../../lib/format.js';
 import { Panel, SortableTable, SubSection, Table, Tips } from '../ui.js';
 import { DailyTrendChart, DayOfWeekChart, SeasonChart, TimeOfDayChart, WinRateRowList } from '../charts.js';
 
+var FEW_MATCHES = 10;
+
 export function TimePane({ pd }) {
   var time = pd.time_of_day, dow = pd.day_of_week, daily = pd.daily_trend, seasons = pd.season || [];
   var timeRows = time && time.hours ? time.hours.map(function (h) {
@@ -28,8 +30,8 @@ export function TimePane({ pd }) {
       <//>
     <//>`}
     ${afterLosses.length > 1 && html`<${Panel} title="連敗した後の勝率">
-      <${WinRateRowList} entries=${afterLosses.map(function (r) { return { name: r.label, winRate: r.win_rate, matches: r.matches }; })} />
-      <${Tips} tips=${['同じ日（朝5時区切り）の中で、直前まで続けて負けた数で分けています', '連敗は、機体や対戦形式の絞り込みに関わらず全試合で数えます']} />
+      <${WinRateRowList} entries=${afterLosses.map(function (r) { return { name: r.label, winRate: r.win_rate, sub: r.matches + '試合' + (r.matches < FEW_MATCHES ? '（少ない）' : '') }; })} />
+      <${Tips} tips=${['同じ日（朝5時区切り）の中で、直前まで続けて負けた数で分けています。その日の最初の試合は「直前に負けなし」に入ります', '連敗は、機体や対戦形式の絞り込みに関わらず全試合で数えます']} />
     <//>`}
     ${dow && dow.days && dow.days.length > 0 && html`<${Panel} title="曜日別の勝率">
       <${DayOfWeekChart} days=${dow.days} />

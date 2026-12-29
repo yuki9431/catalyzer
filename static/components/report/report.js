@@ -180,7 +180,7 @@ export function Report({ data, userKey, actions }) {
       ms_summary: msSummary,
       share_data: shareItems,
       time_of_day: computeTimeOfDay(filtered),
-      after_losses: computeAfterLosses(filtered, periodFiltered),
+      after_losses: computeAfterLosses(filtered, allMatches),
       day_of_week: computeDayOfWeek(filtered),
       daily_trend: computeDailyTrend(filtered, selectedPeriod === 'custom'),
       season: computeSeason(filtered),
@@ -334,8 +334,7 @@ export function Report({ data, userKey, actions }) {
   } else if (activeTab === 'matchup') {
     pane = html`<${MatchupPane} frontendData=${frontendData} lens=${lens} notes=${notes} selectedMs=${selectedMs} lastMs=${lastMs} />`;
   } else if (activeTab === 'time') {
-    var timePd = { time_of_day: frontendData.time_of_day, day_of_week: frontendData.day_of_week, daily_trend: frontendData.daily_trend, season: frontendData.season };
-    pane = html`<${TimePane} pd=${timePd} />`;
+    pane = html`<${TimePane} pd=${frontendData} />`;
   } else {
     pane = html`<${OverviewPane} pd=${fePd} selectedMs=${selectedMs} lens=${lens} frontendData=${frontendData} msNational=${msNational || {}} />`;
   }

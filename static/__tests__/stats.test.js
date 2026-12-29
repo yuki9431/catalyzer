@@ -466,8 +466,6 @@ describe('computeDmgContribution', function () {
   });
 });
 
-// --- computeTeamDeathsImpact ---
-
 // --- クロス集計 ---
 
 function withGrade(o1, o2, over) { return makeMatch(Object.assign({ opponent1_grade: o1, opponent2_grade: o2 }, over)); }
@@ -487,6 +485,11 @@ describe('computeEnemyByGrade', function () {
       { ms: 'C', matches: 6, losses: 2, win_rate: 66.7 },
     ]);
     assert.deepEqual(r[1].enemies, [{ ms: 'A', matches: 3, losses: 0, win_rate: 100 }]);
+  });
+  it('負けた数が同じなら試合数の多い順(勝ち試合だけに絞ったときも名前順にならない)', function () {
+    var ms = [0, 1, 2].map(function () { return withGrade(41, 41, { opponent1_ms: 'A', opponent2_ms: 'A' }); });
+    for (var i = 0; i < 5; i++) ms.push(withGrade(41, 41, { opponent1_ms: 'Z', opponent2_ms: 'Z' }));
+    assert.deepEqual(computeEnemyByGrade(ms)[0].enemies.map(function (e) { return e.ms; }), ['Z', 'A']);
   });
   it('階級が分からない試合だけなら空', function () {
     assert.deepEqual(computeEnemyByGrade([makeMatch({}), makeMatch({}), makeMatch({})]), []);
@@ -534,6 +537,8 @@ describe('computeAfterLosses', function () {
     assert.deepEqual(rows(computeAfterLosses([ms[2]], ms)), [[2, 1, 100]]);
   });
 });
+
+// --- computeTeamDeathsImpact ---
 
 describe('computeTeamDeathsImpact', function () {
   function findGroup(result, self) {

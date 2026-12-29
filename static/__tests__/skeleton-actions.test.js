@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
+import { BurstPane } from '../components/report/burst.js';
+import { TimePane } from '../components/report/time.js';
 
 // Skeleton は actions.onLogout を参照する。渡し忘れは空期間表示で TypeError になる(#424)
 // AppShell は nav.view を参照し、MoreView は onLogout を呼ぶ。渡し忘れは描画・操作時の TypeError になる(#412)
@@ -118,5 +120,22 @@ describe('Skeleton', () => {
     });
     assert.ok(found >= 1);
     assert.deepStrictEqual(bad, []);
+  });
+});
+
+describe('レポートの集計の受け渡し', () => {
+  var read = function (f) { return fs.readFileSync(new URL('../components/report/' + f, import.meta.url), 'utf8'); };
+  it('連敗は、期間で切る前の全試合から数える(開始日の最初の試合が「負けなし」にならない)', () => {
+    assert.match(read('report.js'), /after_losses: computeAfterLosses\(filtered, allMatches\)/);
+  });
+  it('時間帯タブは集計をそのまま受け取る(項目を並べ直すと、足した集計が画面に出ない)', () => {
+    assert.match(read('report.js'), /<\$\{TimePane\} pd=\$\{frontendData\} \/>/);
+  });
+  it('0件に絞ると集計の項目が無いので、相性タブは有無を確かめてから読む', () => {
+    var src = read('matchup.js');
+    ['enemy_by_grade', 'partner_cost_grade', 'opponent_grade'].forEach(function (k) { assert.ok(src.includes('${frontendData.' + k + ' && '), k); });
+  });
+  it('時間帯・覚醒タブは集計の項目が無くても描ける', () => {
+    [TimePane({ pd: {} }), BurstPane({ frontendData: {} })].forEach(function (v) { assert.ok(v); });
   });
 });

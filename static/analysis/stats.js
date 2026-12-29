@@ -413,7 +413,7 @@ export function computeEnemyByGrade(matches, minMatches) {
     var enemies = Object.keys(byEnemy).filter(function (ms) { return byEnemy[ms].length >= minMatches; }).map(function (ms) {
       return { ms: ms, matches: byEnemy[ms].length, losses: jsWinsLosses(byEnemy[ms])[1], win_rate: round1(jsWinRate(byEnemy[ms])) };
     });
-    enemies.sort(function (a, b) { return b.losses - a.losses || a.win_rate - b.win_rate || (a.ms < b.ms ? -1 : 1); });
+    enemies.sort(function (a, b) { return b.losses - a.losses || b.matches - a.matches || (a.ms < b.ms ? -1 : 1); });
     return { key: b.key, label: b.label, enemies: enemies };
   }).filter(function (r) { return r.enemies.length > 0; });
 }
@@ -439,7 +439,7 @@ function crossTable(matches, rows, cols, rowOf, colOf) {
 
 // 相方のコスト×相手の階級
 export function computePartnerCostGrade(matches) {
-  var costs = [3000, 2500, 2000, 1500].map(function (c) { return { key: c, label: COST_LABEL[c] }; });
+  var costs = [3000, 2500, 2000, 1500].map(function (c) { return { key: c, label: String(c) }; });
   return crossTable(matches, costs, PARTNER_GRADE_BANDS, function (m) { return COST_LABEL[m.partner_cost] ? m.partner_cost : null; }, opponentCoarseBand);
 }
 
@@ -463,7 +463,7 @@ export function computeAfterLosses(matches, played) {
     before.set(m, losses);
     losses = m.win ? 0 : losses + 1;
   });
-  return ['連敗なし', '1敗の後', '2連敗の後', '3連敗の後', '4連敗以上の後'].map(function (label, n) {
+  return ['直前に負けなし', '1敗の後', '2連敗の後', '3連敗の後', '4連敗以上の後'].map(function (label, n) {
     var ms = matches.filter(function (m) { return Math.min(before.get(m), MAX) === n; });
     return { losses: n, label: label, matches: ms.length, win_rate: round1(jsWinRate(ms)) };
   }).filter(function (r) { return r.matches > 0; });
