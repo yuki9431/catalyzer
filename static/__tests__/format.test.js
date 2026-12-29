@@ -1,6 +1,23 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { pct, num, cellValue, cellDisplay, wrMark, wrTone, wrBarTone, signed, sortNumber, isTimeUp, TIMEUP_SEC } from '../lib/format.js';
+import { pct, countOf, ratio, num, cellValue, cellDisplay, wrMark, wrTone, wrBarTone, signed, sortNumber, isTimeUp, TIMEUP_SEC } from '../lib/format.js';
+
+// --- 勝率以外の割合 ---
+
+describe('countOf / ratio', function () {
+  it('% を付けない', function () {
+    assert.equal(countOf(39, 60), '39 / 60試合');
+    assert.equal(countOf(0, 60), '0 / 60試合');
+    assert.equal(ratio(52.3), '0.52');
+    assert.equal(ratio(0), '0.00');
+    assert.equal(ratio(100), '1.00');
+  });
+  it('分からない値は -', function () {
+    assert.equal(countOf(null, 60), '-');
+    assert.equal(countOf(3, null), '-');
+    assert.equal(ratio(null), '-');
+  });
+});
 
 // --- pct ---
 
