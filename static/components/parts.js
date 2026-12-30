@@ -51,7 +51,7 @@ export function RowList({ rows, onSelect }) {
       var op = r.href
         ? html`<a class=${cls} href=${r.href} target="_blank" rel="noopener noreferrer">${body}</a>`
         : onSelect
-          ? html`<button type="button" class=${cls} aria-expanded=${r.expand !== undefined ? !!r.expand : undefined} onClick=${function () { onSelect(r.key); }}>${body}</button>`
+          ? html`<button type="button" class=${cls} disabled=${!!r.disabled} aria-expanded=${r.expand !== undefined ? !!r.expand : undefined} onClick=${function () { onSelect(r.key); }}>${body}</button>`
           : html`<div class="ui-row-body">${body}</div>`;
       return html`<li key=${r.key} class="ui-row">${op}${r.expand}</li>`;
     })}
