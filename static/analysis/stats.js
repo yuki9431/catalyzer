@@ -399,13 +399,13 @@ export function computeOpponentGrade(matches) {
   return { by_partner: byPartner, partners: partners, unknown: matches.length - known.length };
 }
 
-// 都道府県。公式サイトの表記の「都・府・県」の有無によらないよう、先頭の文字で照合する
+// 都道府県。公式サイトの表記に「都・府・県」が付くかは未確認なので、どちらでも照合する
 var URBAN_PREFS = '東京 神奈川 埼玉 千葉 愛知 京都 大阪 兵庫 福岡'.split(' ');
 var RURAL_PREFS = '北海道 青森 岩手 宮城 秋田 山形 福島 茨城 栃木 群馬 新潟 富山 石川 福井 山梨 長野 岐阜 静岡 三重 滋賀 奈良 和歌山 鳥取 島根 岡山 広島 山口 徳島 香川 愛媛 高知 佐賀 長崎 熊本 大分 宮崎 鹿児島 沖縄'.split(' ');
 
 // 都道府県でない値は null(都市部にも地方にも数えない)
 function regionArea(region) {
-  function hit(p) { return region.indexOf(p) === 0; }
+  function hit(p) { return region === p || (region.length === p.length + 1 && region.indexOf(p) === 0 && '都府県'.indexOf(region[p.length]) >= 0); }
   return URBAN_PREFS.some(hit) ? '都市部' : RURAL_PREFS.some(hit) ? '地方' : null;
 }
 
@@ -439,6 +439,7 @@ export function computeOpponentRegion(matches) {
     areas: rows(byArea).sort(function (a) { return a.name === '都市部' ? -1 : 1; }),
     regions: rows(byRegion).sort(function (a, b) { return b.matches - a.matches || (a.name < b.name ? -1 : 1); }),
     unknown: unknown,
+    other: Array.from(byRegion.keys()).some(function (name) { return !regionArea(name); }),
   };
 }
 

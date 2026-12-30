@@ -358,9 +358,14 @@ describe('computeOpponentRegion', function () {
     assert.deepEqual(computeOpponentRegion(ms).areas, [row('都市部', 2, 3, 50), row('地方', 2, 2, 50)]);
   });
   it('都・府・県の無い表記でも分け、都道府県でない値は都市部にも地方にも入れない', function () {
-    var r = computeOpponentRegion([m(true, '京都', '香川', 'ab'), m(true, '-', '海外', 'cd')]);
+    var r = computeOpponentRegion([m(true, '京都', '香川', 'ab'), m(true, '-', '福岡市', 'cd'), m(true, '福島区', '東京都港区', 'ef')]);
     assert.deepEqual(r.areas, [row('都市部', 1, 1, 100), row('地方', 1, 1, 100)]);
-    assert.equal(r.regions.length, 4);
+    assert.deepEqual([r.regions.length, r.other], [6, true]);
+  });
+  it('同じ名前の相手は、何試合当たっても1人と数える', function () {
+    var r = computeOpponentRegion([m(false, '香川県', '東京都', 'ab'), m(false, '香川県', '東京都', 'ac')]);
+    assert.deepEqual(r.regions, [row('東京都', 2, 2, 0), row('香川県', 2, 1, 0)]);
+    assert.equal(r.other, false);
   });
   it('47都道府県を全て都市部か地方に分ける', function () {
     var all = '北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県'.split(' ');
