@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {
   sanitizeNotes, notesForEnemy, notesForMatch, hasNoteForMatch, groupByMs, notesByTab, tabCounts,
   noteTargetLabel, defaultDraft, draftFromNote, draftToRequest, textLength, validateDraft, canAddEnemy, enemyOptions, pinnedCount, swipeAxis, swipeOffset, swipeOpens, createTapGuard,
-  upsertNote, removeNoteById, msChoices, searchNotes, loadDecision, responseOutcome, matchEnemies, pinnedNotes, canPinMore, lastPlayedMs,
+  upsertNote, removeNoteById, msChoices, searchNotes, loadDecision, responseOutcome, matchEnemies, pinnedNotes, canPinMore, lastPlayedMs, needsSaveAsk, saveAskText, splitDrafts,
 } from '../lib/notes.js';
 import { Notice } from '../components/parts.js';
 import { matchDraft, todayDraft, homeDraft, PinnedNotes, NoteItem, NotesView } from '../components/notes.js';
@@ -34,9 +34,9 @@ describe('sanitizeNotes', () => {
     assert.deepStrictEqual(sanitizeNotes([{ id: 'a', text: 'x', enemies: 'A' }])[0].enemies, []);
     assert.deepStrictEqual(sanitizeNotes([{ id: 'a', text: 'x' }])[0].enemies, []);
   });
-  it('出力のキーは9つだけ(旧項目を持ち越さない)。僚機の欠けは空', () => {
+  it('出力のキーは10だけ(旧項目を持ち越さない)。僚機の欠けは空', () => {
     var out = sanitizeNotes([{ id: 'a', text: 'x', enemies: ['A'], extra: 1 }])[0];
-    assert.deepStrictEqual(Object.keys(out).sort(), ['created_at', 'date', 'enemies', 'id', 'my_ms', 'partner_ms', 'pinned', 'text', 'updated_at']);
+    assert.deepStrictEqual(Object.keys(out).sort(), ['created_at', 'date', 'draft', 'enemies', 'id', 'my_ms', 'partner_ms', 'pinned', 'text', 'updated_at']);
     assert.strictEqual(out.partner_ms, '');
     assert.strictEqual(sanitizeNotes([{ id: 'a', text: 'x', partner_ms: 'P' }])[0].partner_ms, 'P');
   });
@@ -207,7 +207,8 @@ describe('draft', () => {
   it('draftFromNote は編集できる項目と id だけで、敵機は複製する', () => {
     var n = note({ my_ms: 'X', partner_ms: 'P', pinned: true });
     var d = draftFromNote(n);
-    assert.deepStrictEqual(d, { id: 'n1', text: 'メモ', enemies: ['A'], my_ms: 'X', partner_ms: 'P', date: '', pinned: true });
+    assert.deepStrictEqual(d, { id: 'n1', text: 'メモ', enemies: ['A'], my_ms: 'X', partner_ms: 'P', date: '', pinned: true, draft: false });
+    assert.strictEqual(draftFromNote(note({ draft: true })).draft, true);
     assert.notStrictEqual(d.enemies, n.enemies);
   });
   it('draftToRequest は CRLF を LF にし前後の空白を除く', () => {
@@ -215,7 +216,24 @@ describe('draft', () => {
   });
   it('draftToRequest は未選択の欄を落とし、前後の空白を除いて順序を保つ', () => {
     var d = { id: 'x', text: 't', enemies: [' B ', '', 'A', '  '], my_ms: 'M', partner_ms: ' P ', date: '2026-06-01', pinned: true };
-    assert.deepStrictEqual(draftToRequest(d), { text: 't', enemies: ['B', 'A'], my_ms: 'M', partner_ms: 'P', date: '2026-06-01', pinned: true });
+    assert.deepStrictEqual(draftToRequest(d), { text: 't', enemies: ['B', 'A'], my_ms: 'M', partner_ms: 'P', date: '2026-06-01', pinned: true, draft: false });
+    assert.strictEqual(draftToRequest(Object.assign({}, d, { draft: true })).draft, true);
+  });
+  it('needsSaveAsk は新しいメモなら本文があるとき、開いたメモなら内容が変わったときだけ真', () => {
+    var fresh = defaultDraft({ enemies: ['A'] });
+    var with_ = function (d, p) { return Object.assign({}, d, p); };
+    assert.strictEqual(needsSaveAsk(fresh, fresh), false);
+    assert.strictEqual(needsSaveAsk(with_(fresh, { enemies: [], text: ' \n' }), fresh), false);
+    assert.strictEqual(needsSaveAsk(with_(fresh, { text: 'x' }), fresh), true);
+    var opened = draftFromNote(note());
+    assert.strictEqual(needsSaveAsk(with_(opened, { text: 'メモ ', enemies: ['A', ''] }), opened), false);
+    ['text', 'date', 'my_ms'].forEach(function (k) { assert.strictEqual(needsSaveAsk(with_(opened, { [k]: '' + k }), opened), true, k); });
+    assert.strictEqual(needsSaveAsk(with_(opened, { text: '' }), opened), true);
+  });
+  it('saveAskText は、新しいメモと下書きなら下書きに、保存済みのメモならそのまま保存する文言', () => {
+    assert.strictEqual(saveAskText(defaultDraft()).save, '下書きに保存');
+    assert.strictEqual(saveAskText(draftFromNote(note({ draft: true }))).save, '下書きに保存');
+    assert.strictEqual(saveAskText(draftFromNote(note())).save, '保存');
   });
   it('matchDraft は試合のプレイ日(朝5時切替)と相手の2機。同じ機体は1機、空は除く', () => {
     var d = matchDraft({ date: '2026-06-15 03:00', opponent1_ms: 'A', opponent2_ms: 'B' });
@@ -392,6 +410,18 @@ describe('useNotes の取得の判定', () => {
     var row = src.slice(src.indexOf('export function SwipeNote'), src.indexOf('function useSwipeRows'));
     assert.match(row, /notes\.save\([^;]*\), true\)/);
     assert.match(row, /notes\.remove\(note\.id, true\)/);
+  });
+  it('下書きは list から除き、試合・ホーム・検索に出さない', () => {
+    var s = splitDrafts([note({ id: 'a' }), note({ id: 'b', draft: true }), note({ id: 'c', draft: true, updated_at: '2026-06-02T00:00:00Z' })]);
+    assert.deepStrictEqual([s.list, s.drafts].map(function (l) { return l.map(function (n) { return n.id; }); }), [['a'], ['c', 'b']]);
+    assert.match(src, /list: split\.list, drafts: split\.drafts/);
+  });
+  it('閉じるボタン・Esc・戻るは同じ入口を通り、保存ボタンは下書きを外す', () => {
+    var sheet = src.slice(src.indexOf('function NoteSheetBody'), src.indexOf('export function NoteSheet('));
+    assert.match(sheet, /data-ui="sheet-close" disabled=\$\{busy\} onClick=\$\{requestClose\}/);
+    assert.match(sheet, /footUi="note-foot" onClose=\$\{requestClose\}/);
+    assert.match(sheet, /if \(dirty\) \{ setError\(''\); setAsking\(true\); return false; \}/);
+    assert.match(sheet, /notes\.save\(Object\.assign\(\{\}, draft, \{ draft: false \}\)\)/);
   });
 });
 

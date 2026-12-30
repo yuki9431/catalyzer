@@ -20,6 +20,9 @@ var OPEN_MATCH_NOTES = OPEN_DETAIL.concat([{ click: ['[data-ui="match-notes-togg
 var OPEN_NOTE_SHEET = OPEN_MATCH_NOTES.concat([{ click: ['[data-ui="note-write"]'] }]);
 var NOTE_TEXT = 'ui-check で書いたメモ';
 var WRITE_NOTE = [{ type: ['[data-ui="note-sheet"] textarea', NOTE_TEXT] }];
+var CLOSE_NOTE = [{ click: ['[data-ui="sheet-close"]'] }];
+var SAVE_DRAFT = WRITE_NOTE.concat(CLOSE_NOTE, [{ click: ['[data-ui="note-ask-save"]'] }, { waitGone: ['[data-ui="note-sheet"]'] }]);
+var OPEN_DRAFTS = [{ click: ['[data-ui="note-write"]'] }, { click: ['[data-ui="note-drafts-open"]', '下書き 1'] }];
 // 自機は最初から機体が入る(指定しないで始まらない)
 var MY_MS_FILLED = ['[data-ui="note-my"] [data-ui="select-trigger"]', '指定しない'];
 var NOTE_SHEET_REQUIRED = [['[data-ui="note-sheet"] textarea'], ['[data-ui="note-enemy"]', null, 2], ['[data-ui="note-enemy"] [data-ui="select-trigger"]', 'ストームレイダー'], ['[data-ui="note-enemy"] [data-ui="select-trigger"]', 'ヴァルキュリア'],
@@ -228,6 +231,26 @@ var SCREEN_DEFS = [
   { id: 'note-sheet', viewport: D, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET, required: NOTE_SHEET_REQUIRED, absent: [MY_MS_FILLED] },
   { id: 'mobile-note-saved', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat(WRITE_NOTE, [{ click: ['[data-ui="note-save"]'] }]),
     required: [['[data-ui="match-notes"] [data-ui="note-item"]', NOTE_TEXT], ['[data-ui="match-notes"] h3', 'ストームレイダー・ヴァルキュリア']], absent: [['[data-ui="note-sheet"]']] },
+  // 書いた内容があるまま閉じると、保存するか聞く。下書きは書くシートかメモタブから選んで開く
+  { id: 'mobile-note-ask', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat(WRITE_NOTE, CLOSE_NOTE),
+    required: [['[data-ui="note-ask"] h2', '下書きに保存しますか？'], ['[data-ui="note-ask-save"]:not([disabled])', '下書きに保存'], ['[data-ui="note-ask-discard"]', '破棄'], ['[data-ui="note-ask-cancel"]', '編集を続ける']],
+    inview: [['[data-ui="note-ask"]']], tap: ['[data-ui="note-ask"] button'] },
+  { id: 'mobile-note-ask-history-back', viewport: M, full: false, start: 'report-session-valid',
+    ops: OPEN_NOTE_SHEET.concat([{ layerDepth: [2] }], WRITE_NOTE, [{ back: true }, { wait: ['[data-ui="note-ask"]'] }, { click: ['[data-ui="note-ask-cancel"]'] }, { waitGone: ['[data-ui="note-ask"]'] }, { layerDepth: [2] }]),
+    required: [['[data-ui="note-sheet"]'], ['[data-ui="note-count"]', NOTE_TEXT.length + ' / ']] },
+  { id: 'mobile-note-ask-discard', viewport: M, full: false, start: 'report-session-valid',
+    ops: OPEN_NOTE_SHEET.concat(WRITE_NOTE, CLOSE_NOTE, [{ click: ['[data-ui="note-ask-discard"]'] }, { waitGone: ['[data-ui="note-sheet"]'] }, { click: ['[data-ui="note-write"]'] }]),
+    required: NOTE_SHEET_REQUIRED.concat([['[data-ui="note-count"]', '0 / ']]), absent: [['[data-ui="note-drafts-open"]']] },
+  { id: 'mobile-note-ask-edit', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_MATCH_NOTES.concat([{ click: ['[data-ui="match-notes"] [data-ui="note-item"]'] }], WRITE_NOTE, CLOSE_NOTE),
+    required: [['[data-ui="note-ask"] h2', '変更を保存しますか？'], ['[data-ui="note-ask-save"]', '保存']], tap: ['[data-ui="note-ask"] button'] },
+  { id: 'mobile-note-drafts', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat(SAVE_DRAFT, OPEN_DRAFTS),
+    required: [['[data-ui="note-sheet"] h2', '下書き'], ['[data-ui="note-drafts"] [data-ui="note-item"]', NOTE_TEXT, 1]], absent: [['[data-ui="match-notes"] [data-ui="note-item"]', NOTE_TEXT], ['[data-ui="note-save"]']],
+    tap: ['[data-ui="note-drafts"] [data-ui="note-item"]', '[data-ui="sheet-close"]'] },
+  { id: 'mobile-note-draft-edit', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat(SAVE_DRAFT, OPEN_DRAFTS, [{ click: ['[data-ui="note-drafts"] [data-ui="note-item"]'] }]),
+    required: [['[data-ui="note-sheet"] h2', '下書きを編集'], ['[data-ui="note-count"]', NOTE_TEXT.length + ' / '], ['[data-ui="note-delete"]'], ['[data-ui="note-save"]:not([disabled])']] },
+  { id: 'mobile-notes-drafts', viewport: M, full: false, start: 'report-session-valid',
+    ops: [goTab('メモ'), { click: ['[data-ui="note-write"]'] }].concat(SAVE_DRAFT, [{ click: ['[data-ui="note-tabs"] button', '下書き 1'] }]),
+    required: [['[data-ui="note-tabs"] button[aria-pressed="true"]', '下書き 1'], ['[data-ui="note-tabs"] button', 'すべて 6'], ['[data-ui="note-list"] [data-ui="note-item"]', NOTE_TEXT, 1]] },
   { id: 'mobile-note-sheet-error', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat([{ type: ['[data-ui="note-sheet"] textarea', '保存エラー'] }, { click: ['[data-ui="note-save"]'] }]), expectConsole: ['status of 500'],
     required: [['[data-ui="note-sheet"] [data-ui="notice"][role="alert"]', 'メモを保存できませんでした'], ['[data-ui="note-save"]:not([disabled])']] },
   // ホームのピン留めしたメモ(#689)。pins3=ピン3件・pins0=ピン0件
