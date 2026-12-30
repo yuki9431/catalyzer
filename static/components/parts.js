@@ -58,10 +58,10 @@ export function RowList({ rows, onSelect }) {
   </ul>`;
 }
 
-// 全画面の左上に置く戻るボタン。to は戻り先の画面名
+// 全画面の左上に置く戻るボタン。見た目は「＜」だけで、to(戻り先の画面名)は読み上げに使う
 export function BackButton({ to, ui, disabled, onClick }) {
   return html`<button type="button" class="search-back" data-ui=${ui} aria-label=${to + 'に戻る'} disabled=${disabled} onClick=${onClick}>
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>${to}</button>`;
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg></button>`;
 }
 
 export function Notice({ tone = 'info', action, children }) {

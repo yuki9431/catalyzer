@@ -390,7 +390,7 @@ function NoteSheetBody({ notes, choices, backTo }) {
 
   // 書いた内容と入れ替わらないよう、何も書いていないときだけ選べる
   var canPick = !editing && !picking && !dirty && notes.drafts.length > 0;
-  var head = html`<${BackButton} to=${picking ? 'メモを書く' : backTo} ui="note-back" disabled=${busy} onClick=${requestClose} />
+  var head = html`<${BackButton} to=${picking ? '書く画面' : backTo} ui="note-back" disabled=${busy} onClick=${requestClose} />
     <h2>${title}</h2>
     ${canPick && html`<button type="button" class="search-link" data-ui="note-drafts-open" onClick=${function () { setPicking(true); }}>下書き ${notes.drafts.length}</button>`}`;
   var foot = html`${editing && html`<span class="note-foot-left">

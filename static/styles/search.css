@@ -109,8 +109,9 @@
 .search-layer-tail { grid-column: 3; justify-self: end; display: inline-flex; align-items: center; gap: 4px; }
 .search-layer-date { color: var(--muted); font-size: 0.875rem; white-space: nowrap; }
 .search-back:hover, .search-layer-head .search-link:hover { background: var(--accent-a10); }
-.search-back { display: inline-flex; align-items: center; gap: 4px; justify-self: start; padding: 0 8px 0 0; white-space: nowrap; }
+.search-back { display: inline-flex; align-items: center; gap: 4px; justify-self: start; padding: 0 8px 0 0; }
 .search-back:disabled { background: none; }
+.search-layer-head .search-back { justify-content: center; width: 44px; margin-left: -12px; padding: 0; }
 .search-layer-body .panel { margin-bottom: 24px; }
 .search-pattern { display: flex; flex-wrap: wrap; gap: 8px; }
 .ui-toggle + .search-pattern { margin-top: 10px; }
