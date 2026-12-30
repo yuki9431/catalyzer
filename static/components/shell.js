@@ -321,16 +321,22 @@ export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanal
   var ref = useState(false);
   var confirming = ref[0], setConfirming = ref[1];
   var hasShare = !!(shareData && shareData.length);
-  var confirmPanel = confirming && html`<div class="more-confirm" data-ui="refetch-confirm">
+  function cancel() {
+    // 押したボタンごと消えるので、開いた行へフォーカスを戻す
+    var row = document.querySelector('[aria-controls="refetch-confirm"]');
+    if (row) row.focus({ preventScroll: true });
+    setConfirming(false);
+  }
+  var confirmPanel = confirming && html`<div class="more-confirm" id="refetch-confirm" data-ui="refetch-confirm">
     <p>試合データをサーバーから全件取得し直します。</p>
     <div class="more-confirm-actions">
       <button type="button" class="more-confirm-ok" onClick=${function () { setConfirming(false); window.scrollTo(0, 0); onRebuildCache(); }}>取得し直す</button>
-      <button type="button" class="more-confirm-cancel" onClick=${function () { setConfirming(false); }}>やめる</button>
+      <button type="button" class="more-confirm-cancel" onClick=${cancel}>やめる</button>
     </div>
   </div>`;
   var dataRows = [
     { key: 'reanalyze', main: '再分析', sub: refreshing ? REFRESHING_TEXT + 'です。終わると使えます' : '公式サイトから新しい戦績を取得して分析し直します', disabled: refreshing },
-    { key: 'refetch', main: '試合データを取得し直す', sub: 'サーバーから全件を再取得します', expand: confirmPanel || null },
+    { key: 'refetch', main: '試合データを取得し直す', sub: 'サーバーから全件を再取得します', expand: confirmPanel || null, expandId: 'refetch-confirm' },
     { key: 'vsmobile', main: 'ガンダムモバイルを開く', sub: '外部サイト', href: 'https://web.vsmobile.jp/exvs2ib/' },
   ];
   var classRows = [{ key: 'classrecord', main: '総合戦歴', sub: 'ガンダムモバイルの通算戦績と通算記録' }];

@@ -80,7 +80,7 @@ export function ChartCanvas({ build, deps, className, style }) {
     if (!config) return;
     chartRef.current = new Chart(canvasRef.current, config);
     return function () { if (chartRef.current) { chartRef.current.destroy(); chartRef.current = null; } };
-  }, deps.concat([inView, theme]));
+  }, (deps || []).concat([inView, theme]));
 
   return html`<div class=${className || 'chart-container'} style=${style} ref=${containerRef}><canvas ref=${canvasRef} /></div>`;
 }

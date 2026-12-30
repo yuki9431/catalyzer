@@ -1,4 +1,4 @@
-import { html, useState, useRef, useEffect } from '../htm-preact-standalone.js';
+import { html, useState, useRef, useEffect, useLayoutEffect } from '../htm-preact-standalone.js';
 import { createLayerHistory } from '../lib/layer-history.js';
 
 // responsive.css のモバイル切替幅と揃える。
@@ -17,8 +17,16 @@ export function popoverStyle(mode, triggerRect, viewportWidth) {
   return {};
 }
 
-// IME の変換中の Esc は変換の取り消しなので閉じる操作として扱わない。
-export function isEscape(e) { return e.key === 'Escape' && !e.isComposing && e.keyCode !== 229; }
+// IME の変換中の Esc は変換の取り消し、<select> の中の Esc は選択肢を閉じる操作なので、閉じる操作として扱わない。
+export function isEscape(e) {
+  return e.key === 'Escape' && !e.isComposing && e.keyCode !== 229 && !(e.target && e.target.tagName === 'SELECT');
+}
+
+// 閉じて消えた要素にフォーカスがあったら(body に落ちたら)、開く前の場所へ戻す。外側の別の部品を選んで閉じたときは動かさない
+export function restoreFocus(doc, back) {
+  if (doc.activeElement && doc.activeElement !== doc.body) return;
+  if (back && back !== doc.body && back.focus) back.focus({ preventScroll: true });
+}
 
 // 層の中でポップアップ(aria-haspopup)が開いている間の Esc はそれを閉じるためのもの。開閉欄(aria-expanded のみ)は対象外。
 export function hasOpenPopup(root) { return !!root && !!root.querySelector('[aria-haspopup][aria-expanded="true"]'); }
@@ -52,10 +60,22 @@ export function usePopover(opts) {
   function close() { setOpen(false); if (o.onClose) o.onClose(); }
   useDismiss(isOpen, rootRef, close);
 
-  useEffect(function () {
-    if (!o.lockScroll) return;
-    document.body.style.overflow = isOpen && window.innerWidth <= SHEET_MAX_WIDTH ? 'hidden' : '';
-    return function () { document.body.style.overflow = ''; };
+  // 次に開く全画面の層が古い値を覚えないよう、描画と同時に戻す
+  useLayoutEffect(function () {
+    // 開いたときだけ書き、閉じたら元の値へ戻す。常に書くと、表示中の全画面の層のロックを外してしまう
+    if (!o.lockScroll || !isOpen || window.innerWidth > SHEET_MAX_WIDTH) return;
+    var prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return function () { document.body.style.overflow = prev; };
+  }, [isOpen]);
+
+  // 中の部品の useEffect が先にフォーカスを移すので、その前に走る useLayoutEffect で覚える
+  useLayoutEffect(function () {
+    if (!isOpen) return;
+    // Safari はボタンを押してもフォーカスを移さないので、開いたボタンを先に使う
+    var own = triggerRef.current || (rootRef.current && rootRef.current.querySelector('[aria-haspopup]'));
+    var back = own || document.activeElement;
+    return function () { restoreFocus(document, back); };
   }, [isOpen]);
 
   var rect = isOpen && mode !== 'anchor' && triggerRef.current ? triggerRef.current.getBoundingClientRect() : null;
@@ -68,11 +88,20 @@ export function usePopover(opts) {
   };
 }
 
+// 見出しのあるシート。開いたら中へフォーカスを移し、読み上げとキーボードの操作を続けられるようにする
+function Sheet({ pop, panelClass, ui, title, children }) {
+  var ref = useRef(null);
+  useEffect(function () { if (ref.current) ref.current.focus({ preventScroll: true }); }, []);
+  return html`<div class=${panelClass} style=${pop.panelStyle} data-ui=${ui} role="dialog" aria-label=${title} tabindex="-1" ref=${ref}><div class="ui-sheet-head"><h3>${title}</h3><button type="button" class="ui-sheet-close" data-ui="sheet-close" onClick=${pop.close}>閉じる</button></div>${children}</div>`;
+}
+
 // 閉なら何も描かない。クラス名は呼び出し側が渡す(既存 CSS を変えないため)。
 export function Popover({ pop, panelClass, backdropClass, ui, title, children }) {
   if (!pop.isOpen) return null;
   var bc = backdropClass || (pop.mode === 'sheet-bottom' ? 'popover-backdrop' : null);
-  return html`${bc && html`<div class=${bc} onClick=${pop.close} />`}<div class=${panelClass} style=${pop.panelStyle} data-ui=${ui} role=${title ? 'dialog' : undefined} aria-label=${title}>${title && html`<div class="ui-sheet-head"><h3>${title}</h3><button type="button" class="ui-sheet-close" data-ui="sheet-close" onClick=${pop.close}>閉じる</button></div>`}${children}</div>`;
+  return html`${bc && html`<div class=${bc} onClick=${pop.close} />`}${title
+    ? html`<${Sheet} pop=${pop} panelClass=${panelClass} ui=${ui} title=${title}>${children}</${Sheet}>`
+    : html`<div class=${panelClass} style=${pop.panelStyle} data-ui=${ui}>${children}</div>`}`;
 }
 
 // 開いている全画面の層の順序。Esc で閉じるのは最上位の1枚だけにする。

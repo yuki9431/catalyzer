@@ -17,14 +17,21 @@ class FakeNode {
   removeAttribute() {}
   addEventListener() {}
   removeEventListener() {}
+  focus() { this.ownerDocument.activeElement = this; }
+  getBoundingClientRect() { return { top: 0, bottom: 0 }; }
+  querySelector() { return null; }
 }
 
 export function fakeDocument() {
-  return {
-    createElement: function (n) { return new FakeNode(n); },
-    createElementNS: function (ns, n) { return new FakeNode(n); },
-    createTextNode: function (t) { var n = new FakeNode('#text'); n.data = t; return n; },
+  var doc = {
+    createElement: function (n) { var e = new FakeNode(n); e.ownerDocument = doc; return e; },
+    createElementNS: function (ns, n) { return doc.createElement(n); },
+    createTextNode: function (t) { var n = doc.createElement('#text'); n.data = t; return n; },
+    addEventListener: function () {},
+    removeEventListener: function () {},
   };
+  doc.body = doc.activeElement = doc.createElement('body');
+  return doc;
 }
 
 // 描かれた文字を、文字ノードごとの配列で返す
