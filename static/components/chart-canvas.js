@@ -80,7 +80,7 @@ export function ChartCanvas({ build, deps, className, style }) {
     if (!config) return;
     chartRef.current = new Chart(canvasRef.current, config);
     return function () { if (chartRef.current) { chartRef.current.destroy(); chartRef.current = null; } };
-  }, deps.concat([inView, theme]));
+  }, (deps || []).concat([inView, theme]));
 
   return html`<div class=${className || 'chart-container'} style=${style} ref=${containerRef}><canvas ref=${canvasRef} /></div>`;
 }
@@ -88,6 +88,11 @@ export function ChartCanvas({ build, deps, className, style }) {
 // 勝率の警告色(>=60 緑 / <50 赤)。中間色は呼び出し側が解決した色で渡す
 export function winRateColors(cssVar, values, midColor) {
   return values.map(function (v) { return v >= 60 ? cssVar('--win-a70') : v < 50 ? cssVar('--terrible-a70') : midColor; });
+}
+
+// 薄い塗りだけでは背景と見分けにくいので、棒の縁を同じ系統の濃い色で描く
+export function winRateBorders(cssVar, values) {
+  return values.map(function (v) { return v >= 60 ? cssVar('--great') : v < 50 ? cssVar('--terrible') : cssVar('--accent-2'); });
 }
 
 export function xAxis(cssVar, ticks, extra) {
@@ -167,7 +172,7 @@ export function winRateComboConfig(cssVar, o) {
     data: {
       labels: o.labels,
       datasets: [
-        { label: '勝率 (%)', data: o.winRates, backgroundColor: winRateColors(cssVar, o.winRates, cssVar('--accent-2-a30')), borderWidth: 0, yAxisID: 'y' },
+        { label: '勝率 (%)', data: o.winRates, backgroundColor: winRateColors(cssVar, o.winRates, cssVar('--accent-2-a30')), borderColor: winRateBorders(cssVar, o.winRates), borderWidth: 1, yAxisID: 'y' },
         line,
       ],
     },

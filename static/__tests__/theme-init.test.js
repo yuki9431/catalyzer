@@ -11,12 +11,13 @@ function load(opts) {
   opts = opts || {};
   const attrs = {};
   const meta = { content: null, setAttribute(k, v) { if (k === 'content') this.content = v; } };
+  const scheme = { content: null, setAttribute(k, v) { if (k === 'content') this.content = v; } };
   const listeners = [];
   const store = { v: opts.stored === undefined ? null : opts.stored };
   const win = {
     document: {
       documentElement: { setAttribute(k, v) { attrs[k] = v; }, getAttribute(k) { return attrs[k]; } },
-      querySelector(sel) { return sel === 'meta[name="theme-color"]' ? meta : null; },
+      querySelector(sel) { return { 'meta[name="theme-color"]': meta, 'meta[name="color-scheme"]': scheme }[sel] || null; },
     },
   };
   const mq = { matches: !!opts.osLight };
@@ -30,7 +31,7 @@ function load(opts) {
   };
   vm.runInNewContext(SRC, { window: win });
   const fire = (osLight) => { mq.matches = osLight; listeners.forEach((fn) => fn()); };
-  return { api: win.catalyzerTheme, attrs, meta, store, fire };
+  return { api: win.catalyzerTheme, attrs, meta, scheme, store, fire };
 }
 
 describe('theme-init', () => {
@@ -54,11 +55,16 @@ describe('theme-init', () => {
 
   it('初期適用は選択を OS より優先し、meta も揃える', () => {
     let r = load({ stored: 'light', osLight: false });
-    assert.deepStrictEqual([r.attrs['data-theme'], r.meta.content], ['light', '#f4f6f8']);
+    assert.deepStrictEqual([r.attrs['data-theme'], r.meta.content, r.scheme.content], ['light', '#f4f6f8', 'light']);
     r = load({ stored: 'dark', osLight: true });
     assert.deepStrictEqual([r.attrs['data-theme'], r.meta.content], ['dark', '#0e141b']);
     r = load({ stored: 'system', osLight: true });
     assert.strictEqual(r.attrs['data-theme'], 'light');
+  });
+
+  it('index.html に、適用先の meta がある', () => {
+    const h = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    ['theme-color', 'color-scheme'].forEach((n) => assert.ok(h.includes('<meta name="' + n + '"'), n));
   });
 
   it('matchMedia が無ければダーク', () => {
@@ -69,6 +75,8 @@ describe('theme-init', () => {
     let r = load();
     r.api.set('light');
     assert.deepStrictEqual([r.store.v, r.attrs['data-theme']], ['light', 'light']);
+    r.api.set('dark');
+    assert.strictEqual(r.scheme.content, 'dark');
     r = load({ setItemThrows: true });
     r.api.set('light');
     assert.strictEqual(r.attrs['data-theme'], 'light');

@@ -22,6 +22,9 @@
     w.document.documentElement.setAttribute('data-theme', t);
     var meta = w.document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', META[t]);
+    // CSS を読む前の背景も選んだテーマに合わせる
+    var scheme = w.document.querySelector('meta[name="color-scheme"]');
+    if (scheme) scheme.setAttribute('content', t);
   }
   function set(v) {
     var c = CHOICES.indexOf(v) >= 0 ? v : 'system';

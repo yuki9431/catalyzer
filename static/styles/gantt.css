@@ -22,7 +22,7 @@
 .gantt-bar.gantt-ex, .gantt-bar.gantt-ov { z-index: 1; }
 .gantt-bar.gantt-f, .gantt-bar.gantt-s, .gantt-bar.gantt-e, .gantt-bar.gantt-ov-on { z-index: 2; }
 /* 帯・凡例スウォッチ共通の色 */
-.gantt-ex { background: var(--gantt-ex); }
+.gantt-ex { background: var(--gantt-ex); border: 1px solid var(--gantt-ex-border); }
 .gantt-f { background: var(--gantt-f); }
 .gantt-s { background: var(--gantt-s); }
 .gantt-e { background: var(--gantt-e); }
@@ -30,10 +30,11 @@
 .gantt-ov-on { background: var(--gantt-ov-on); }
 /* 発動タイミングの菱形（覚醒・OL）。色は .gantt-{f,s,e,ov-on} を流用 */
 .gantt-diamond { position: absolute; top: 50%; width: 9px; height: 9px; transform: translate(-50%, -50%) rotate(45deg); border-radius: 1px; z-index: 3; box-shadow: 0 0 0 1px var(--gantt-diamond-ring); }
-.gantt-death { position: absolute; top: 50%; transform: translate(-50%, -50%); color: var(--terrible); font-weight: 800; font-size: 0.875rem; z-index: 3; text-shadow: 0 0 2px var(--bg); pointer-events: none; }
+/* 撃墜の印は覚醒の帯と明るさが近いので、背景色で縁取る(強調の円は下に背景色を敷く) */
+.gantt-death { position: absolute; top: 50%; transform: translate(-50%, -50%); color: var(--terrible); font-weight: 800; font-size: 0.875rem; z-index: 3; text-shadow: 1px 0 var(--bg), -1px 0 var(--bg), 0 1px var(--bg), 0 -1px var(--bg), 1px 1px var(--bg), -1px -1px var(--bg), 1px -1px var(--bg), -1px 1px var(--bg); pointer-events: none; }
 /* ui-check の inview（elementFromPoint）で拾うため pointer-events は auto */
-.gantt-ov-hit { position: absolute; top: 50%; box-sizing: border-box; width: 20px; height: 20px; transform: translate(-50%, -50%); border: 2px solid var(--terrible); border-radius: 50%; background: var(--terrible-a15); z-index: 4; pointer-events: auto; }
-.gantt-death-hit { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 20px; height: 20px; border: 2px solid var(--terrible); border-radius: 50%; background: var(--terrible-a15); line-height: 1; text-shadow: none; z-index: 4; pointer-events: auto; }
+.gantt-ov-hit { position: absolute; top: 50%; box-sizing: border-box; width: 20px; height: 20px; transform: translate(-50%, -50%); border: 2px solid var(--terrible); border-radius: 50%; background: linear-gradient(var(--terrible-a15), var(--terrible-a15)), var(--bg); box-shadow: 0 0 0 1px var(--bg); z-index: 4; pointer-events: auto; }
+.gantt-death-hit { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 20px; height: 20px; border: 2px solid var(--terrible); border-radius: 50%; background: linear-gradient(var(--terrible-a15), var(--terrible-a15)), var(--bg); box-shadow: 0 0 0 1px var(--bg); line-height: 1; text-shadow: none; z-index: 4; pointer-events: auto; }
 .gantt-axis { position: relative; height: 18px; margin: 2px 6px 0 48px; }
 .gantt-tick { position: absolute; transform: translateX(-50%); color: var(--muted); font-size: 0.875rem; white-space: nowrap; }
 .gantt-tick-end { transform: translateX(-100%); color: var(--text); font-weight: 700; }
