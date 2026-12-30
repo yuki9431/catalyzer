@@ -107,6 +107,7 @@ type autoRefreshStatus struct {
 	Status             string     `json:"status"` // off / active / idle / stopped
 	Reason             string     `json:"reason,omitempty"`
 	ActiveUntil        *time.Time `json:"active_until,omitempty"`
+	Refreshing         bool       `json:"refreshing"` // 公式サイトから取得中。この間の再分析は 409 になる
 }
 
 // statusOf は保存状態を画面向けの状態にする。stopped は問題で止まったまま次のアクセスを待っている状態。
@@ -131,6 +132,7 @@ func statusOf(st *model.AutoRefreshState, now time.Time) (status, reason string)
 func (a *autoRefreshAPI) statusBody(st *model.AutoRefreshState) autoRefreshStatus {
 	now := a.now()
 	body := autoRefreshStatus{Available: a.available(), PassphraseRequired: a.cfg.Gate.Required()}
+	body.Refreshing = st != nil && !st.LeaseFree("", now)
 	if !body.Available || st == nil || !st.Enabled {
 		body.Status = "off"
 		return body
@@ -285,7 +287,7 @@ func (a *autoRefreshAPI) handleTouch(w http.ResponseWriter, r *http.Request) {
 		st = a.revoke(ctx, userKey)
 	}
 	body := a.statusBody(st)
-	sendJSON(w, http.StatusOK, map[string]interface{}{"enabled": body.Enabled, "status": body.Status})
+	sendJSON(w, http.StatusOK, map[string]interface{}{"enabled": body.Enabled, "status": body.Status, "refreshing": body.Refreshing})
 }
 
 // newTickHandler は Scheduler の tick を処理する。対象がいるときだけ Job を起動する。

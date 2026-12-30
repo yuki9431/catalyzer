@@ -122,6 +122,21 @@ describe('パスキーの登録状態の取り直し', function () {
   });
 });
 
+describe('取得中は再分析を止める(#485)', function () {
+  it('手動の再分析は、取得中なら通信を始めず理由を出す', function () {
+    var b = body('reAnalyze');
+    var guard = b.search(/if \(refreshWatch\.active\(\)\) \{ showNotice\('info', [^;]*; return; \}/);
+    assert.ok(guard >= 0 && guard < b.indexOf('analysis.run('));
+  });
+  it('409 か touch の応答で止め始め、自分の分析中の touch は見ない', function () {
+    assert.match(body('reanalyzeWithSession'), /if \(res\.status === 409 && usedCache\) refreshWatch\.start\(\);/);
+    assert.match(body('pullAutoRefresh'), /if \(!after\) return;[\s\S]*if \(refreshing && !loggedOut\(\) && !analysisBusy\(\)\) refreshWatch\.start\(\);/, 'レポートが無いときは止めない');
+  });
+  it('ログアウトと失効で止める', function () {
+    assert.match(body('clearUserState'), /^  refreshWatch\.stop\(\);/);
+  });
+});
+
 describe('前の人のセッションを使わない(#826)', function () {
   function actions(name) { return src.match(new RegExp('var ' + name + ' = \\{\\n([\\s\\S]*?)\\n\\};'))[1]; }
   it('保持していないとき、自動更新とパスキーの操作は API を呼ばない', function () {
