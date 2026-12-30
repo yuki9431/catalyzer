@@ -6,7 +6,7 @@ import {
   swipeAxis, swipeOffset, swipeOpens, createTapGuard, splitDrafts, needsSaveAsk, saveAskText,
 } from '../lib/notes.js';
 import { Layer } from './popover.js';
-import { ToggleGroup, Notice } from './parts.js';
+import { BackButton, ToggleGroup, Notice } from './parts.js';
 import { Dropdown } from './ui.js';
 
 var NETWORK_ERROR = '通信に失敗しました。電波の良い場所でもう一度お試しください';
@@ -322,7 +322,7 @@ function DraftList({ drafts, onPick }) {
   </div>`;
 }
 
-function NoteSheetBody({ notes, choices }) {
+function NoteSheetBody({ notes, choices, backTo }) {
   var initRef = useState(notes.draft);
   var init = initRef[0], setInit = initRef[1];
   var dRef = useState(init);
@@ -363,7 +363,7 @@ function NoteSheetBody({ notes, choices }) {
       if (msg) setError(msg);
     });
   }
-  // 閉じる操作(戻る・Esc・閉じるボタン)の共通の入口。閉じずに残るときは false を返す
+  // 閉じる操作(ブラウザの戻る・Esc・左上の戻るボタン)の共通の入口。閉じずに残るときは false を返す
   function requestClose() {
     if (busy) return false;
     if (asking) { setAsking(false); return false; }
@@ -390,11 +390,9 @@ function NoteSheetBody({ notes, choices }) {
 
   // 書いた内容と入れ替わらないよう、何も書いていないときだけ選べる
   var canPick = !editing && !picking && !dirty && notes.drafts.length > 0;
-  var head = html`${canPick
-      ? html`<button type="button" class="ui-sheet-close note-drafts-open" data-ui="note-drafts-open" onClick=${function () { setPicking(true); }}>下書き ${notes.drafts.length}</button>`
-      : html`<span></span>`}
+  var head = html`<${BackButton} to=${picking ? '書く画面' : backTo} ui="note-back" disabled=${busy} onClick=${requestClose} />
     <h2>${title}</h2>
-    <button type="button" class="ui-sheet-close" data-ui="sheet-close" disabled=${busy} onClick=${requestClose}>${picking ? '戻る' : '閉じる'}</button>`;
+    ${canPick && html`<button type="button" class="search-link" data-ui="note-drafts-open" onClick=${function () { setPicking(true); }}>下書き ${notes.drafts.length}</button>`}`;
   var foot = html`${editing && html`<span class="note-foot-left">
       <button type="button" class="ui-action note-danger" data-ui="note-delete" disabled=${busy} onClick=${function () { done(function () { return notes.remove(draft.id); }); }}>削除</button>
     </span>`}
@@ -455,10 +453,10 @@ function NoteSheetBody({ notes, choices }) {
   </${Layer}>`;
 }
 
-// 書くシート。どの入口から開いても同じ部品。draft が無いときは何も描かない
-export function NoteSheet({ notes, choices }) {
+// 書くシート。どの入口から開いても同じ部品。backTo は開いた画面の名前。draft が無いときは何も描かない
+export function NoteSheet({ notes, choices, backTo }) {
   if (!notes || !notes.draft) return null;
-  return html`<${NoteSheetBody} notes=${notes} choices=${choices || { enemies: [], mine: [], partners: [] }} />`;
+  return html`<${NoteSheetBody} notes=${notes} choices=${choices || { enemies: [], mine: [], partners: [] }} backTo=${backTo} />`;
 }
 
 var LIST_TABS = [['all', 'すべて'], ['enemy', '敵機'], ['mine', '自機'], ['partner', '僚機'], ['date', '日付']];

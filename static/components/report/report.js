@@ -287,20 +287,20 @@ export function Report({ data, userKey, actions }) {
       ${modeLabel(mode) && allMatches && allMatches.length && !homeMatches.length
         ? html`<${EmptyMode} scope=${modeLabel(mode)} onReset=${function () { setMode('all'); }} />`
         : html`<${HomeView} matches=${homeMatches} focusMatches=${allMatches || []} selectedMs=${selectedMs} userKey=${userKey} plan=${homePlan} modeFiltered=${!!modeLabel(mode)} onShowMatches=${showMatches} />`}
-      <${NoteSheet} notes=${notes} choices=${noteChoices} />
+      <${NoteSheet} notes=${notes} choices=${noteChoices} backTo="ホーム" />
     </${AppShell}>`;
   }
   if (view === 'search') {
     return html`<${AppShell} nav=${nav} trailing=${reanalyzeButton(actions)} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} refreshWatch=${actions.refreshWatch}>
       <${SearchView} matches=${allMatches || []} msImages=${msImages || {}} initial=${searchState.current} scope=${searchScopeValue} onScope=${onSearchScope} notes=${notes} onChange=${function (st) { searchState.current = st; }} />
-      <${NoteSheet} notes=${notes} choices=${noteChoices} />
+      <${NoteSheet} notes=${notes} choices=${noteChoices} backTo="試合詳細" />
     </${AppShell}>`;
   }
 
   if (view === 'notes') {
     return html`<${AppShell} nav=${nav}>
       <${NotesView} notes=${notes} myMs=${lastMs} />
-      <${NoteSheet} notes=${notes} choices=${noteChoices} />
+      <${NoteSheet} notes=${notes} choices=${noteChoices} backTo="メモ" />
     </${AppShell}>`;
   }
 
@@ -356,7 +356,7 @@ export function Report({ data, userKey, actions }) {
     ${!frontendData.empty && html`<${ReportSummary} activeTab=${activeTab} frontendData=${frontendData} scope=${scopeText(selectedPeriod, periods, selectedMs, lens, mode)} />`}
 
     ${pane}
-    <${NoteSheet} notes=${notes} choices=${noteChoices} />
+    <${NoteSheet} notes=${notes} choices=${noteChoices} backTo="レポート" />
   </${AppShell}>`;
 }
 
