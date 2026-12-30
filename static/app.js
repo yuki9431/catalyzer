@@ -4,7 +4,7 @@ import { FOCUS_KEY } from './components/report/action-plan.js';
 import { CLASS_RECORD_KEY, Report, Skeleton } from './components/report/report.js';
 import { VIEW_KEY } from './components/shell.js';
 import { TAB_SEEN_KEY } from './lib/tabseen.js';
-import { diffAfterParam, shouldPull, createPeriodicPull } from './lib/autorefresh.js';
+import { diffAfterParam, shouldPull, createPeriodicPull, createRefreshWatch } from './lib/autorefresh.js';
 import { Notice } from './components/parts.js';
 import { progressView } from './lib/progress.js';
 import { createRunLock } from './lib/runlock.js';
@@ -60,6 +60,27 @@ function analysisBusy() { return loggingOut || analysis.busy() || activeJobId !=
 var lastPullAt = 0; // touch 付きの取り込みを試みた時刻(間隔制御用)
 var lastImportedAt = 0; // 差分を保存できた時刻(画面表示用)
 var pulling = false;
+
+// サーバーが公式サイトから取得している間。再分析は 409 になるので、画面の再分析を止めて理由を出す(#485)
+var refreshWatch = createRefreshWatch({
+  setTimeout: function (fn, ms) { return setTimeout(fn, ms); },
+  clearTimeout: function (id) { clearTimeout(id); },
+  isVisible: function () { return document.visibilityState === 'visible'; },
+  check: async function () {
+    // 応答が返らないまま再分析を止め続けない
+    var timeout = new Promise(function (r) { setTimeout(r, 10000, { status: 0 }); });
+    var res = await Promise.race([apiCall('GET', '/auto-refresh'), timeout]);
+    return res.status === 200 && res.body ? !!res.body.refreshing : null;
+  },
+  onEnd: function (done) {
+    hideRefreshingNotice();
+    if (done) pullAutoRefresh({ touch: false, force: true });
+  },
+});
+function hideRefreshingNotice() {
+  var el = document.getElementById('error');
+  if (el && el.dataset.source === 'refreshing') hideNotice();
+}
 
 // 通知は #error に Notice を描く。tone: info(409 案内)/ warn(途中保存)/ error(失敗)。source は再取得由来の表示だけを消すための目印
 function showNotice(tone, message, action, source) {
@@ -159,6 +180,8 @@ async function takePrelim(jobId, s, st, loggedOut) {
 
 function reAnalyze() {
   if (analysisBusy()) return;
+  // 通知の中の「再分析」は無効にできないので、押されたら理由を出す
+  if (refreshWatch.active()) { showNotice('info', '最新の試合を取得中です。終わると再分析できます。', null, 'refreshing'); return; }
   // セッション保持中はパスワード不要で再分析
   if (localStorage.getItem('catalyzer_has_session')) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -251,6 +274,8 @@ async function reanalyzeWithSession(auto) {
     if (loggedOut()) return cancelJob(data.id);
 
     if (data.error) {
+      // レポートが無いときは止めない(案内の「再分析」が唯一の操作になる)
+      if (res.status === 409 && usedCache) refreshWatch.start();
       // 再読み込みでの自動起動が lease 中の409になったときは、エラーにせず事実だけ短く出す(レポートが無ければ案内と次の操作を出す)
       if (auto && usedCache && res.status === 409) {
         busyNotice = true;
@@ -282,7 +307,7 @@ async function reanalyzeWithSession(auto) {
     var noReport = !usedCache && !st.rendered;
     // 自動更新で取得中なら待てば済むので、ログイン画面は出さない(#510)
     if (noReport && !e.expired) { if (e.tone === 'info') clearReport(); else showLoginForm(); }
-    showNotice(e.tone || 'error', e.message, e.expired ? LOGIN_ACTION : noReport ? REANALYZE_ACTION : null);
+    showNotice(e.tone || 'error', e.message, e.expired ? LOGIN_ACTION : noReport ? REANALYZE_ACTION : null, e.tone === 'info' && usedCache ? 'refreshing' : null);
   } finally {
     if (!loggedOut()) {
       activeJobId = null;
@@ -389,7 +414,7 @@ var NOTES_ACTIONS = {
 };
 
 // report/ は app.js を import できない(循環)ため、操作は props で渡す
-var REPORT_ACTIONS = { onReanalyze: reAnalyze, canReanalyze: function () { return !analysisBusy(); }, pullEnabled: STANDALONE, onLogout: logout, onRebuildCache: rebuildCache, autoRefresh: AUTO_REFRESH_ACTIONS, passkey: PASSKEY_ACTIONS, notes: NOTES_ACTIONS };
+var REPORT_ACTIONS = { onReanalyze: reAnalyze, refreshWatch: refreshWatch, canReanalyze: function () { return !analysisBusy(); }, pullEnabled: STANDALONE, onLogout: logout, onRebuildCache: rebuildCache, autoRefresh: AUTO_REFRESH_ACTIONS, passkey: PASSKEY_ACTIONS, notes: NOTES_ACTIONS };
 
 function showSkeleton() {
   var reportEl = document.getElementById('report');
@@ -432,6 +457,7 @@ function setRebuildBackoff(active) {
 
 // ユーザーに紐づく画面状態を消す。ログアウトとセッション失効で同じ基準にする(#520)
 function clearUserState() {
+  refreshWatch.stop();
   [
     'catalyzer_user_key', 'catalyzer_has_session', ANALYSIS_STARTED_KEY, ANALYSIS_FINISHED_KEY,
     CLASS_RECORD_KEY, FOCUS_KEY, VIEW_KEY, TAB_SEEN_KEY,
@@ -779,29 +805,34 @@ function currentUserKey() {
   try { return localStorage.getItem('catalyzer_user_key'); } catch (e) { return null; }
 }
 
-// touch はサーバー側の自動更新の継続時間を延ばす。表示中の定期取得は延ばさない(#487)
+// touch はサーバー側の自動更新の継続時間を延ばす。表示中の定期取得は延ばさない(#487)。force は20秒の間引きを飛ばす
 async function pullAutoRefresh(opts) {
   var touch = !opts || opts.touch !== false;
   var userKey = currentUserKey();
   var hasSession = false;
   try { hasSession = !!localStorage.getItem('catalyzer_has_session'); } catch (e) {}
   if (!userKey || !hasSession) return;
-  if (!shouldPull({ now: Date.now(), lastPullAt: lastPullAt, busy: analysisBusy(), pulling: pulling })) return;
+  if (!shouldPull({ now: Date.now(), lastPullAt: opts && opts.force ? 0 : lastPullAt, busy: analysisBusy(), pulling: pulling })) return;
   pulling = true;
   var loggedOut = loggedOutSince(runGen);
   // 取得中に始まった分析・再構築とも、IndexedDB への書き込みを重ねない
   function stale() { return loggedOut() || analysis.busy() || rebuildStale(userKey); }
   // touch なしの取得で間引くと、直後の前面復帰で touch が抜ける
   if (touch) lastPullAt = Date.now();
+  var refreshing;
   try {
     // ここに来るのはセッションを保持していた人だけなので、401 は失効。差分取得もしない
     if (touch) {
       var touchRes = await fetch('/auto-refresh/touch', { method: 'POST' });
       if (loggedOut()) return;
       if (touchRes.status === 401) { returnToLogin(); return; }
+      if (touchRes.ok) refreshing = (await touchRes.json().catch(function () { return {}; })).refreshing;
     }
     var after = diffAfterParam(await loadMatchesFromDB(userKey));
     if (!after) return;
+    // 自分の分析もサーバーでは取得中になるので、分析を始めていたら見ない。レポートが無いときも止めない(案内の「再分析」が唯一の操作になる)
+    if (refreshing && !loggedOut() && !analysisBusy()) refreshWatch.start();
+    if (refreshing === false) { refreshWatch.stop(); hideRefreshingNotice(); }
     var res = await fetch('/matches?after=' + encodeURIComponent(after));
     if (!res.ok) return;
     var data = await res.json();

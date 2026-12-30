@@ -350,3 +350,33 @@ func TestAnalyzeGate(t *testing.T) {
 		t.Errorf("403 ブロック中なら拒否する: %q", msg)
 	}
 }
+
+func TestAutoRefreshRefreshing(t *testing.T) {
+	phc, _ := autorefresh.HashPassphrase("right-pass")
+	gate := autorefresh.Gate{Hash: phc}
+	a, st := testAPI(t, gate)
+	tests := []struct {
+		name    string
+		enabled bool
+		until   time.Time
+		want    string
+	}{
+		{"lease 保持中は取得中", true, a.now().Add(time.Minute), `"refreshing":true`},
+		{"自動更新が無効でも手動分析の lease は取得中", false, a.now().Add(time.Minute), `"refreshing":true`},
+		{"lease の期限切れは取得中でない", true, a.now(), `"refreshing":false`},
+		{"lease が無ければ取得中でない", true, time.Time{}, `"refreshing":false`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st.state = &model.AutoRefreshState{Enabled: tt.enabled, SessionToken: "good", PassphraseFP: gate.Fingerprint(), LeaseUntil: tt.until, LeaseOwner: "job"}
+			get, touch := httptest.NewRecorder(), httptest.NewRecorder()
+			a.handleAutoRefresh(get, arRequest(http.MethodGet, "/auto-refresh", "", "good"))
+			a.handleTouch(touch, arRequest(http.MethodPost, "/auto-refresh/touch", "", "good"))
+			for _, rec := range []*httptest.ResponseRecorder{get, touch} {
+				if !strings.Contains(rec.Body.String(), tt.want) {
+					t.Errorf("body = %s, want %s", rec.Body.String(), tt.want)
+				}
+			}
+		})
+	}
+}
