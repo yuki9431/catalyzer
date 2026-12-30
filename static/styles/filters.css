@@ -9,7 +9,7 @@
 
 /* ===== Panel-inline dropdown (固定相方等) ===== */
 .panel-select-wrap { position: relative; margin-bottom: 14px; }
-.panel-select-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--text); font-size: 0.9375rem; cursor: pointer; transition: all 0.2s; text-align: left; }
+.panel-select-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px 14px; border: 1px solid var(--input-border); border-radius: 10px; background: var(--panel-2); color: var(--text); font-size: 0.9375rem; cursor: pointer; transition: all 0.2s; text-align: left; }
 .panel-select-trigger:hover, .panel-select-trigger:focus-visible { border-color: var(--accent); background: var(--panel-2); }
 .panel-select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .panel-select-dropdown { position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow-pop); z-index: 100; max-height: 60vh; overflow-y: auto; }
