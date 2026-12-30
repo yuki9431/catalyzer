@@ -210,6 +210,19 @@ function AutoRefreshSettings({ autoRefresh }) {
   </div>`;
 }
 
+export var REFRESHING_TEXT = '最新の試合を取得中';
+
+// サーバーが公式サイトから取得している間だけ true(再分析を止める)
+export function useRefreshing(watch) {
+  var ref = useState(!!watch && watch.active()), setOn = ref[1];
+  useEffect(function () {
+    if (!watch) return undefined;
+    setOn(watch.active());
+    return watch.subscribe(setOn);
+  }, [watch]);
+  return ref[0];
+}
+
 // --- 設定: パスキー ---
 // passkey = { load(), remove(), epoch() }(app.js から props で注入。epoch はセッション確立ごとに増え、変わると load し直す)。使えない・読み込み中は何も描かない
 function PasskeySettings({ passkey }) {
@@ -303,24 +316,31 @@ function ReportExport({ report }) {
 
 // --- その他画面 ---
 
-export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, passkey, onClassRecord }) {
+export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, refreshWatch, passkey, onClassRecord }) {
+  var refreshing = useRefreshing(refreshWatch);
   var ref = useState(false);
   var confirming = ref[0], setConfirming = ref[1];
   var hasShare = !!(shareData && shareData.length);
-  var confirmPanel = confirming && html`<div class="more-confirm" data-ui="refetch-confirm">
+  function cancel() {
+    // 押したボタンごと消えるので、開いた行へフォーカスを戻す
+    var row = document.querySelector('[aria-controls="refetch-confirm"]');
+    if (row) row.focus({ preventScroll: true });
+    setConfirming(false);
+  }
+  var confirmPanel = confirming && html`<div class="more-confirm" id="refetch-confirm" data-ui="refetch-confirm">
     <p>試合データをサーバーから全件取得し直します。</p>
     <div class="more-confirm-actions">
       <button type="button" class="more-confirm-ok" onClick=${function () { setConfirming(false); window.scrollTo(0, 0); onRebuildCache(); }}>取得し直す</button>
-      <button type="button" class="more-confirm-cancel" onClick=${function () { setConfirming(false); }}>やめる</button>
+      <button type="button" class="more-confirm-cancel" onClick=${cancel}>やめる</button>
     </div>
   </div>`;
   var dataRows = [
-    { key: 'reanalyze', main: '再分析', sub: '公式サイトから新しい戦績を取得して分析し直します' },
-    { key: 'refetch', main: '試合データを取得し直す', sub: 'サーバーから全件を再取得します', expand: confirmPanel || null },
+    { key: 'reanalyze', main: '再分析', sub: refreshing ? REFRESHING_TEXT + 'です。終わると使えます' : '公式サイトから新しい戦績を取得して分析し直します', disabled: refreshing },
+    { key: 'refetch', main: '試合データを取得し直す', sub: 'サーバーから全件を再取得します', expand: confirmPanel || null, expandId: 'refetch-confirm' },
     { key: 'vsmobile', main: 'ガンダムモバイルを開く', sub: '外部サイト', href: 'https://web.vsmobile.jp/exvs2ib/' },
   ];
   var classRows = [{ key: 'classrecord', main: '総合戦歴', sub: 'ガンダムモバイルの通算戦績と通算記録' }];
-  var accountRows = [{ key: 'logout', main: 'ログアウト', sub: '保存したログイン情報と端末内の試合データ・書きかけのメモを削除します', tone: 'danger' }];
+  var accountRows = [{ key: 'logout', main: 'ログアウト', sub: '保存したログイン情報と端末内の試合データを削除します', tone: 'danger' }];
   return html`<div data-ui="more">
     <div class="more-brand" data-ui="more-brand"><img src="logo.svg" alt="catalyzer" /></div>
     <${Panel} title="戦績">
@@ -386,7 +406,8 @@ function scrollLocked() {
 }
 
 // レポート最上部で下に引っ張ると再分析する。表示は引っ張り中だけ上部バーの上に差し込む
-function PullToRefresh({ onPull, canPull }) {
+function PullToRefresh({ onPull, canPull, refreshWatch }) {
+  var refreshing = useRefreshing(refreshWatch);
   var latest = useRef();
   latest.current = { onPull: onPull, canPull: canPull };
   var pState = useState(PULL_IDLE), pull = pState[0], setPull = pState[1];
@@ -427,17 +448,17 @@ function PullToRefresh({ onPull, canPull }) {
   if (pull.phase !== 'pulling') return null;
   return html`<div class="pull-zone" data-ui="pull-indicator" aria-hidden="true" style=${{ height: pull.distance + 'px' }}>
     <span class="pull-icon"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" /></svg></span>
-    <span>${pullReady(pull) ? '離すと再分析' : '引っ張って再分析'}</span>
+    <span>${refreshing ? REFRESHING_TEXT : pullReady(pull) ? '離すと再分析' : '引っ張って再分析'}</span>
   </div>`;
 }
 
 // 上部バー(絞り込み行+タブ行)・本文・下部タブバーの外枠。絞り込みもタブも無い画面の上部バーは safe-area だけ
-export function AppShell({ filters, tabs, trailing, onPull, canPull, nav, children }) {
+export function AppShell({ filters, tabs, trailing, onPull, canPull, refreshWatch, nav, children }) {
   var bare = !filters && !tabs;
   var collapsible = !!(filters && tabs);
   var bar = useCollapsingBar(collapsible);
   return html`<div class=${'view-root' + (nav.view === 'more' ? ' view-more' : '')}>
-    ${onPull && html`<${PullToRefresh} onPull=${onPull} canPull=${canPull} />`}
+    ${onPull && html`<${PullToRefresh} onPull=${onPull} canPull=${canPull} refreshWatch=${refreshWatch} />`}
     <div class=${'topbar' + (bare ? ' topbar-bare' : '')} data-ui="topbar" data-collapsed=${collapsible && bar.collapsed ? 'true' : 'false'} ref=${bar.barRef}
       style=${collapsible ? { '--topbar-shift': bar.shift + 'px' } : undefined}>
       ${filters}

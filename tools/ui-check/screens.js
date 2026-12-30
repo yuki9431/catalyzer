@@ -19,7 +19,6 @@ var OPEN_DETAIL = OPEN_SEARCH.concat([{ click: ['[data-ui="search-result"]'] }])
 var OPEN_MATCH_NOTES = OPEN_DETAIL.concat([{ click: ['[data-ui="match-notes-toggle"]'] }]);
 var OPEN_NOTE_SHEET = OPEN_MATCH_NOTES.concat([{ click: ['[data-ui="note-write"]'] }]);
 var NOTE_TEXT = 'ui-check で書いたメモ';
-var CLOSE_NOTE_SHEET = [{ click: ['[data-ui="sheet-close"]'] }, { waitGone: ['[data-ui="note-sheet"]'] }];
 var WRITE_NOTE = [{ type: ['[data-ui="note-sheet"] textarea', NOTE_TEXT] }];
 // 自機は最初から機体が入る(指定しないで始まらない)
 var MY_MS_FILLED = ['[data-ui="note-my"] [data-ui="select-trigger"]', '指定しない'];
@@ -89,6 +88,10 @@ var SCREEN_DEFS = [
   // 再分析でも、自動更新で取得中ならログイン画面を出さない
   { id: 'reanalyze-busy-nocache', viewport: M, full: false, start: 'report-session-empty-busy', ops: [{ wait: ['#error [data-ui="notice"]'] }],
     required: [['#error [data-ui="notice"][role="status"]', '自動更新で最新の試合を取得中'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm'], ['[data-ui="skeleton"]']] },
+  // 試合のキャッシュが消えた端末では、取得中でも案内の「再分析」を止めない(#485)
+  { id: 'reanalyze-refreshing-nocache', viewport: M, full: false, start: 'report-session-empty-refreshing',
+    ops: [{ wait: ['#error [data-ui="notice-action"]', '再分析'] }, { click: ['#error [data-ui="notice-action"]', '再分析'] }, { waitGone: ['#error [data-ui="notice-action"]'] }, { wait: ['#error [data-ui="notice-action"]', '再分析'] }],
+    required: [['#error [data-ui="notice"][role="status"]', '自動更新で最新の試合を取得中'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm'], ['[data-ui="skeleton"]']] },
   // 再分析中にログアウトしてすぐ分析しても、古い再分析の後始末が新しい分析の進捗を消さない(#503)
   { id: 'analyze-after-logout', viewport: M, full: false, start: 'report-session-scraping',
     ops: [REPORT_TAB, { wait: ['[data-ui="report-scope"]'] }, goTab('その他'), { click: ['[data-ui="more"] button', '再分析'] }, { wait: ['#status'] }, goTab('その他'), { click: ['[data-ui="more"] button', 'ログアウト'] }, { wait: ['#loginForm'] }]
@@ -97,7 +100,7 @@ var SCREEN_DEFS = [
   { id: 'notice-session-expired', viewport: D, full: true, start: 'report-session-valid', ops: [{ wait: ['[data-ui="report-scope"]'] }, { click: REANALYZE_BTN }], expectConsole: ['status of 401'],
     required: [['#loginForm'], ['#error [data-ui="notice"][role="alert"]', 'セッションが見つかりません'], ['#error [data-ui="notice-action"]', 'ログイン']] },
   { id: 'report-overview', viewport: D, full: true, start: 'report', ops: [],
-    required: [[CURRENT, 'レポート'], ['[data-ui="tab"][aria-selected="true"]', '総合'], ['[data-ui="panel"] h2', '基本データ'], ['[data-ui="lens-toggle"] button[aria-pressed="true"]', '全体'], REANALYZE_BTN].concat(SUMMARY('overview')), absent: [['[data-ui="panel"] h2', 'シーズン別分析'], ['[data-ui="panel"] h2', '固定相方']] },
+    required: [[CURRENT, 'レポート'], ['[data-ui="tab"][aria-selected="true"]', '総合'], ['[data-ui="panel"] h2', '基本データ'], ['[data-ui="lens-toggle"] button[aria-pressed="true"]', '全体'], REANALYZE_BTN].concat(SUMMARY('overview')), absent: [['[data-ui="panel"] h2', 'シーズン別分析'], ['[data-ui="panel"] h2', '固定相方']], tap: ['[data-ui="reanalyze-button"]'] },
   { id: 'mobile-home-few', home: true, viewport: M, full: true, start: 'report-today-3', clock: '2026-10-08T22:00:00+09:00', ops: [goTab('ホーム'), { wait: ['[data-ui="today-card"]'] }],
     required: [[CURRENT, 'ホーム'], ['[data-ui="today-card"]', '今日 10/8'], ['[data-ui="today-compare"] tbody tr', null, 7]] },
   { id: 'mobile-home', home: true, viewport: M, full: true, start: 'report-today-12', clock: '2026-10-08T22:00:00+09:00', ops: [goTab('ホーム'), { wait: ['[data-ui="today-compare"]'] }],
@@ -225,22 +228,6 @@ var SCREEN_DEFS = [
   { id: 'note-sheet', viewport: D, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET, required: NOTE_SHEET_REQUIRED, absent: [MY_MS_FILLED] },
   { id: 'mobile-note-saved', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat(WRITE_NOTE, [{ click: ['[data-ui="note-save"]'] }]),
     required: [['[data-ui="match-notes"] [data-ui="note-item"]', NOTE_TEXT], ['[data-ui="match-notes"] h3', 'ストームレイダー・ヴァルキュリア']], absent: [['[data-ui="note-sheet"]']] },
-  { id: 'mobile-note-sheet-restored', viewport: M, full: false, start: 'report-session-valid',
-    ops: OPEN_NOTE_SHEET.concat(WRITE_NOTE, CLOSE_NOTE_SHEET, [{ click: ['[data-ui="match-note-write"]'] }]),
-    required: [['[data-ui="note-sheet"] [data-ui="notice"]', '書きかけのメモ（'], ['[data-ui="note-count"]', NOTE_TEXT.length + ' / '], ['[data-ui="note-save"]:not([disabled])']],
-    tap: ['[data-ui="note-sheet"] [data-ui="notice-action"]'] },
-  { id: 'mobile-note-sheet-discarded', viewport: M, full: false, start: 'report-session-valid',
-    ops: OPEN_NOTE_SHEET.concat(WRITE_NOTE, CLOSE_NOTE_SHEET, [{ click: ['[data-ui="match-note-write"]'] }, { click: ['[data-ui="note-sheet"] [data-ui="notice-action"]'] }, { waitGone: ['[data-ui="note-sheet"] [data-ui="notice"]'] }]),
-    required: NOTE_SHEET_REQUIRED.concat([['[data-ui="note-count"]', '0 / '], ['[data-ui="note-save"][disabled]']]) },
-  { id: 'mobile-note-edit-restored', viewport: M, full: false, start: 'report-session-valid',
-    ops: OPEN_MATCH_NOTES.concat([{ click: ['[data-ui="match-notes"] [data-ui="note-item"]'] }], WRITE_NOTE, CLOSE_NOTE_SHEET, [{ click: ['[data-ui="match-notes"] [data-ui="note-item"]'] }, { wait: ['[data-ui="note-sheet"] [data-ui="notice"]'] }]),
-    required: [['[data-ui="note-sheet"] h2', 'メモを編集'], ['[data-ui="note-sheet"] [data-ui="notice"]', '書きかけの内容を戻しました'], ['[data-ui="note-count"]', NOTE_TEXT.length + ' / ']] },
-  { id: 'mobile-note-saved-reopened', viewport: M, full: false, start: 'report-session-valid',
-    ops: OPEN_NOTE_SHEET.concat(WRITE_NOTE, CLOSE_NOTE_SHEET, [{ click: ['[data-ui="match-note-write"]'] }, { click: ['[data-ui="note-save"]'] }, { waitGone: ['[data-ui="note-sheet"]'] }, { click: ['[data-ui="match-note-write"]'] }]),
-    required: NOTE_SHEET_REQUIRED.concat([['[data-ui="note-count"]', '0 / ']]), absent: [['[data-ui="note-sheet"] [data-ui="notice"]']] },
-  { id: 'mobile-note-failed-restored', viewport: M, full: false, start: 'report-session-valid', expectConsole: ['status of 500'],
-    ops: OPEN_NOTE_SHEET.concat([{ type: ['[data-ui="note-sheet"] textarea', '保存エラー'] }, { click: ['[data-ui="note-save"]'] }, { wait: ['[data-ui="note-sheet"] [data-ui="notice"][role="alert"]'] }], CLOSE_NOTE_SHEET, [{ click: ['[data-ui="match-note-write"]'] }]),
-    required: [['[data-ui="note-sheet"] [data-ui="notice"]', '書きかけのメモ（'], ['[data-ui="note-count"]', '5 / ']] },
   { id: 'mobile-note-sheet-error', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat([{ type: ['[data-ui="note-sheet"] textarea', '保存エラー'] }, { click: ['[data-ui="note-save"]'] }]), expectConsole: ['status of 500'],
     required: [['[data-ui="note-sheet"] [data-ui="notice"][role="alert"]', 'メモを保存できませんでした'], ['[data-ui="note-save"]:not([disabled])']] },
   // ホームのピン留めしたメモ(#689)。pins3=ピン3件・pins0=ピン0件
@@ -323,6 +310,13 @@ var SCREEN_DEFS = [
   { id: 'more-reanalyze', viewport: D, full: false, start: 'report', ops: [goTab('その他'), { click: ['[data-ui="more"] button', '再分析'] }], required: [['#loginForm'], ['#analyzeBtn']] },
   { id: 'mobile-pull-browser', viewport: M, full: false, start: 'report', ops: [{ wait: ['[data-ui="report-scope"]'] }, { pull: [200] }, { absentNow: ['[data-ui="pull-indicator"]'] }, { release: true }],
     required: [['[data-ui="report-scope"]', '全期間・60試合']] },
+  { id: 'report-refreshing', viewport: D, full: false, start: 'report-refreshing', ops: [{ wait: ['[data-ui="reanalyze-button"]:disabled', '取得中'] }],
+    required: [['[data-ui="reanalyze-button"]:disabled', '取得中'], ['[data-ui="report-scope"]', '全期間・60試合']] },
+  { id: 'mobile-more-refreshing', viewport: M, full: true, start: 'report-refreshing', ops: [goTab('その他'), { wait: ['[data-ui="more"] button:disabled', '最新の試合を取得中です'] }],
+    required: [[CURRENT, 'その他'], ['[data-ui="more"] button:disabled', '再分析']], tap: TAP_FORM },
+  { id: 'mobile-pull-refreshing', viewport: M, full: false, start: 'report-refreshing', standalone: true,
+    ops: [goTab('その他'), { wait: ['[data-ui="more"] button:disabled', '最新の試合を取得中です'] }, goTab('レポート'), { wait: ['[data-ui="report-scope"]'] }, { pull: [200, 'release'] }, { pull: [200] }],
+    required: [['[data-ui="pull-indicator"]', '最新の試合を取得中'], ['[data-ui="report-scope"]', '全期間・60試合']] },
   { id: 'report-reanalyze', viewport: D, full: false, start: 'report', ops: [{ click: REANALYZE_BTN }], required: [['#loginForm'], ['#analyzeBtn']] },
   { id: 'mobile-dropdown-period', viewport: M, full: false, start: 'report', ops: [{ click: ['[data-ui="period-trigger"]'] }],
     required: [['[data-ui="period-panel"] h3', '期間'], ['[data-ui="sheet-close"]'], ['[data-ui="period-item"]', null, 2]],

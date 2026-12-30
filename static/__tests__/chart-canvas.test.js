@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { canvasFont, winRateColors, winRateComboConfig } from '../components/chart-canvas.js';
+import { canvasFont, winRateBorders, winRateColors, winRateComboConfig } from '../components/chart-canvas.js';
 
 const token = (n) => n;
 const base = { labels: ['a', 'b'], winRates: [60, 40], matches: [3, 4] };
@@ -9,6 +9,7 @@ const base = { labels: ['a', 'b'], winRates: [60, 40], matches: [3, 4] };
 describe('winRateColors', () => {
   it('60以上は win、50未満は terrible、他は中間色', () => {
     assert.deepEqual(winRateColors(token, [60, 59.9, 50, 49.9], 'mid'), ['--win-a70', 'mid', 'mid', '--terrible-a70']);
+    assert.deepEqual(winRateBorders(token, [60, 59.9, 50, 49.9]), ['--great', '--accent-2', '--accent-2', '--terrible']);
   });
 });
 
@@ -18,6 +19,7 @@ describe('winRateComboConfig', () => {
     assert.deepEqual(c.data.datasets.map((d) => d.type || c.type), ['bar', 'line']);
     assert.equal(c.data.datasets[1].backgroundColor, '--accent-2-a10');
     assert.equal(c.data.datasets[0].backgroundColor[1], '--terrible-a70');
+    assert.deepEqual([c.data.datasets[0].borderColor, c.data.datasets[0].borderWidth], [['--great', '--terrible'], 1]);
     assert.equal(c.options.scales.y.min, 0);
     assert.equal(c.options.scales.y.max, 100);
     assert.equal(c.options.scales.y1.ticks.stepSize, 1);
@@ -39,7 +41,7 @@ describe('テーマ切替の再描画', () => {
 
   it('ChartCanvas は theme を effect の deps に含める', () => {
     const src = files.find(([f]) => f === 'chart-canvas.js')[1];
-    assert.ok(src.includes('deps.concat([inView, theme])'));
+    assert.ok(src.includes('(deps || []).concat([inView, theme])'));
   });
 
   it('themeReader() で色を解決するコンポーネントのファイルは useThemeName() を同数以上呼ぶ', () => {

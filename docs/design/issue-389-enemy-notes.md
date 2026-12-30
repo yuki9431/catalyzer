@@ -34,7 +34,7 @@ GET /notes は items を全件読む(起動ごとに件数分。件数が増え�
 サーバー内部は「対象と件数を読む→上限を判定→その1ドキュメントだけ書く」を1トランザクションで行う。
 
 ### 1.3 フロントの状態: Report が持ち、メモリだけに置く
-- 取得は `Report` の中の `useNotes` フック。IndexedDB・localStorage には保存しない。ログアウトは `render(null, #report)` で Report が外れるのでメモも消え、端末に何も残らない(`clearUserState` の変更は要らない)。#842 で、書きかけだけは端末に残し、`clearUserState` で消すようにした。
+- 取得は `Report` の中の `useNotes` フック。IndexedDB・localStorage には保存しない。ログアウトは `render(null, #report)` で Report が外れるのでメモも消え、端末に何も残らない(`clearUserState` の変更は要らない)。
 - 通信は auto-refresh と同じく app.js に置き、`REPORT_ACTIONS.notes` で props として渡す(report/ から app.js を import しない規約)。純粋ロジックは `static/lib/notes.js`(import なし)。
 - 「書くシート」は Report に1つだけ描く。どの入口から開いても同じ部品になる。
 

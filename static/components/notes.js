@@ -17,14 +17,12 @@ function failText(res, fallback) {
   return res && res.status === 0 ? NETWORK_ERROR : fallback;
 }
 
-// メモの取得と保存。メモはメモリだけに置き、書きかけだけを api.drafts で端末に残す。api は app.js の NOTES_ACTIONS
+// メモの取得と保存。メモリだけに置く(端末には保存しない)。api は app.js の NOTES_ACTIONS
 export function useNotes(userKey, api, data) {
   var stateRef = useState({ status: 'off', list: [], limits: null });
   var state = stateRef[0], setState = stateRef[1];
   var draftRef = useState(null);
   var draft = draftRef[0], setDraft = draftRef[1];
-  var sendingRef = useState([]);
-  var sending = sendingRef[0], setSending = sendingRef[1];
   var settled = useRef(null);
   var loading = useRef(null);
   var current = useRef(userKey);
@@ -62,41 +60,28 @@ export function useNotes(userKey, api, data) {
 
   function apply(fn) { setState(function (prev) { return Object.assign({}, prev, { list: fn(prev.list) }); }); }
 
-  // 編集シートから送信中のメモ(新しいメモは 'new')。開き直しても、応答が来るまで編集させない。
-  // 編集できると、古い内容で上書きしたり二重に保存したりできてしまう
-  function slotOf(id) { return id || 'new'; }
-  function begin(id) { setSending(function (l) { return l.concat([slotOf(id)]); }); }
-  function finish(id, ok) {
-    if (!alive.current) return;
-    setSending(function (l) { return l.filter(function (x) { return x !== slotOf(id); }); });
-    if (ok) setDraft(function (now) { return now && slotOf(now.id) === slotOf(id) ? null : now; });
-  }
-
-  // fromRow は一覧の行の操作。編集シートと書きかけには触らない。書きかけは、成功を確かめてから消す
+  // fromRow は一覧の行の操作。後から開いた編集シートを閉じない
   function save(d, fromRow) {
-    var req = draftToRequest(d), key = userKey;
-    if (!fromRow) begin(d.id);
+    var req = draftToRequest(d);
     var call = d.id ? api.update(d.id, req) : api.create(req);
     return call.then(function (res) {
       var note = res.body && res.body.note ? sanitizeNotes([res.body.note])[0] : null;
-      var ok = (res.status === 200 || res.status === 201) && !!note;
-      if (ok && !fromRow) api.drafts.drop(key, d.id);
-      if (ok && alive.current) apply(function (list) { return upsertNote(list, note); });
-      if (!fromRow) finish(d.id, ok);
-      return ok ? '' : failText(res, 'メモを保存できませんでした');
+      if ((res.status === 200 || res.status === 201) && note) {
+        if (alive.current) { apply(function (list) { return upsertNote(list, note); }); if (!fromRow) setDraft(null); }
+        return '';
+      }
+      return failText(res, 'メモを保存できませんでした');
     });
   }
 
   // 404 はもう消えているので成功として扱う
   function remove(id, fromRow) {
-    var key = userKey;
-    if (!fromRow) begin(id);
     return api.remove(id).then(function (res) {
-      var ok = res.status === 200 || res.status === 404;
-      if (ok) api.drafts.drop(key, id);
-      if (ok && alive.current) apply(function (list) { return removeNoteById(list, id); });
-      if (!fromRow) finish(id, ok);
-      return ok ? '' : failText(res, 'メモを削除できませんでした');
+      if (res.status === 200 || res.status === 404) {
+        if (alive.current) { apply(function (list) { return removeNoteById(list, id); }); if (!fromRow) setDraft(null); }
+        return '';
+      }
+      return failText(res, 'メモを削除できませんでした');
     });
   }
 
@@ -104,14 +89,7 @@ export function useNotes(userKey, api, data) {
 
   return {
     status: state.status, list: state.list, limits: state.limits, draft: draft,
-    open: setDraft,
-    close: function () { setDraft(null); },
-    keep: function (d, base) { api.drafts.keep(userKey, d, base); },
-    restore: function (opened) { return api.drafts.restore(userKey, opened, state.list, state.limits); },
-    isSending: function (id) { return sending.indexOf(slotOf(id)) >= 0; },
-    save: save,
-    remove: remove,
-    reload: reload,
+    open: setDraft, close: function () { setDraft(null); }, save: save, remove: remove, reload: reload,
   };
 }
 
@@ -311,15 +289,14 @@ export function MatchNotesPanel({ notes, match }) {
 }
 
 function NoteSheetBody({ notes, choices }) {
-  var base = notes.draft;
-  var keptRef = useState(function () { return notes.restore(base); });
-  var kept = keptRef[0], setKept = keptRef[1];
-  var dRef = useState(kept ? kept.draft : base);
+  var init = notes.draft;
+  var dRef = useState(init);
   var draft = dRef[0], setDraft = dRef[1];
-  var busy = notes.isSending(base.id);
+  var busyRef = useState(false);
+  var busy = busyRef[0], setBusy = busyRef[1];
   var errRef = useState('');
   var error = errRef[0], setError = errRef[1];
-  var alive = useRef(true), textRef = useRef(null);
+  var alive = useRef(true);
   useEffect(function () { return function () { alive.current = false; }; }, []);
 
   var limits = notes.limits || {};
@@ -330,19 +307,16 @@ function NoteSheetBody({ notes, choices }) {
   var over = !!limits.text_max && len > limits.text_max;
   var editing = !!draft.id;
 
-  // 閉じ方や、アプリごと閉じられた場合によらず残るよう、変えるたびに残す
-  function update(d) { notes.keep(d, base); setDraft(d); }
-  function discard() {
-    setKept(null); update(base);
-    // 押したボタンごと案内が消えるので、続きを書ける本文へ移す
-    if (textRef.current) textRef.current.focus({ preventScroll: true });
-  }
-  function patch(p) { update(Object.assign({}, draft, p)); }
+  function patch(p) { setDraft(function (prev) { return Object.assign({}, prev, p); }); }
   function setEnemy(i, v) { patch({ enemies: draft.enemies.map(function (e, k) { return k === i ? v : e; }) }); }
   function removeEnemy(i) { patch({ enemies: draft.enemies.filter(function (e, k) { return k !== i; }) }); }
   function done(p) {
-    setError('');
-    p.then(function (msg) { if (alive.current && msg) setError(msg); });
+    setBusy(true); setError('');
+    p.then(function (msg) {
+      if (!alive.current) return;
+      setBusy(false);
+      if (msg) setError(msg);
+    });
   }
 
   var head = html`<span></span>
@@ -357,11 +331,10 @@ function NoteSheetBody({ notes, choices }) {
   var mine = withValue(choices.mine, draft.my_ms);
   var partners = withValue(choices.partners, draft.partner_ms);
   return html`<${Layer} ui="note-sheet" label=${editing ? 'メモを編集' : 'メモを書く'} head=${head} foot=${foot} footUi="note-foot" onClose=${notes.close}>
-    <fieldset class="note-form" disabled=${busy}>
-      ${kept && html`<${Notice} action=${{ label: '書きかけを捨てる', onClick: discard }}>${kept.message}</${Notice}>`}
+    <div class="note-form">
       <div class="search-field">
         <label class="search-label" for="noteText">メモ</label>
-        <textarea id="noteText" ref=${textRef} class="note-text" rows="6" placeholder="対策を書く（例: 着地を見てから射撃を合わせる）"
+        <textarea id="noteText" class="note-text" rows="6" placeholder="対策を書く（例: 着地を見てから射撃を合わせる）"
           value=${draft.text} onInput=${function (e) { patch({ text: e.target.value }); }}></textarea>
         <p class=${'note-count' + (over ? ' note-count-over' : '')} data-ui="note-count">${len}${limits.text_max ? ' / ' + limits.text_max : ''}</p>
       </div>
@@ -403,7 +376,7 @@ function NoteSheetBody({ notes, choices }) {
         <span>ホームにピン留めする（最大${limits.pinned_max || ''}件）${pinFull && !draft.pinned && html`<small>ピン留めは${limits.pinned_max}件までです</small>`}</span>
       </label>
       ${error && html`<${Notice} tone="error">${error}</${Notice}>`}
-    </fieldset>
+    </div>
   </${Layer}>`;
 }
 
