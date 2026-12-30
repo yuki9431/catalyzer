@@ -15,7 +15,7 @@ import { CompareRadar } from './charts.js';
 import { useThemeName } from './chart-canvas.js';
 import { RangeCalendar, Dropdown, MultiSelect, Autocomplete, Panel } from './ui.js';
 import { Layer, usePopover, Popover } from './popover.js';
-import { Chip, ToggleGroup } from './parts.js';
+import { BackButton, Chip, ToggleGroup } from './parts.js';
 import { MatchNotesPanel, MatchWriteButton, NoteMark } from './notes.js';
 import { hasNoteForMatch } from '../lib/notes.js';
 import { PERIOD_DAYS, OPPONENT_GRADE_BANDS, filterByPlayDays, clampMetric } from '../analysis/stats.js';
@@ -271,9 +271,9 @@ function FilterFields({ filters, options, onField, noteOn }) {
 
 // 絞り込みの全画面シート。条件はその場で一覧に反映し、「結果を見る」で閉じる。
 function FilterSheet({ filters, options, total, onField, onReset, onClose, noteOn }) {
-  var head = html`<button type="button" class="search-link" data-ui="search-filter-clear" onClick=${onReset}>クリア</button>
+  var head = html`<${BackButton} to="試合一覧" ui="search-filter-back" onClick=${onClose} />
     <h2>絞り込み</h2>
-    <button type="button" class="ui-sheet-close" data-ui="sheet-close" onClick=${onClose}>閉じる</button>`;
+    <button type="button" class="search-link" data-ui="search-filter-clear" onClick=${onReset}>クリア</button>`;
   var foot = html`<span class="search-foot-count">${total}試合が該当</span>
     <button type="button" class="search-apply" data-ui="search-filter-apply" onClick=${onClose}>結果を見る</button>`;
   return html`<${Layer} ui="search-filter-sheet" footUi="search-filter-foot" label="絞り込み" head=${head} foot=${foot} onClose=${onClose}>
@@ -497,8 +497,7 @@ function MatchDetail({ match, msImages, conds, streak, notes, onClose }) {
     { label: 'EXダメージ', vals: [match.ex_dmg, match.partner_ex_dmg, match.opponent1_ex_dmg, match.opponent2_ex_dmg], color: colorExDmg },
   ];
 
-  var head = html`<button type="button" class="search-back" data-ui="match-detail-back" aria-label="試合一覧に戻る" onClick=${onClose}>
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>試合一覧</button>
+  var head = html`<${BackButton} to="試合一覧" ui="match-detail-back" onClick=${onClose} />
     <span class="search-layer-tail"><span class="search-layer-date">${match.date}</span>${notes && notes.status === 'on' && html`<${MatchWriteButton} notes=${notes} match=${match} />`}</span>`;
   return html`<${Layer} ui="match-detail" label="試合詳細" head=${head} onClose=${onClose}>
     <p class="search-detail-result" data-ui="match-result"><strong class=${match.win ? 'win' : 'lose'}>${match.win ? '勝利' : '敗北'}</strong>${modeLabel(match.mode) && html`<span class="search-detail-mode" data-ui="match-mode">${modeLabel(match.mode)}</span>`}${streakLabel(streak) && html`<span class="search-detail-streak" data-ui="win-streak">${streakLabel(streak)}</span>`}${isTimeUp(match) && html`<span class="badge-timeup" title="制限時間切れ（勝敗はスコアで決定）">タイムアップ</span>`}</p>

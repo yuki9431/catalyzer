@@ -416,9 +416,9 @@ describe('useNotes の取得の判定', () => {
     assert.deepStrictEqual([s.list, s.drafts].map(function (l) { return l.map(function (n) { return n.id; }); }), [['a'], ['c', 'b']]);
     assert.match(src, /list: split\.list, drafts: split\.drafts/);
   });
-  it('閉じるボタン・Esc・戻るは同じ入口を通り、保存ボタンは下書きを外す', () => {
+  it('左上の戻るボタン・Esc・ブラウザの戻るは同じ入口を通り、保存ボタンは下書きを外す', () => {
     var sheet = src.slice(src.indexOf('function NoteSheetBody'), src.indexOf('export function NoteSheet('));
-    assert.match(sheet, /data-ui="sheet-close" disabled=\$\{busy\} onClick=\$\{requestClose\}/);
+    assert.match(sheet, /ui="note-back" disabled=\$\{busy\} onClick=\$\{requestClose\}/);
     assert.match(sheet, /footUi="note-foot" onClose=\$\{requestClose\}/);
     assert.match(sheet, /if \(dirty\) \{ setError\(''\); setAsking\(true\); return false; \}/);
     assert.match(sheet, /notes\.save\(Object\.assign\(\{\}, draft, \{ draft: false \}\)\)/);
@@ -443,6 +443,10 @@ describe('NoteList・その他画面の受け渡し', () => {
     var calls = Array.from(report.matchAll(/<\$\{MoreView\}[^>]*\/>/g)).map(function (m) { return m[0]; });
     assert.strictEqual(calls.length, 2);
     assert.strictEqual(calls.filter(function (c) { return /notes=/.test(c); }).length, 0);
+  });
+  it('書くシートの戻り先は、開いた画面の名前にする', () => {
+    var names = Array.from(report.matchAll(/<\$\{NoteSheet\}[^>]*\/>/g)).map(function (m) { return (m[0].match(/backTo="([^"]+)"/) || [])[1]; });
+    assert.deepStrictEqual(names, ['ホーム', '試合詳細', 'メモ', 'レポート']);
   });
   it('notes 分岐は NotesView と NoteSheet を描き、trailing・onPull を持たない', () => {
     var i = report.indexOf("if (view === 'notes')");

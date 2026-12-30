@@ -20,12 +20,12 @@ var OPEN_MATCH_NOTES = OPEN_DETAIL.concat([{ click: ['[data-ui="match-notes-togg
 var OPEN_NOTE_SHEET = OPEN_MATCH_NOTES.concat([{ click: ['[data-ui="note-write"]'] }]);
 var NOTE_TEXT = 'ui-check で書いたメモ';
 var WRITE_NOTE = [{ type: ['[data-ui="note-sheet"] textarea', NOTE_TEXT] }];
-var CLOSE_NOTE = [{ click: ['[data-ui="sheet-close"]'] }];
+var CLOSE_NOTE = [{ click: ['[data-ui="note-back"]'] }];
 var SAVE_DRAFT = WRITE_NOTE.concat(CLOSE_NOTE, [{ click: ['[data-ui="note-ask-save"]'] }, { waitGone: ['[data-ui="note-sheet"]'] }]);
 var OPEN_DRAFTS = [{ click: ['[data-ui="note-write"]'] }, { click: ['[data-ui="note-drafts-open"]', '下書き 1'] }];
 // 自機は最初から機体が入る(指定しないで始まらない)
 var MY_MS_FILLED = ['[data-ui="note-my"] [data-ui="select-trigger"]', '指定しない'];
-var NOTE_SHEET_REQUIRED = [['[data-ui="note-sheet"] textarea'], ['[data-ui="note-enemy"]', null, 2], ['[data-ui="note-enemy"] [data-ui="select-trigger"]', 'ストームレイダー'], ['[data-ui="note-enemy"] [data-ui="select-trigger"]', 'ヴァルキュリア'],
+var NOTE_SHEET_REQUIRED = [['[data-ui="note-back"][aria-label="試合詳細に戻る"]'], ['[data-ui="note-sheet"] textarea'], ['[data-ui="note-enemy"]', null, 2], ['[data-ui="note-enemy"] [data-ui="select-trigger"]', 'ストームレイダー'], ['[data-ui="note-enemy"] [data-ui="select-trigger"]', 'ヴァルキュリア'],
   ['[data-ui="note-pin"]', 'ホームにピン留めする（最大3件）'], ['[data-ui="note-pin"] input:not(:checked)'], ['[data-ui="note-date-clear"]'],
   ['[data-ui="note-enemy-add"]'], ['[data-ui="note-my"] [data-ui="select-trigger"]'], ['[data-ui="note-partner"] [data-ui="select-trigger"]', '指定しない'], ['[data-ui="note-save"]'], ['[data-ui="match-detail"][inert], [inert] [data-ui="match-detail"]']];
 var OPEN_FILTER = OPEN_SEARCH.concat([{ click: ['[data-ui="search-filter-toggle"]'] }, { click: ['[data-ui="search-winloss"] button', '勝利'] }]);
@@ -146,13 +146,13 @@ var SCREEN_DEFS = [
     ops: OPEN_SEARCH.concat([{ click: ['[data-ui="search-filter-toggle"]'] }, { click: [SHEET + ' [data-ui="select-trigger"]'] }]),
     required: [['[data-ui="select-panel"]']] },
   { id: 'match-detail', viewport: D, full: false, start: 'report', ops: OPEN_SEARCH.concat([{ click: ['[data-ui="search-result"]'] }, { scroll: ['[data-ui="gantt"]'] }]),
-    required: [['[data-ui="match-detail"] [data-ui="match-score-table"]'], ['[data-ui="gantt-bar"]'], ['[data-ui="gantt-end"]', '終了'], ['[data-ui="match-detail-back"]', '試合一覧']],
+    required: [['[data-ui="match-detail"] [data-ui="match-score-table"]'], ['[data-ui="gantt-bar"]'], ['[data-ui="gantt-end"]', '終了'], ['[data-ui="match-detail-back"][aria-label="試合一覧に戻る"]']],
     absent: [['[data-ui="match-timeline-toggle"]']], outview: [[TABBAR]] },
   { id: 'mobile-search-filter', viewport: M, full: false, start: 'report', ops: OPEN_FILTER,
-    required: [[SHEET + ' h2', '絞り込み'], ['[data-ui="search-filter-foot"]', '27試合が該当'], ['[data-ui="search-filter-apply"]', '結果を見る'],
+    required: [[SHEET + ' h2', '絞り込み'], ['[data-ui="search-filter-back"][aria-label="試合一覧に戻る"]'], ['[data-ui="search-filter-foot"]', '27試合が該当'], ['[data-ui="search-filter-apply"]', '結果を見る'],
       ['[data-ui="search-enemy-mode"] button', 'すべて含む'], ['[data-ui="search-enemy-mode"] button[aria-pressed="true"]', 'どれかを含む'], ['[data-ui="search-winloss"] button[aria-pressed="true"]', '勝利']],
-    inview: [['[data-ui="search-filter-apply"]'], ['[data-ui="search-filter-clear"]'], ['[data-ui="sheet-close"]']], outview: [[TABBAR]],
-    tap: ['[data-ui="search-filter-apply"]', '[data-ui="search-filter-clear"]', '[data-ui="sheet-close"]', '[data-ui="search-enemy-mode"] button', '[data-ui="search-name-scope"] button', '[data-ui="search-winloss"] button', '[data-ui="search-mode"] button', '[data-ui="search-pattern-mode"] button', '[data-ui="search-pattern-item"]'] },
+    inview: [['[data-ui="search-filter-apply"]'], ['[data-ui="search-filter-clear"]'], ['[data-ui="search-filter-back"]']], outview: [[TABBAR]],
+    tap: ['[data-ui="search-filter-apply"]', '[data-ui="search-filter-clear"]', '[data-ui="search-filter-back"]', '[data-ui="search-enemy-mode"] button', '[data-ui="search-name-scope"] button', '[data-ui="search-winloss"] button', '[data-ui="search-mode"] button', '[data-ui="search-pattern-mode"] button', '[data-ui="search-pattern-item"]'] },
   // 詳細な条件の熟練度は⭐表記でランク順に並ぶ。自分・相方・相手の欄が揃う(#361)
   { id: 'mobile-search-proficiency', viewport: M, full: false, start: 'report',
     ops: OPEN_SEARCH.concat([{ click: ['[data-ui="search-filter-toggle"]'] }, { click: ['[data-ui="search-adv-toggle"]'] },
@@ -173,7 +173,7 @@ var SCREEN_DEFS = [
     absent: [['[data-ui="search-day"]']],
     tap: ['[data-ui="search-sort-item"]', '[data-ui="search-sort-dir"] button', '[data-ui="search-pagesize"] button', '[data-ui="search-sort-panel"] [data-ui="sheet-close"]'] },
   { id: 'mobile-match-detail', viewport: M, full: false, start: 'report', ops: OPEN_SEARCH.concat([{ click: ['[data-ui="search-result"]'] }]),
-    required: [['[data-ui="match-detail-back"][aria-label="試合一覧に戻る"]'], ['[data-ui="search-filter"][inert]'], ['[inert] [data-ui="search-result"]'], [TABBAR + '[inert], [inert] ' + TABBAR], ['[data-ui="match-detail"]'], ['[data-ui="match-detail-back"]', '試合一覧'], ['[data-ui="match-result"]', '敗北'], ['[data-ui="match-score-table"] thead th', 'テスト僚機1'], ['[data-ui="match-score-table"] thead th', 'テスト対戦者15'], ['[data-ui="gantt-bar"]'], ['[data-ui="gantt-end"]', '終了']],
+    required: [['[data-ui="match-detail-back"][aria-label="試合一覧に戻る"]'], ['[data-ui="search-filter"][inert]'], ['[inert] [data-ui="search-result"]'], [TABBAR + '[inert], [inert] ' + TABBAR], ['[data-ui="match-detail"]'], ['[data-ui="match-result"]', '敗北'], ['[data-ui="match-score-table"] thead th', 'テスト僚機1'], ['[data-ui="match-score-table"] thead th', 'テスト対戦者15'], ['[data-ui="gantt-bar"]'], ['[data-ui="gantt-end"]', '終了']],
     inview: [['[data-ui="match-detail-back"]']], absent: [['[data-ui="match-timeline-toggle"]'], ['[data-ui="match-detail"] [data-ui="win-streak"]'], ['[data-ui="match-note-write"]']], outview: [[TABBAR]],
     tap: ['[data-ui="match-detail-back"]', '[data-ui="radar-toggle"]'] },
   // 制限時間切れ(230秒)の試合経過。180 の目盛りは広い画面だけに出す
@@ -244,8 +244,8 @@ var SCREEN_DEFS = [
   { id: 'mobile-note-ask-edit', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_MATCH_NOTES.concat([{ click: ['[data-ui="match-notes"] [data-ui="note-item"]'] }], WRITE_NOTE, CLOSE_NOTE),
     required: [['[data-ui="note-ask"] h2', '変更を保存しますか？'], ['[data-ui="note-ask-save"]', '保存']], tap: ['[data-ui="note-ask"] button'] },
   { id: 'mobile-note-drafts', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat(SAVE_DRAFT, OPEN_DRAFTS),
-    required: [['[data-ui="note-sheet"] h2', '下書き'], ['[data-ui="note-drafts"] [data-ui="note-item"]', NOTE_TEXT, 1]], absent: [['[data-ui="match-notes"] [data-ui="note-item"]', NOTE_TEXT], ['[data-ui="note-save"]']],
-    tap: ['[data-ui="note-drafts"] [data-ui="note-item"]', '[data-ui="sheet-close"]'] },
+    required: [['[data-ui="note-back"][aria-label="書く画面に戻る"]'], ['[data-ui="note-sheet"] h2', '下書き'], ['[data-ui="note-drafts"] [data-ui="note-item"]', NOTE_TEXT, 1]], absent: [['[data-ui="match-notes"] [data-ui="note-item"]', NOTE_TEXT], ['[data-ui="note-save"]']],
+    tap: ['[data-ui="note-drafts"] [data-ui="note-item"]', '[data-ui="note-back"]'] },
   { id: 'mobile-note-draft-edit', viewport: M, full: false, start: 'report-session-valid', ops: OPEN_NOTE_SHEET.concat(SAVE_DRAFT, OPEN_DRAFTS, [{ click: ['[data-ui="note-drafts"] [data-ui="note-item"]'] }]),
     required: [['[data-ui="note-sheet"] h2', '下書きを編集'], ['[data-ui="note-count"]', NOTE_TEXT.length + ' / '], ['[data-ui="note-delete"]'], ['[data-ui="note-save"]:not([disabled])']] },
   { id: 'mobile-notes-drafts', viewport: M, full: false, start: 'report-session-valid',
@@ -267,7 +267,7 @@ var SCREEN_DEFS = [
     required: [['[data-ui="home-notes"]', 'ピン留めすると'], ['[data-ui="home-note-write"][aria-label="書く"] svg'], ['[data-ui="today-card"]']],
     absent: [['[data-ui="home-notes"] h2'], ['[data-ui="home-notes-all"]'], ['[data-ui="home-notes"] [data-ui="note-item"]']], oneRow: ['[data-ui="home-notes"]'], tap: ['[data-ui="home-note-write"]'] },
   { id: 'mobile-home-note-sheet', home: true, viewport: M, full: false, start: 'report-session-valid', clock: HOME_CLOCK, ops: [{ wait: ['[data-ui="home-note-write"]'] }, { click: ['[data-ui="home-note-write"]'] }, { wait: ['[data-ui="note-sheet"]'] }],
-    required: [['[data-ui="note-sheet"] textarea'], ['[data-ui="note-pin"] input:checked'], ['[data-ui="note-pin"]', 'ホームにピン留めする（最大3件）'], ['[data-ui="note-date-clear"]'], ['[data-ui="note-enemy-add"]'],
+    required: [['[data-ui="note-back"][aria-label="ホームに戻る"]'], ['[data-ui="note-sheet"] textarea'], ['[data-ui="note-pin"] input:checked'], ['[data-ui="note-pin"]', 'ホームにピン留めする（最大3件）'], ['[data-ui="note-date-clear"]'], ['[data-ui="note-enemy-add"]'],
       ['[data-ui="note-my"] [data-ui="select-trigger"]'], ['[data-ui="home-notes"][inert], [inert] [data-ui="home-notes"]']],
     absent: [['[data-ui="note-enemy"]'], ['[data-ui="note-delete"]'], MY_MS_FILLED], tap: ['[data-ui="note-save"]', '[data-ui="note-enemy-add"]', '[data-ui="note-date-clear"]'] },
   { id: 'mobile-mission-search', viewport: M, full: false, start: 'report', home: true, clock: HOME_CLOCK,
@@ -431,7 +431,7 @@ var SCREEN_DEFS = [
     ops: [goTab('メモ'), { wait: ['[data-ui="note-list"] [data-ui="note-item"]'] }, { click: ['[data-ui="note-item"]', '着地を見てから射撃を合わせる'] }, { touchTap: ['[data-ui="note-delete"]'] }, { waitGone: ['[data-ui="note-sheet"]'] }, { wait: ['[data-ui="note-tabs"] button', 'すべて 5'] }],
     required: [['[data-ui="note-tabs"] button', 'すべて 5']], absent: [['[data-ui="note-item"]', '着地を見てから射撃を合わせる'], ['[data-ui="note-sheet"]']] },
   { id: 'mobile-notes-write', viewport: M, full: false, start: 'report-session-valid', clock: HOME_CLOCK, ops: [goTab('メモ'), { click: ['[data-ui="note-write"]'] }, { wait: ['[data-ui="note-sheet"]'] }],
-    required: [['[data-ui="note-sheet"] textarea'], ['[data-ui="note-date-clear"]'], ['[data-ui="note-pin"] input:not(:checked)'], ['[data-ui="note-my"] [data-ui="select-trigger"]'], ['[data-ui="note-partner"] [data-ui="select-trigger"]', '指定しない'], ['[data-ui="note-enemy-add"]'], ['[data-ui="notes-view"][inert], [inert] [data-ui="notes-view"]']],
+    required: [['[data-ui="note-back"][aria-label="メモに戻る"]'], ['[data-ui="note-sheet"] textarea'], ['[data-ui="note-date-clear"]'], ['[data-ui="note-pin"] input:not(:checked)'], ['[data-ui="note-my"] [data-ui="select-trigger"]'], ['[data-ui="note-partner"] [data-ui="select-trigger"]', '指定しない'], ['[data-ui="note-enemy-add"]'], ['[data-ui="notes-view"][inert], [inert] [data-ui="notes-view"]']],
     absent: [['[data-ui="note-enemy"]'], ['[data-ui="note-delete"]'], MY_MS_FILLED], tap: ['[data-ui="note-save"]', '[data-ui="note-enemy-add"]', '[data-ui="note-date-clear"]'] },
   { id: 'mobile-classrecord', viewport: M, full: false, start: 'report-seen',
     ops: [goTab('その他'), { wait: ['[data-ui="more-classrecord"]'] }, { absentNow: ['[data-ui="more-classrecord"] [data-ui="row-dot"]'] }, { click: ['[data-ui="more-classrecord"] button'] }, { wait: ['[data-ui="classrecord-back"]'] }],
