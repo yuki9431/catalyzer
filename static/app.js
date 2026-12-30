@@ -364,10 +364,14 @@ async function logout() {
 }
 
 // 設定・メモ API の共通呼び出し。通信失敗は status 0。本文(合言葉・メモ)は body だけで送り、URL・ログ・storage に載せない
-async function apiCall(method, path, body) {
+// timeoutMs を渡すと、応答が無いまま待ち続けずに通信失敗にする
+async function apiCall(method, path, body, timeoutMs) {
+  var abort = timeoutMs ? new AbortController() : null;
+  var timer = abort && setTimeout(function () { abort.abort(); }, timeoutMs);
   try {
     var res = await fetch(path, {
       method: method,
+      signal: abort ? abort.signal : undefined,
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -376,6 +380,8 @@ async function apiCall(method, path, body) {
     return { status: res.status, body: data };
   } catch (e) {
     return { status: 0, body: null };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -405,12 +411,14 @@ var PASSKEY_ACTIONS = {
 };
 
 // メモ API はセッション Cookie で本人を特定するので、ログイン状態を保持していないと使えない
+// 送信中はシートを閉じられないので、応答が無いときは打ち切る
+var NOTES_TIMEOUT = 20000;
 var NOTES_ACTIONS = {
   available: hasSavedSession,
   list: function () { return apiCall('GET', '/notes'); },
-  create: function (req) { return apiCall('POST', '/notes', req); },
-  update: function (id, req) { return apiCall('PUT', '/notes/' + encodeURIComponent(id), req); },
-  remove: function (id) { return apiCall('DELETE', '/notes/' + encodeURIComponent(id)); },
+  create: function (req) { return apiCall('POST', '/notes', req, NOTES_TIMEOUT); },
+  update: function (id, req) { return apiCall('PUT', '/notes/' + encodeURIComponent(id), req, NOTES_TIMEOUT); },
+  remove: function (id) { return apiCall('DELETE', '/notes/' + encodeURIComponent(id), undefined, NOTES_TIMEOUT); },
 };
 
 // report/ は app.js を import できない(循環)ため、操作は props で渡す

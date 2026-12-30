@@ -1,10 +1,10 @@
 // 全画面の層とブラウザの履歴を揃える。履歴の state に層の深さを持たせ、戻る操作で深さが減ったら最上位から閉じる(#508)
 var KEY = 'layerDepth';
 
-// env: { history, onPop(fn), defer(fn) }
+// env: { history, onPop(fn), defer(fn), onGesture(fn) }。onGesture は次にタップかキーを押したとき1回だけ fn を呼ぶ
 export function createLayerHistory(env) {
   var closers = [];
-  var moving = false, scheduled = false;
+  var moving = false, scheduled = false, waiting = false;
 
   function depth() { var s = env.history.state; return (s && s[KEY]) || 0; }
 
@@ -29,8 +29,13 @@ export function createLayerHistory(env) {
   function onPop() {
     // 自分で戻した分の popstate では層を閉じない。戻る間に開いた層があれば積み直す
     if (moving) { moving = false; schedule(); return; }
-    // false を返した層は閉じずに確認を出している。その下の層も閉じず、減った履歴は sync が積み直す
-    closers.slice(depth()).reverse().some(function (c) { return c() === false; });
+    // false を返した層は閉じずに確認を出している。その下の層も閉じない
+    var stayed = closers.slice(depth()).reverse().some(function (c) { return c() === false; });
+    if (stayed) {
+      // 操作を伴わずに積んだ履歴は、ブラウザの戻るボタンに飛ばされる。次の操作を待って積み直す
+      if (!waiting) { waiting = true; env.onGesture(function () { waiting = false; sync(); }); }
+      return;
+    }
     // 進む操作で来た、層の無い履歴からは戻る
     schedule();
   }

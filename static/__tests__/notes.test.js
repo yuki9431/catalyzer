@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {
   sanitizeNotes, notesForEnemy, notesForMatch, hasNoteForMatch, groupByMs, notesByTab, tabCounts,
   noteTargetLabel, defaultDraft, draftFromNote, draftToRequest, textLength, validateDraft, canAddEnemy, enemyOptions, pinnedCount, swipeAxis, swipeOffset, swipeOpens, createTapGuard,
-  upsertNote, removeNoteById, msChoices, searchNotes, loadDecision, responseOutcome, matchEnemies, pinnedNotes, canPinMore, lastPlayedMs, needsSaveAsk, saveAskText,
+  upsertNote, removeNoteById, msChoices, searchNotes, loadDecision, responseOutcome, matchEnemies, pinnedNotes, canPinMore, lastPlayedMs, needsSaveAsk, saveAskText, splitDrafts,
 } from '../lib/notes.js';
 import { Notice } from '../components/parts.js';
 import { matchDraft, todayDraft, homeDraft, PinnedNotes, NoteItem, NotesView } from '../components/notes.js';
@@ -412,12 +412,13 @@ describe('useNotes の取得の判定', () => {
     assert.match(row, /notes\.remove\(note\.id, true\)/);
   });
   it('下書きは list から除き、試合・ホーム・検索に出さない', () => {
-    assert.match(src, /list: state\.list\.filter\(function \(n\) \{ return !n\.draft; \}\)/);
+    var s = splitDrafts([note({ id: 'a' }), note({ id: 'b', draft: true }), note({ id: 'c', draft: true, updated_at: '2026-06-02T00:00:00Z' })]);
+    assert.deepStrictEqual([s.list, s.drafts].map(function (l) { return l.map(function (n) { return n.id; }); }), [['a'], ['c', 'b']]);
     assert.match(src, /list: split\.list, drafts: split\.drafts/);
   });
   it('閉じるボタン・Esc・戻るは同じ入口を通り、保存ボタンは下書きを外す', () => {
     var sheet = src.slice(src.indexOf('function NoteSheetBody'), src.indexOf('export function NoteSheet('));
-    assert.match(sheet, /data-ui="sheet-close" onClick=\$\{requestClose\}/);
+    assert.match(sheet, /data-ui="sheet-close" disabled=\$\{busy\} onClick=\$\{requestClose\}/);
     assert.match(sheet, /footUi="note-foot" onClose=\$\{requestClose\}/);
     assert.match(sheet, /if \(dirty\) \{ setError\(''\); setAsking\(true\); return false; \}/);
     assert.match(sheet, /notes\.save\(Object\.assign\(\{\}, draft, \{ draft: false \}\)\)/);

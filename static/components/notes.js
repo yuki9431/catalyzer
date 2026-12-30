@@ -3,7 +3,7 @@ import { currentPlayDay, playDay } from '../analysis/today.js';
 import {
   sanitizeNotes, notesForMatch, matchEnemies, pinnedNotes, canPinMore, notesForEnemy, groupByMs, MS_TABS, notesByTab, tabCounts, searchNotes, noteTargetLabel, defaultDraft, draftFromNote, draftToRequest, textLength,
   validateDraft, canAddEnemy, enemyOptions, withValue, pinnedCount, upsertNote, removeNoteById, loadDecision, responseOutcome,
-  swipeAxis, swipeOffset, swipeOpens, createTapGuard, needsSaveAsk, saveAskText,
+  swipeAxis, swipeOffset, swipeOpens, createTapGuard, splitDrafts, needsSaveAsk, saveAskText,
 } from '../lib/notes.js';
 import { Layer } from './popover.js';
 import { ToggleGroup, Notice } from './parts.js';
@@ -87,10 +87,7 @@ export function useNotes(userKey, api, data) {
 
   function reload() { if (api && api.available() && current.current && loading.current !== current.current) load(current.current); }
 
-  // 下書きは試合・ホーム・検索に出さないので、list と分ける
-  var split = useMemo(function () {
-    return { list: state.list.filter(function (n) { return !n.draft; }), drafts: notesByTab(state.list.filter(function (n) { return n.draft; }), 'all') };
-  }, [state.list]);
+  var split = useMemo(function () { return splitDrafts(state.list); }, [state.list]);
 
   return {
     status: state.status, list: split.list, drafts: split.drafts, limits: state.limits, draft: draft,
@@ -305,6 +302,7 @@ function SaveAsk({ text, problem, error, busy, onSave, onDiscard, onCancel }) {
   }, []);
   return html`<dialog class="note-ask" data-ui="note-ask" aria-labelledby="noteAskTitle" ref=${ref}
     onCancel=${function (e) { e.preventDefault(); if (!busy) onCancel(); }}
+    onClose=${onCancel}
     onClick=${function (e) { if (e.target === ref.current && !busy) onCancel(); }}>
     <div class="note-ask-body">
       <h2 id="noteAskTitle">${text.title}</h2>
@@ -312,7 +310,7 @@ function SaveAsk({ text, problem, error, busy, onSave, onDiscard, onCancel }) {
       ${error && html`<${Notice} tone="error">${error}</${Notice}>`}
       <button type="button" class="search-apply" data-ui="note-ask-save" disabled=${!!problem || busy} onClick=${onSave}>${busy ? '保存中…' : text.save}</button>
       <button type="button" class="ui-action note-danger" data-ui="note-ask-discard" disabled=${busy} onClick=${onDiscard}>破棄</button>
-      <button type="button" class="ui-action" data-ui="note-ask-cancel" disabled=${busy} onClick=${onCancel}>編集を続ける</button>
+      <button type="button" class="ui-action" data-ui="note-ask-cancel" disabled=${busy} autofocus=${!!problem} onClick=${onCancel}>編集を続ける</button>
     </div>
   </dialog>`;
 }
@@ -373,7 +371,20 @@ function NoteSheetBody({ notes, choices }) {
     if (dirty) { setError(''); setAsking(true); return false; }
     notes.close();
   }
-  function pick(n) { var d = draftFromNote(n); setInit(d); setDraft(d); setPicking(false); }
+  function pick(n) { var d = draftFromNote(n); setInit(d); setDraft(d); setError(''); setPicking(false); }
+  // 一覧と入力欄を切り替えると、押したボタンごと消える。次に使う所へフォーカスを移す
+  var bodyRef = useRef(null), shown = useRef(false);
+  useEffect(function () {
+    if (shown.current && bodyRef.current) bodyRef.current.querySelector('textarea, button').focus({ preventScroll: true });
+    shown.current = true;
+  }, [picking]);
+  // タブを閉じる・再読み込みでは自前の確認を出せないので、ブラウザの警告に任せる
+  useEffect(function () {
+    if (!dirty) return undefined;
+    function warn(e) { e.preventDefault(); e.returnValue = ''; }
+    window.addEventListener('beforeunload', warn);
+    return function () { window.removeEventListener('beforeunload', warn); };
+  }, [dirty]);
   // 新しいメモと下書きは下書きのまま残し、保存済みのメモの編集はそのまま保存する
   var kept = init.id && !init.draft ? draft : Object.assign({}, draft, { draft: true, pinned: false });
 
@@ -383,7 +394,7 @@ function NoteSheetBody({ notes, choices }) {
       ? html`<button type="button" class="ui-sheet-close note-drafts-open" data-ui="note-drafts-open" onClick=${function () { setPicking(true); }}>下書き ${notes.drafts.length}</button>`
       : html`<span></span>`}
     <h2>${title}</h2>
-    <button type="button" class="ui-sheet-close" data-ui="sheet-close" onClick=${requestClose}>${picking ? '戻る' : '閉じる'}</button>`;
+    <button type="button" class="ui-sheet-close" data-ui="sheet-close" disabled=${busy} onClick=${requestClose}>${picking ? '戻る' : '閉じる'}</button>`;
   var foot = html`${editing && html`<span class="note-foot-left">
       <button type="button" class="ui-action note-danger" data-ui="note-delete" disabled=${busy} onClick=${function () { done(function () { return notes.remove(draft.id); }); }}>削除</button>
     </span>`}
@@ -393,7 +404,7 @@ function NoteSheetBody({ notes, choices }) {
   var mine = withValue(choices.mine, draft.my_ms);
   var partners = withValue(choices.partners, draft.partner_ms);
   return html`<${Layer} ui="note-sheet" label=${title} head=${head} foot=${picking ? null : foot} footUi="note-foot" onClose=${requestClose}>
-    ${picking ? html`<${DraftList} drafts=${notes.drafts} onPick=${pick} />` : html`<div class="note-form">
+    ${picking ? html`<div ref=${bodyRef}><${DraftList} drafts=${notes.drafts} onPick=${pick} /></div>` : html`<div class="note-form" ref=${bodyRef}>
       <div class="search-field">
         <label class="search-label" for="noteText">メモ</label>
         <textarea id="noteText" class="note-text" rows="6" placeholder="対策を書く（例: 着地を見てから射撃を合わせる）"
@@ -458,6 +469,7 @@ function NoteList({ notes }) {
   var setTab = tabRef[1];
   // 最後の下書きが無くなったら、下書きのタブも消える
   var tab = tabRef[0] === 'draft' && !notes.drafts.length ? 'all' : tabRef[0];
+  useEffect(function () { if (tab !== tabRef[0]) setTab(tab); }, [tab]);
   var queryRef = useState('');
   var query = queryRef[0], setQuery = queryRef[1];
   var found = useMemo(function () { return searchNotes(notes.list, query); }, [notes.list, query]);

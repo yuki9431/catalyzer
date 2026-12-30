@@ -120,6 +120,15 @@ var openLayerHistory = typeof window === 'undefined' ? null : createLayerHistory
   get history() { return window.history; },
   onPop: function (fn) { window.addEventListener('popstate', fn); },
   defer: function (fn) { setTimeout(fn, 0); },
+  onGesture: function (fn) {
+    function run(e) {
+      // Esc はブラウザが利用者の操作と数えない
+      if (e.key === 'Escape') return;
+      window.removeEventListener('click', run, true); window.removeEventListener('keydown', run, true);
+      fn();
+    }
+    window.addEventListener('click', run, true); window.addEventListener('keydown', run, true);
+  },
 });
 
 // 全画面の層。onClose が false を返すと、戻る操作でも開いたままにする。一覧はマウントしたまま背面に残し、背面スクロールは body・html の overflow で止める。
@@ -134,7 +143,7 @@ export function Layer({ ui, label, head, foot, footUi, onClose, children }) {
   useEffect(function () {
     // 戻る操作は Esc と違い、層の中のポップアップが開いていても層ごと閉じる
     var leaveHistory = openLayerHistory(function () { return closeRef.current(); });
-    var y = window.scrollY, back = document.activeElement;
+    var y = window.scrollY, back = document.activeElement, el = ref.current;
     var b = document.body.style.overflow, h = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden'; document.documentElement.style.overflow = 'hidden';
     // 背面（祖先ごとの兄弟）を inert にして Tab・クリックを層の外に出さない。
@@ -151,6 +160,8 @@ export function Layer({ ui, label, head, foot, footUi, onClose, children }) {
       dimmed.forEach(function (d) { d.inert = false; });
       document.body.style.overflow = b; document.documentElement.style.overflow = h;
       if (window.scrollY !== y) window.scrollTo(0, y);
+      // 層の中の <dialog> が開いたままだと、背面へフォーカスを戻せない
+      if (el) el.querySelectorAll('dialog[open]').forEach(function (d) { d.close(); });
       if (back && back.focus) back.focus({ preventScroll: true });
     };
   }, []);

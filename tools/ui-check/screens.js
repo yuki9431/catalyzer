@@ -236,7 +236,7 @@ var SCREEN_DEFS = [
     required: [['[data-ui="note-ask"] h2', '下書きに保存しますか？'], ['[data-ui="note-ask-save"]:not([disabled])', '下書きに保存'], ['[data-ui="note-ask-discard"]', '破棄'], ['[data-ui="note-ask-cancel"]', '編集を続ける']],
     inview: [['[data-ui="note-ask"]']], tap: ['[data-ui="note-ask"] button'] },
   { id: 'mobile-note-ask-history-back', viewport: M, full: false, start: 'report-session-valid',
-    ops: OPEN_NOTE_SHEET.concat([{ layerDepth: [2] }], WRITE_NOTE, [{ back: true }, { wait: ['[data-ui="note-ask"]'] }, { layerDepth: [2] }, { click: ['[data-ui="note-ask-cancel"]'] }, { waitGone: ['[data-ui="note-ask"]'] }]),
+    ops: OPEN_NOTE_SHEET.concat([{ layerDepth: [2] }], WRITE_NOTE, [{ back: true }, { wait: ['[data-ui="note-ask"]'] }, { click: ['[data-ui="note-ask-cancel"]'] }, { waitGone: ['[data-ui="note-ask"]'] }, { layerDepth: [2] }]),
     required: [['[data-ui="note-sheet"]'], ['[data-ui="note-count"]', NOTE_TEXT.length + ' / ']] },
   { id: 'mobile-note-ask-discard', viewport: M, full: false, start: 'report-session-valid',
     ops: OPEN_NOTE_SHEET.concat(WRITE_NOTE, CLOSE_NOTE, [{ click: ['[data-ui="note-ask-discard"]'] }, { waitGone: ['[data-ui="note-sheet"]'] }, { click: ['[data-ui="note-write"]'] }]),

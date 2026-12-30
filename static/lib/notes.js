@@ -168,6 +168,14 @@ export function draftToRequest(draft) {
   };
 }
 
+// 下書きは試合・ホーム・検索に出さないので、メモと分ける。下書きは更新の新しい順
+export function splitDrafts(notes) {
+  return {
+    list: notes.filter(function (n) { return !n.draft; }),
+    drafts: notes.filter(function (n) { return n.draft; }).sort(byUpdated),
+  };
+}
+
 // 閉じる前に保存するか聞くか。新しいメモは、本文が無ければ聞かない(本文の無いメモは保存できない)
 export function needsSaveAsk(draft, opened) {
   if (!draft.id && !normalizeText(draft.text)) return false;
