@@ -22,22 +22,6 @@ resource "google_storage_bucket" "state" {
   public_access_prevention    = "enforced"
   force_destroy               = false
 
-  # 誤った上書き・削除から state を戻せるようにする(#599)
-  versioning {
-    enabled = true
-  }
-  # 両方を満たす旧版だけを消す。久しぶりに更新しても直近の版は残る
-  lifecycle_rule {
-    action {
-      type = "Delete"
-    }
-    condition {
-      with_state                 = "ARCHIVED"
-      num_newer_versions         = 20
-      days_since_noncurrent_time = 90
-    }
-  }
-
   lifecycle {
     prevent_destroy = true
   }
