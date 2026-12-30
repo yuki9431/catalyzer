@@ -45,7 +45,6 @@
 .note-save { margin-left: auto; }
 .note-danger { border-color: var(--terrible); color: var(--terrible); }
 
-.search-layer-head .note-drafts-open { justify-self: start; }
 .note-ask { box-sizing: border-box; width: min(360px, calc(100vw - 32px)); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); }
 .note-ask::backdrop { background: var(--scrim, rgba(0,0,0,0.5)); }
 .note-ask-body { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
