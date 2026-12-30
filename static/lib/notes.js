@@ -38,7 +38,7 @@ export function sanitizeNotes(list) {
       id: n.id, text: n.text,
       enemies: Array.isArray(n.enemies) ? n.enemies.filter(function (e) { return typeof e === 'string' && e !== ''; }) : [],
       my_ms: str(n.my_ms), partner_ms: str(n.partner_ms), date: str(n.date),
-      pinned: n.pinned === true, created_at: str(n.created_at), updated_at: str(n.updated_at),
+      pinned: n.pinned === true, draft: n.draft === true, created_at: str(n.created_at), updated_at: str(n.updated_at),
     };
   });
 }
@@ -151,7 +151,7 @@ export function defaultDraft(ctx) {
 }
 
 export function draftFromNote(note) {
-  return { id: note.id, text: note.text, enemies: note.enemies.slice(), my_ms: note.my_ms, partner_ms: note.partner_ms, date: note.date, pinned: !!note.pinned };
+  return { id: note.id, text: note.text, enemies: note.enemies.slice(), my_ms: note.my_ms, partner_ms: note.partner_ms, date: note.date, pinned: !!note.pinned, draft: !!note.draft };
 }
 
 function normalizeText(text) { return String(text || '').replace(/\r\n/g, '\n').trim(); }
@@ -164,8 +164,29 @@ function filledEnemies(draft) {
 export function draftToRequest(draft) {
   return {
     text: normalizeText(draft.text), enemies: filledEnemies(draft),
-    my_ms: String(draft.my_ms || '').trim(), partner_ms: String(draft.partner_ms || '').trim(), date: draft.date || '', pinned: !!draft.pinned,
+    my_ms: String(draft.my_ms || '').trim(), partner_ms: String(draft.partner_ms || '').trim(), date: draft.date || '', pinned: !!draft.pinned, draft: !!draft.draft,
   };
+}
+
+// 下書きは試合・ホーム・検索に出さないので、メモと分ける。下書きは更新の新しい順
+export function splitDrafts(notes) {
+  return {
+    list: notes.filter(function (n) { return !n.draft; }),
+    drafts: notes.filter(function (n) { return n.draft; }).sort(byUpdated),
+  };
+}
+
+// 閉じる前に保存するか聞くか。新しいメモは、本文が無ければ聞かない(本文の無いメモは保存できない)
+export function needsSaveAsk(draft, opened) {
+  if (!draft.id && !normalizeText(draft.text)) return false;
+  return JSON.stringify(draftToRequest(draft)) !== JSON.stringify(draftToRequest(opened));
+}
+
+// 閉じる前の確認の文言。draft は開いた内容(新しいメモ・下書きは下書きに、保存済みのメモはそのまま保存する)
+export function saveAskText(opened) {
+  if (opened.id && !opened.draft) return { title: '変更を保存しますか？', body: '破棄すると、変更した内容は消えます。', save: '保存' };
+  if (opened.id) return { title: '変更を下書きに保存しますか？', body: '破棄しても、前に保存した下書きは残ります。', save: '下書きに保存' };
+  return { title: '下書きに保存しますか？', body: '破棄すると、書いた内容は消えます。', save: '下書きに保存' };
 }
 
 // サーバーの rune 数と合わせる(絵文字などのサロゲートペアを1文字と数える)

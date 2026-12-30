@@ -56,6 +56,14 @@ func TestNotesCheckUpdate(t *testing.T) {
 	}
 }
 
+func TestNotesDocKeepsDraft(t *testing.T) {
+	for _, draft := range []bool{true, false} {
+		if got := docFromNote(model.Note{Draft: draft}).note("id").Draft; got != draft {
+			t.Errorf("Draft = %v, want %v", got, draft)
+		}
+	}
+}
+
 func TestNotesSortOrder(t *testing.T) {
 	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	docs := map[string]noteDoc{

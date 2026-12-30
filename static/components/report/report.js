@@ -4,7 +4,7 @@ import { computeActionPlan } from '../../analysis/coach.js';
 import { buildReportMarkdown, exportMsOptions } from '../../analysis/report-export.js';
 import { emptyFilters } from '../../analysis/search.js';
 import { loadMatchesFromDB } from '../../lib/db.js';
-import { AppShell, MoreView, useTabBadges, useView } from '../shell.js';
+import { AppShell, MoreView, REFRESHING_TEXT, useRefreshing, useTabBadges, useView } from '../shell.js';
 import { SearchView } from '../search.js';
 import { ClassRecordView } from '../classrecord.js';
 import { Chip } from '../parts.js';
@@ -40,10 +40,13 @@ function scopeText(periodKey, periods, ms, lens, mode) {
 }
 
 // 広い画面の再分析ボタン(スマホ幅は CSS で非表示)。分析中は押せない
-function reanalyzeButton(actions) {
+function ReanalyzeButton({ actions }) {
+  var refreshing = useRefreshing(actions.refreshWatch);
   // 分析中の判定は押したときに行う。描画時に無効にすると、分析の終わりに再描画が無く無効のまま残る
-  return html`<button type="button" class="controls-reanalyze" data-ui="reanalyze-button" onClick=${actions.onReanalyze}>再分析</button>`;
+  return html`<button type="button" class="controls-reanalyze" data-ui="reanalyze-button" disabled=${refreshing} title=${refreshing ? REFRESHING_TEXT : undefined} onClick=${actions.onReanalyze}>${refreshing ? '取得中' : '再分析'}</button>`;
 }
+
+function reanalyzeButton(actions) { return html`<${ReanalyzeButton} actions=${actions} />`; }
 
 function pullAction(actions) { return actions.pullEnabled ? actions.onReanalyze : null; }
 
@@ -279,7 +282,7 @@ export function Report({ data, userKey, actions }) {
         <${MsSelector} entries=${homeMsEntries} selected=${selectedMs} onSelect=${setSelectedMs} mode=${mode} onMode=${setMode} />
         ${reanalyzeButton(actions)}
       </div>`;
-    return html`<${AppShell} nav=${nav} filters=${msOnly} onPull=${pullAction(actions)} canPull=${actions.canReanalyze}>
+    return html`<${AppShell} nav=${nav} filters=${msOnly} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} refreshWatch=${actions.refreshWatch}>
       <${PinnedNotes} notes=${notes} myMs=${lastMs} />
       ${modeLabel(mode) && allMatches && allMatches.length && !homeMatches.length
         ? html`<${EmptyMode} scope=${modeLabel(mode)} onReset=${function () { setMode('all'); }} />`
@@ -288,7 +291,7 @@ export function Report({ data, userKey, actions }) {
     </${AppShell}>`;
   }
   if (view === 'search') {
-    return html`<${AppShell} nav=${nav} trailing=${reanalyzeButton(actions)} onPull=${pullAction(actions)} canPull=${actions.canReanalyze}>
+    return html`<${AppShell} nav=${nav} trailing=${reanalyzeButton(actions)} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} refreshWatch=${actions.refreshWatch}>
       <${SearchView} matches=${allMatches || []} msImages=${msImages || {}} initial=${searchState.current} scope=${searchScopeValue} onScope=${onSearchScope} notes=${notes} onChange=${function (st) { searchState.current = st; }} />
       <${NoteSheet} notes=${notes} choices=${noteChoices} />
     </${AppShell}>`;
@@ -302,7 +305,7 @@ export function Report({ data, userKey, actions }) {
   }
 
   if (view === 'classrecord') {
-    return html`<${AppShell} nav=${nav} trailing=${reanalyzeButton(actions)} onPull=${pullAction(actions)} canPull=${actions.canReanalyze}>
+    return html`<${AppShell} nav=${nav} trailing=${reanalyzeButton(actions)} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} refreshWatch=${actions.refreshWatch}>
       <button type="button" class="search-back" data-ui="classrecord-back" aria-label="その他に戻る" onClick=${function () { nav.onNavigate('more'); }}>
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>その他</button>
       <${ClassRecordView} record=${classRecord} analyzedCount=${(allMatches || []).length} />
@@ -311,7 +314,7 @@ export function Report({ data, userKey, actions }) {
 
   if (view === 'more') {
     return html`<${AppShell} nav=${nav}>
-      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} />
+      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('home'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} refreshWatch=${actions.refreshWatch} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} />
     </${AppShell}>`;
   }
 
@@ -349,7 +352,7 @@ export function Report({ data, userKey, actions }) {
           onClick=${function () { setActiveTab(t[0]); }}>${t[1]}</button>`;
       })}</div>`;
 
-  return html`<${AppShell} filters=${filters} tabs=${tabs} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} nav=${nav}>
+  return html`<${AppShell} filters=${filters} tabs=${tabs} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} refreshWatch=${actions.refreshWatch} nav=${nav}>
     ${!frontendData.empty && html`<${ReportSummary} activeTab=${activeTab} frontendData=${frontendData} scope=${scopeText(selectedPeriod, periods, selectedMs, lens, mode)} />`}
 
     ${pane}
@@ -403,7 +406,7 @@ export function Skeleton({ actions, nav }) {
   }
   if (n.view === 'more') {
     return html`<${AppShell} nav=${n}>
-      <${MoreView} shareData=${null} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { n.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { n.onNavigate('classrecord'); }} />
+      <${MoreView} shareData=${null} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { n.onNavigate('home'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} refreshWatch=${actions.refreshWatch} passkey=${actions.passkey} onClassRecord=${function () { n.onNavigate('classrecord'); }} />
     </${AppShell}>`;
   }
   return html`<${AppShell} filters=${filters} tabs=${tabs} nav=${n}>

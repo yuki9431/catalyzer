@@ -32,19 +32,19 @@ function OpponentGradePanel({ data }) {
   <//>`;
 }
 
-var TOP_REGIONS = 10;
-
 function OpponentRegionPanel({ data }) {
-  var entries = data.rows.slice(0, TOP_REGIONS).map(function (r) {
-    return { name: r.region, winRate: r.win_rate, sub: r.matches + '試合' + (r.matches < FEW_MATCHES ? '（少ない）' : '') };
+  var entries = data.areas.map(function (r) {
+    return { name: r.name + 'のプレイヤー', winRate: r.win_rate, sub: r.matches + '試合' + (r.matches < FEW_MATCHES ? '（少ない）' : '') };
   });
-  var tips = ['相手2人の地域が違う試合は、両方の地域に1試合ずつ数えています'];
+  var tips = ['自分の勝率です。低い地域ほど、強い相手が多いと考えられます'];
+  if (entries.length) tips.push('都市部は東京・神奈川・埼玉・千葉・愛知・京都・大阪・兵庫・福岡、地方はそれ以外の道県です');
+  tips.push('相手2人の地域が違う試合は、両方に1試合ずつ数えています', 'プレイヤー数は、自分が当たった相手の人数です（名前で数えています）。少ない地域は、特定の人の強さに左右されます');
   if (data.unknown > 0) tips.push('地域が分からない' + data.unknown + '試合は含めていません');
   return html`<${Panel} title="相手の地域別勝率">
-    <${WinRateRowList} entries=${entries} />
-    ${data.rows.length > TOP_REGIONS && html`<${SubSection} title=${'全' + data.rows.length + '地域を表で見る'}>
-      <${SortableTable} headers=${['地域', '試合', '勝率']} rows=${data.rows.map(function (r) { return [r.region, r.matches, colorPct(r.win_rate)]; })} />
-    <//>`}
+    ${entries.length > 0 && html`<${WinRateRowList} entries=${entries} />`}
+    <${SubSection} title=${'地域ごとの勝率を見る（' + data.regions.length + '地域）'} open=${!entries.length}>
+      <${SortableTable} headers=${['地域', '試合数', 'プレイヤー数', '勝率']} rows=${data.regions.map(function (r) { return [r.name, r.matches, { sortValue: r.players, display: r.players + '人' }, colorPct(r.win_rate)]; })} />
+    <//>
     <${Tips} tips=${tips} />
   <//>`;
 }

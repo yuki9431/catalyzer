@@ -36,6 +36,7 @@ type noteDoc struct {
 	PartnerMS string    `firestore:"partner_ms"`
 	Date      string    `firestore:"date"`
 	Pinned    bool      `firestore:"pinned"`
+	Draft     bool      `firestore:"draft"`
 	CreatedAt time.Time `firestore:"created_at"`
 	UpdatedAt time.Time `firestore:"updated_at"`
 }
@@ -43,14 +44,14 @@ type noteDoc struct {
 func docFromNote(n model.Note) noteDoc {
 	return noteDoc{
 		Text: n.Text, Enemies: n.Enemies, MyMS: n.MyMS, PartnerMS: n.PartnerMS, Date: n.Date,
-		Pinned: n.Pinned, CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt,
+		Pinned: n.Pinned, Draft: n.Draft, CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt,
 	}
 }
 
 func (d noteDoc) note(id string) model.Note {
 	return model.Note{
 		ID: id, Text: d.Text, Enemies: d.Enemies, MyMS: d.MyMS, PartnerMS: d.PartnerMS, Date: d.Date,
-		Pinned: d.Pinned, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+		Pinned: d.Pinned, Draft: d.Draft, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }
 

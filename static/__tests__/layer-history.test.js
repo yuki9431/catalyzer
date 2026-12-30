@@ -5,7 +5,7 @@ import { createLayerHistory } from '../lib/layer-history.js';
 // ブラウザの履歴のまね。go は非同期(flush するまで state も popstate も動かない)
 function fakeBrowser(initial) {
   var entries = [{ page: 'previous' }, initial || null], at = 1;
-  var queue = [], pop = null;
+  var queue = [], pop = null, gesture = null;
   var b = {
     history: {
       get state() { return entries[at]; },
@@ -14,6 +14,8 @@ function fakeBrowser(initial) {
     },
     onPop: function (fn) { pop = fn; },
     defer: function (fn) { queue.push(fn); },
+    onGesture: function (fn) { gesture = fn; },
+    tap: function () { var g = gesture; gesture = null; if (g) g(); b.flush(); },
     flush: function () { while (queue.length) queue.shift()(); },
     back: function () { b.history.go(-1); b.flush(); },
     forward: function () { b.history.go(1); b.flush(); },
@@ -93,6 +95,22 @@ describe('createLayerHistory', () => {
     b.history.go(-2); b.flush();
     assert.deepStrictEqual(log, ['note', 'detail']);
     assert.strictEqual(b.pos(), 1);
+  });
+
+  it('閉じるのを断った層は開いたまま残り、下の層も閉じず、次の操作で履歴を積み直す', () => {
+    var b = fakeBrowser(), open = createLayerHistory(b), log = [], stay = true;
+    layer(open, log, 'detail'); b.flush();
+    var leave = open(function () { if (stay) { log.push('ask'); return false; } log.push('note'); leave(); }); b.flush();
+    b.back();
+    assert.strictEqual(b.pos(), 2);
+    b.back();
+    assert.deepStrictEqual(log, ['ask', 'ask']);
+    b.tap();
+    assert.strictEqual(b.pos(), 3);
+    stay = false;
+    b.back();
+    assert.deepStrictEqual(log, ['ask', 'ask', 'note']);
+    assert.strictEqual(b.pos(), 2);
   });
 
   it('進む操作では何も開かず閉じず元の位置へ戻り、次に開いた層は戻る操作で閉じる', () => {
