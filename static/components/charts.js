@@ -170,7 +170,7 @@ export function DmgContributionChart({ dmg }) {
     var colors = [cssVar('--accent-2-a50'), cssVar('--great-a60'), cssVar('--terrible-a60')];
     return {
       type: 'bar',
-      data: { labels: labels, datasets: [{ label: '貢献率', data: values, backgroundColor: colors, borderWidth: 0 }] },
+      data: { labels: labels, datasets: [{ label: '貢献率', data: values, backgroundColor: colors, borderColor: [cssVar('--accent-2'), cssVar('--great'), cssVar('--terrible')], borderWidth: 1 }] },
       options: {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (ctx) { return '貢献率: ' + ratio(percents[ctx.dataIndex]); } } } },
