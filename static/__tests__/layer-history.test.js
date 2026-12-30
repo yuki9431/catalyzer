@@ -95,6 +95,21 @@ describe('createLayerHistory', () => {
     assert.strictEqual(b.pos(), 1);
   });
 
+  it('閉じるのを断った層は開いたまま残り、下の層も閉じず、減った履歴を積み直す', () => {
+    var b = fakeBrowser(), open = createLayerHistory(b), log = [], stay = true;
+    layer(open, log, 'detail'); b.flush();
+    var leave = open(function () { if (stay) { log.push('ask'); return false; } log.push('note'); leave(); }); b.flush();
+    b.back();
+    assert.strictEqual(b.pos(), 3);
+    b.history.go(-2); b.flush();
+    assert.strictEqual(b.pos(), 3);
+    assert.deepStrictEqual(log, ['ask', 'ask']);
+    stay = false;
+    b.back();
+    assert.deepStrictEqual(log, ['ask', 'ask', 'note']);
+    assert.strictEqual(b.pos(), 2);
+  });
+
   it('進む操作では何も開かず閉じず元の位置へ戻り、次に開いた層は戻る操作で閉じる', () => {
     var b = fakeBrowser(), open = createLayerHistory(b), log = [];
     layer(open, log, 'a'); b.flush(); b.back(); b.forward();

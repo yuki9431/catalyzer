@@ -3,7 +3,7 @@ import { currentPlayDay, playDay } from '../analysis/today.js';
 import {
   sanitizeNotes, notesForMatch, matchEnemies, pinnedNotes, canPinMore, notesForEnemy, groupByMs, MS_TABS, notesByTab, tabCounts, searchNotes, noteTargetLabel, defaultDraft, draftFromNote, draftToRequest, textLength,
   validateDraft, canAddEnemy, enemyOptions, withValue, pinnedCount, upsertNote, removeNoteById, loadDecision, responseOutcome,
-  swipeAxis, swipeOffset, swipeOpens, createTapGuard,
+  swipeAxis, swipeOffset, swipeOpens, createTapGuard, needsSaveAsk, saveAskText,
 } from '../lib/notes.js';
 import { Layer } from './popover.js';
 import { ToggleGroup, Notice } from './parts.js';
@@ -87,8 +87,13 @@ export function useNotes(userKey, api, data) {
 
   function reload() { if (api && api.available() && current.current && loading.current !== current.current) load(current.current); }
 
+  // 下書きは試合・ホーム・検索に出さないので、list と分ける
+  var split = useMemo(function () {
+    return { list: state.list.filter(function (n) { return !n.draft; }), drafts: notesByTab(state.list.filter(function (n) { return n.draft; }), 'all') };
+  }, [state.list]);
+
   return {
-    status: state.status, list: state.list, limits: state.limits, draft: draft,
+    status: state.status, list: split.list, drafts: split.drafts, limits: state.limits, draft: draft,
     open: setDraft, close: function () { setDraft(null); }, save: save, remove: remove, reload: reload,
   };
 }
@@ -288,16 +293,52 @@ export function MatchNotesPanel({ notes, match }) {
   </div>`;
 }
 
+// 閉じる前の確認。<dialog> の showModal が、背面の操作停止と Tab の閉じ込めを受け持つ
+function SaveAsk({ text, problem, error, busy, onSave, onDiscard, onCancel }) {
+  var ref = useRef(null);
+  useEffect(function () {
+    var el = ref.current;
+    if (!el || !el.showModal) return;
+    el.showModal();
+    // 消える前に閉じると、開く前にいた場所(本文)へフォーカスが戻る
+    return function () { el.close(); };
+  }, []);
+  return html`<dialog class="note-ask" data-ui="note-ask" aria-labelledby="noteAskTitle" ref=${ref}
+    onCancel=${function (e) { e.preventDefault(); if (!busy) onCancel(); }}
+    onClick=${function (e) { if (e.target === ref.current && !busy) onCancel(); }}>
+    <div class="note-ask-body">
+      <h2 id="noteAskTitle">${text.title}</h2>
+      <p>${problem ? problem + '。このままでは保存できません。' : text.body}</p>
+      ${error && html`<${Notice} tone="error">${error}</${Notice}>`}
+      <button type="button" class="search-apply" data-ui="note-ask-save" disabled=${!!problem || busy} onClick=${onSave}>${busy ? '保存中…' : text.save}</button>
+      <button type="button" class="ui-action note-danger" data-ui="note-ask-discard" disabled=${busy} onClick=${onDiscard}>破棄</button>
+      <button type="button" class="ui-action" data-ui="note-ask-cancel" disabled=${busy} onClick=${onCancel}>編集を続ける</button>
+    </div>
+  </dialog>`;
+}
+
+// 下書きの一覧。押したものを onPick に渡す
+function DraftList({ drafts, onPick }) {
+  return html`<div class="note-group" data-ui="note-drafts">
+    ${drafts.map(function (n) { return html`<${NoteItem} key=${n.id} note=${n} showTarget onOpen=${onPick} />`; })}
+  </div>`;
+}
+
 function NoteSheetBody({ notes, choices }) {
-  var init = notes.draft;
+  var initRef = useState(notes.draft);
+  var init = initRef[0], setInit = initRef[1];
   var dRef = useState(init);
   var draft = dRef[0], setDraft = dRef[1];
   var busyRef = useState(false);
   var busy = busyRef[0], setBusy = busyRef[1];
   var errRef = useState('');
   var error = errRef[0], setError = errRef[1];
-  var alive = useRef(true);
+  var alive = useRef(true), sending = useRef(false);
   useEffect(function () { return function () { alive.current = false; }; }, []);
+  var askRef = useState(false);
+  var asking = askRef[0], setAsking = askRef[1];
+  var pickRef = useState(false);
+  var picking = pickRef[0], setPicking = pickRef[1];
 
   var limits = notes.limits || {};
   var others = pinnedCount(notes.list, draft.id);
@@ -306,32 +347,53 @@ function NoteSheetBody({ notes, choices }) {
   var len = textLength(draft.text);
   var over = !!limits.text_max && len > limits.text_max;
   var editing = !!draft.id;
+  var dirty = needsSaveAsk(draft, init);
+  var title = picking ? '下書き' : init.draft ? '下書きを編集' : editing ? 'メモを編集' : 'メモを書く';
 
   function patch(p) { setDraft(function (prev) { return Object.assign({}, prev, p); }); }
   function setEnemy(i, v) { patch({ enemies: draft.enemies.map(function (e, k) { return k === i ? v : e; }) }); }
   function removeEnemy(i) { patch({ enemies: draft.enemies.filter(function (e, k) { return k !== i; }) }); }
-  function done(p) {
+  // busy は次の描画まで変わらないので、続けて押された分は sending で止める(同じメモを2件作らない)
+  function done(send) {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true); setError('');
-    p.then(function (msg) {
+    send().then(function (msg) {
+      sending.current = false;
       if (!alive.current) return;
       setBusy(false);
       if (msg) setError(msg);
     });
   }
+  // 閉じる操作(戻る・Esc・閉じるボタン)の共通の入口。閉じずに残るときは false を返す
+  function requestClose() {
+    if (busy) return false;
+    if (asking) { setAsking(false); return false; }
+    if (picking) { setPicking(false); return false; }
+    if (dirty) { setError(''); setAsking(true); return false; }
+    notes.close();
+  }
+  function pick(n) { var d = draftFromNote(n); setInit(d); setDraft(d); setPicking(false); }
+  // 新しいメモと下書きは下書きのまま残し、保存済みのメモの編集はそのまま保存する
+  var kept = init.id && !init.draft ? draft : Object.assign({}, draft, { draft: true, pinned: false });
 
-  var head = html`<span></span>
-    <h2>${editing ? 'メモを編集' : 'メモを書く'}</h2>
-    <button type="button" class="ui-sheet-close" data-ui="sheet-close" onClick=${notes.close}>閉じる</button>`;
+  // 書いた内容と入れ替わらないよう、何も書いていないときだけ選べる
+  var canPick = !editing && !picking && !dirty && notes.drafts.length > 0;
+  var head = html`${canPick
+      ? html`<button type="button" class="ui-sheet-close note-drafts-open" data-ui="note-drafts-open" onClick=${function () { setPicking(true); }}>下書き ${notes.drafts.length}</button>`
+      : html`<span></span>`}
+    <h2>${title}</h2>
+    <button type="button" class="ui-sheet-close" data-ui="sheet-close" onClick=${requestClose}>${picking ? '戻る' : '閉じる'}</button>`;
   var foot = html`${editing && html`<span class="note-foot-left">
-      <button type="button" class="ui-action note-danger" data-ui="note-delete" disabled=${busy} onClick=${function () { done(notes.remove(draft.id)); }}>削除</button>
+      <button type="button" class="ui-action note-danger" data-ui="note-delete" disabled=${busy} onClick=${function () { done(function () { return notes.remove(draft.id); }); }}>削除</button>
     </span>`}
     <button type="button" class="search-apply note-save" data-ui="note-save" disabled=${!!problem || busy}
-      onClick=${function () { done(notes.save(draft)); }}>${busy ? '保存中…' : '保存'}</button>`;
+      onClick=${function () { done(function () { return notes.save(Object.assign({}, draft, { draft: false })); }); }}>${busy ? '保存中…' : '保存'}</button>`;
 
   var mine = withValue(choices.mine, draft.my_ms);
   var partners = withValue(choices.partners, draft.partner_ms);
-  return html`<${Layer} ui="note-sheet" label=${editing ? 'メモを編集' : 'メモを書く'} head=${head} foot=${foot} footUi="note-foot" onClose=${notes.close}>
-    <div class="note-form">
+  return html`<${Layer} ui="note-sheet" label=${title} head=${head} foot=${picking ? null : foot} footUi="note-foot" onClose=${requestClose}>
+    ${picking ? html`<${DraftList} drafts=${notes.drafts} onPick=${pick} />` : html`<div class="note-form">
       <div class="search-field">
         <label class="search-label" for="noteText">メモ</label>
         <textarea id="noteText" class="note-text" rows="6" placeholder="対策を書く（例: 着地を見てから射撃を合わせる）"
@@ -375,8 +437,10 @@ function NoteSheetBody({ notes, choices }) {
           onChange=${function (e) { patch({ pinned: e.target.checked }); }} />
         <span>ホームにピン留めする（最大${limits.pinned_max || ''}件）${pinFull && !draft.pinned && html`<small>ピン留めは${limits.pinned_max}件までです</small>`}</span>
       </label>
-      ${error && html`<${Notice} tone="error">${error}</${Notice}>`}
-    </div>
+      ${error && !asking && html`<${Notice} tone="error">${error}</${Notice}>`}
+    </div>`}
+    ${asking && html`<${SaveAsk} text=${saveAskText(init)} problem=${validateDraft(kept, limits, others)} error=${error} busy=${busy}
+      onSave=${function () { done(function () { return notes.save(kept); }); }} onDiscard=${notes.close} onCancel=${function () { setAsking(false); }} />`}
   </${Layer}>`;
 }
 
@@ -391,12 +455,15 @@ var LIST_TABS = [['all', 'すべて'], ['enemy', '敵機'], ['mine', '自機'], 
 // メモ一覧の本体。タップで編集シートを開く
 function NoteList({ notes }) {
   var tabRef = useState('all');
-  var tab = tabRef[0], setTab = tabRef[1];
+  var setTab = tabRef[1];
+  // 最後の下書きが無くなったら、下書きのタブも消える
+  var tab = tabRef[0] === 'draft' && !notes.drafts.length ? 'all' : tabRef[0];
   var queryRef = useState('');
   var query = queryRef[0], setQuery = queryRef[1];
   var found = useMemo(function () { return searchNotes(notes.list, query); }, [notes.list, query]);
   var counts = useMemo(function () { return tabCounts(found); }, [found]);
-  var items = useMemo(function () { return notesByTab(found, tab); }, [found, tab]);
+  var drafts = useMemo(function () { return searchNotes(notes.drafts, query); }, [notes.drafts, query]);
+  var items = useMemo(function () { return tab === 'draft' ? drafts : notesByTab(found, tab); }, [found, drafts, tab]);
   var field = MS_TABS[tab];
   var groups = useMemo(function () { return field ? groupByMs(found, field) : []; }, [found, field]);
   var sw = useSwipeRows();
@@ -406,6 +473,7 @@ function NoteList({ notes }) {
   }
   function pickTab(t) { setTab(t); sw.setOpenId(null); }
   var options = LIST_TABS.map(function (t) { return { value: t[0], label: t[1] + ' ' + counts[t[0]] }; });
+  if (notes.drafts.length) options.push({ value: 'draft', label: '下書き ' + drafts.length });
   var searching = query.trim() !== '';
   return html`<div class="note-list" data-ui="note-list">
     <label class="note-search" data-ui="note-search"><input type="search" enterkeyhint="search" aria-label="メモを探す" placeholder="検索" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck=${false}
@@ -421,7 +489,9 @@ function NoteList({ notes }) {
           ${g.notes.map(function (n) { return row(n, g.ms); })}
         </section>`;
       })
-      : items.map(function (n) { return row(n, ''); })}
+      : tab === 'draft'
+        ? html`<${DraftList} drafts=${items} onPick=${function (n) { notes.open(draftFromNote(n)); }} />`
+        : items.map(function (n) { return row(n, ''); })}
   </div>`;
 }
 

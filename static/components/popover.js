@@ -122,7 +122,7 @@ var openLayerHistory = typeof window === 'undefined' ? null : createLayerHistory
   defer: function (fn) { setTimeout(fn, 0); },
 });
 
-// 全画面の層。一覧はマウントしたまま背面に残し、背面スクロールは body・html の overflow で止める。
+// 全画面の層。onClose が false を返すと、戻る操作でも開いたままにする。一覧はマウントしたまま背面に残し、背面スクロールは body・html の overflow で止める。
 export function Layer({ ui, label, head, foot, footUi, onClose, children }) {
   var ref = useRef(null);
   var tokenRef = useRef(null);
@@ -133,7 +133,7 @@ export function Layer({ ui, label, head, foot, footUi, onClose, children }) {
   useDismiss(true, null, function () { if (layerStack.isTop(tokenRef.current) && !hasOpenPopup(ref.current)) onClose(); });
   useEffect(function () {
     // 戻る操作は Esc と違い、層の中のポップアップが開いていても層ごと閉じる
-    var leaveHistory = openLayerHistory(function () { closeRef.current(); });
+    var leaveHistory = openLayerHistory(function () { return closeRef.current(); });
     var y = window.scrollY, back = document.activeElement;
     var b = document.body.style.overflow, h = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden'; document.documentElement.style.overflow = 'hidden';
