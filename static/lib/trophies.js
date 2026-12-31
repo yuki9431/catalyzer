@@ -37,10 +37,10 @@ export function trophyShelf(list) {
   var known = {};
   TROPHY_KINDS.forEach(function (k) { known[k.key] = true; });
   var extra = [];
-  list.forEach(function (t) { if (!known[t.goal_key]) { known[t.goal_key] = true; extra.push({ key: t.goal_key, label: t.title }); } });
+  list.forEach(function (t) { if (!known[t.goal_key]) { known[t.goal_key] = true; extra.push({ key: t.goal_key, label: t.title, retired: true }); } });
   return TROPHY_KINDS.concat(extra).map(function (k) {
     var items = list.filter(function (t) { return t.goal_key === k.key; });
-    return { key: k.key, label: k.label, best: bestOf(items), items: items };
+    return { key: k.key, label: k.label, best: bestOf(items), items: items, retired: !!k.retired };
   });
 }
 
@@ -141,11 +141,12 @@ export function createTrophyStore(userKey, api, onChange) {
     return exchange().then(function () { busy = false; failed = saved === null; if (!closed) changed(); });
   }
   function award(t) {
-    if (has(t)) return Promise.resolve();
+    if (list.some(function (x) { return trophyId(x) === trophyId(t); })) return Promise.resolve();
     put([t]);
     changed();
     return sync();
   }
-  function has(t) { return list.some(function (x) { return trophyId(x) === trophyId(t); }); }
+  // 別のタブで獲得した分も、持っているものとして扱う
+  function has(t) { return list.concat(loadTrophies(userKey)).some(function (x) { return trophyId(x) === trophyId(t); }); }
   return { has: has, state: function () { return { list: list, status: status() }; }, sync: sync, award: award, close: function () { closed = true; } };
 }

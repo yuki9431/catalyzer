@@ -119,7 +119,7 @@ type Trophy struct {
 	Title     string
 	GoalKey   string // ミッションの種類
 	MS        string // "" = 機体を選ばずに挑戦した
-	Since     string // 挑戦開始の時点の最新試合(YYYY-MM-DD HH:MM)
+	Since     string // 挑戦を始めた時刻(YYYY-MM-DD HH:MM)。これより後の試合を数える
 	Completed string // 最後に数えた試合(YYYY-MM-DD HH:MM)
 	Achieved  int    // 達成した試合数
 }

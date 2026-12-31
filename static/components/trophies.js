@@ -1,24 +1,27 @@
 import { html, useEffect, useMemo, useRef, useState } from '../htm-preact-standalone.js';
+import { earnedTrophies } from '../analysis/coach.js';
 import { RANKS, TROPHY_KINDS, TROPHY_MATCHES, createTrophyStore, nextRank, rankOf, trophyId, trophyNews, trophyShelf } from '../lib/trophies.js';
 import { Layer } from './popover.js';
 import { Notice } from './parts.js';
 import { Panel } from './ui.js';
 
-// 獲得済みのトロフィー {list, status, award, news, closeNews}。news は獲得したばかりの1つの知らせ。api は app.js の TROPHY_ACTIONS
-export function useTrophies(userKey, api, data) {
+// 獲得済みのトロフィー {list, status, news, closeNews}。news はまだ知らせていない、獲得したばかりのもの。api は app.js の TROPHY_ACTIONS。
+// 獲得の判定は、どの画面にいても試合が増えるたびに、機体ごとの挑戦(loadFocuses)の全部で行う
+export function useTrophies(userKey, api, data, matches, loadFocuses) {
   var ref = useState(null);
-  var newsRef = useState(null);
+  var newsRef = useState([]);
   var store = useMemo(function () { return createTrophyStore(userKey, api, ref[1]); }, [userKey]);
   // ログアウトの後に届いた応答で、消した端末の保存を書き戻さない
   useEffect(function () { return store.close; }, [store]);
   // 初回ログインでは分析の完了時に使えるようになるため、data の更新でも突き合わせる
   useEffect(function () { store.sync(); }, [store, data]);
-  function award(t) {
-    if (store.has(t)) return;
-    newsRef[1](trophyNews(store.state().list, t));
-    store.award(t);
-  }
-  return Object.assign({ award: award, news: newsRef[0], closeNews: function () { newsRef[1](null); } }, ref[0] || store.state());
+  useEffect(function () {
+    var fresh = earnedTrophies(loadFocuses(userKey), matches || []).filter(function (t) { return !store.has(t); });
+    if (!fresh.length) return;
+    newsRef[1](function (prev) { return prev.concat(fresh); });
+    fresh.forEach(function (t) { store.award(t); });
+  }, [store, matches]);
+  return Object.assign({ news: newsRef[0], closeNews: function () { newsRef[1](function (prev) { return prev.slice(1); }); } }, ref[0] || store.state());
 }
 
 var LAUREL = [[50, 196, -90], [34, 171, -68], [26, 144, -45], [25, 116, -23], [32, 88, 0], [46, 60, 22]];
@@ -68,15 +71,17 @@ function Confetti({ rank }) {
     });
     return function () { running.forEach(function (a) { a.cancel(); }); };
   }, []);
-  return html`<div class="trophy-confetti" aria-hidden="true" ref=${ref}></div>`;
+  return html`<div class="trophy-confetti" data-ui="trophy-confetti" aria-hidden="true" ref=${ref}></div>`;
 }
 
-// 獲得した直後に1回だけ出す全画面の知らせ
+// 獲得した直後に1回だけ出す全画面の知らせ。複数あれば1つずつ出す
 export function TrophyPopup({ trophies, onShowTrophies }) {
-  var n = trophies.news;
-  if (!n) return null;
+  if (!trophies.news.length) return null;
+  // 続けて知らせる分は、まだ持っていないものとして文言を決める
+  var waiting = trophies.news.map(trophyId);
+  var n = trophyNews(trophies.list.filter(function (t) { return waiting.indexOf(trophyId(t)) < 0; }), trophies.news[0]);
   var note = n.promoted ? n.before.label + ' → ' + n.rank.label + ' に昇格' : !n.before ? 'はじめて獲得' : '';
-  return html`<${Layer} ui="trophy-popup" label=${n.rank.label + 'のトロフィーを獲得'} className=${'trophy-popup ' + n.rank.key} onClose=${trophies.closeNews}>
+  return html`<${Layer} key=${waiting[0]} ui="trophy-popup" label=${n.rank.label + 'のトロフィーを獲得'} className=${'trophy-popup ' + n.rank.key} onClose=${trophies.closeNews}>
     <div class="trophy-rays" aria-hidden="true"></div>
     <${Confetti} rank=${n.rank} />
     <div class="trophy-popup-main">
@@ -107,19 +112,27 @@ function ShelfDetail({ item, challenge }) {
   var rowRef = useRef(null);
   // 棚の下のほうを押すと中身が画面の外に開くので、見える所まで送る
   useEffect(function () { if (rowRef.current) rowRef.current.scrollIntoView({ block: 'nearest' }); }, []);
+  // 押したボタンごと入れ替わるので、フォーカスを移す
+  var okRef = useRef(null), startRef = useRef(null), asked = useRef(false);
+  useEffect(function () {
+    var to = confirming ? okRef.current : asked.current ? startRef.current : null;
+    asked.current = confirming;
+    if (to) to.focus({ preventScroll: true });
+  }, [confirming]);
   var next = nextRank(item.best);
   var mission = challenge.missionFor(item.key);
   return html`<li class="trophy-detail" data-ui="trophy-detail" ref=${rowRef}>
     <h3>${item.label}</h3>
-    <p>${next ? TROPHY_MATCHES + '戦中' + next.min + '戦の達成で' + next.label + 'です。' : '一番上のゴールドを獲得しています。'}</p>
+    ${!item.retired && html`<p>${next ? TROPHY_MATCHES + '戦中' + next.min + '戦の達成で' + next.label + 'です。' : '一番上のゴールドを獲得しています。'}</p>`}
     ${mission && html`<p>挑戦する内容: ${mission.title}（${challenge.target}）<br />達成条件: ${mission.condition}</p>`}
     ${item.items.length > 0 && html`<ul class="trophy-history">${item.items.map(function (t) {
       return html`<li key=${trophyId(t)}><span>${t.completed.slice(0, 10).replace(/-/g, '/')}・${rankOf(t.achieved).label}・${t.ms || '全機体'}</span><strong>${TROPHY_MATCHES}戦中${t.achieved}戦</strong></li>`;
     })}</ul>`}
-    ${!mission ? html`<p data-ui="trophy-locked">目標の数値を決められるだけの勝ち試合がまだありません。試合が増えると挑戦できます。</p>`
-      : confirming ? html`<div role="alert"><p>挑戦中の「${challenge.current}」は取り消され、ここまでの記録は残りません。</p>
-        <button type="button" class="focus-btn" data-ui="trophy-challenge-replace" onClick=${function () { challenge.start(mission); }}>入れ替えて挑戦</button></div>`
-      : html`<button type="button" class="focus-btn" data-ui="trophy-challenge" onClick=${function () { if (challenge.current) setConfirming(true); else challenge.start(mission); }}>このミッションに挑戦</button>`}
+    ${!mission ? html`<p data-ui="trophy-locked">${item.retired ? '今は出していないミッションです。' : '目標の数値を決められるだけの勝ち試合がまだありません。試合が増えると挑戦できます。'}</p>`
+      : confirming ? html`<p>挑戦中の「${challenge.current}」は取り消され、ここまでの記録は残りません。</p>
+        <button type="button" class="focus-btn" data-ui="trophy-challenge-replace" ref=${okRef} onClick=${function () { challenge.start(mission); }}>入れ替えて挑戦</button>
+        <button type="button" class="focus-btn ghost" data-ui="trophy-challenge-cancel" onClick=${function () { setConfirming(false); }}>やめる</button>`
+      : html`<button type="button" class="focus-btn" data-ui="trophy-challenge" ref=${startRef} onClick=${function () { if (challenge.current) setConfirming(true); else challenge.start(mission); }}>このミッションに挑戦</button>`}
   </li>`;
 }
 

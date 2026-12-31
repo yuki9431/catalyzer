@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeActionPlan, evaluateGoal, focusSince, focusTargets, isValidGoal, computePeerPlan, splitByGoal, missionFor } from '../analysis/coach.js';
+import { computeActionPlan, evaluateGoal, focusSince, focusTargets, isValidGoal, computePeerPlan, splitByGoal, missionFor, earnedTrophies } from '../analysis/coach.js';
 import { TROPHY_KINDS } from '../lib/trophies.js';
 import { goalPattern, testPattern } from '../analysis/patterns.js';
 
@@ -559,6 +559,7 @@ describe('missionFor', function () {
   it('勝ち試合が足りず目標の数値を決められない種類は null', function () {
     assert.deepEqual(['burst_count', 'ex_dmg', 'dmg_taken', 'dmg_given'].map(function (k) { return missionFor(k, []); }), [null, null, null, null]);
     assert.equal(missionFor('burst', []).title, '1機目で覚醒する');
+    assert.equal(missionFor('deaths', ms), null, '今は出していない種類');
   });
   it('診断と同じ種類なら、名前と goal も同じになる', function () {
     var plan = computeActionPlan(ms.map(function (m, i) { return Object.assign({}, m, { dmg_given: m.win ? 1220 + i * 20 : 900 }); }));
@@ -567,5 +568,19 @@ describe('missionFor', function () {
       var m = missionFor(a.key, ms.map(function (x, i) { return Object.assign({}, x, { dmg_given: x.win ? 1220 + i * 20 : 900 }); }));
       assert.deepEqual([m.goal, m.title, m.condition], [a.goal, a.title, a.condition]);
     });
+  });
+});
+
+describe('earnedTrophies', function () {
+  function focus(over) { return Object.assign({ goal: { key: 'dmg_given', line: 1000 }, title: '与ダメ1000以上を取る', since: dateAt(0) }, over); }
+  function played(n, ok, ms) { return Array.from({ length: n }, function (_, i) { return makeMatch({ date: dateAt(i + 1), ms: ms, dmg_given: i < ok ? 1200 : 500 }); }); }
+  it('選んでいない機体の挑戦も含め、終わった挑戦を全部判定する', function () {
+    var got = earnedTrophies({ '': focus(), 'ザク': focus(), 'ジム': focus() }, played(10, 8, 'ザク'));
+    assert.deepEqual(got.map(function (t) { return [t.ms, t.achieved]; }), [['', 8], ['ザク', 8]]);
+  });
+  it('10戦に届かない・6戦に満たない挑戦は含めない', function () {
+    assert.deepEqual(earnedTrophies({ '': focus() }, played(9, 9, 'ザク')), []);
+    assert.deepEqual(earnedTrophies({ '': focus() }, played(10, 5, 'ザク')), []);
+    assert.deepEqual(earnedTrophies({}, played(10, 10, 'ザク')), []);
   });
 });

@@ -2,6 +2,7 @@
 import { groupByEnemy, isPeerMatch, jsWinRate as winRate, jsAvg as avg, jsGetDeathEvents } from './stats.js';
 import { hasTimeline, goalPattern, testPattern } from './patterns.js';
 import { nowJst, playDay } from '../lib/play-day.js';
+import { TROPHY_MATCHES, trophyFrom } from '../lib/trophies.js';
 
 var MIN_MATCHES = 10;     // これ未満は診断しない
 var MIN_SIDE = 4;         // 二分した各側の最低試合数
@@ -91,7 +92,7 @@ function goalLine(key, ms) {
 
 function worseFall(first, second) { return winRate(first) < winRate(second) ? 'first' : 'second'; }
 
-// トロフィーの棚から挑戦するときのミッション {goal, title, condition}。勝率差が無くても作る。目標の数値を決められなければ null
+// トロフィーの棚から挑戦するときのミッション {goal, title, condition}。勝率差が無くても作る。目標の数値を決められないか、今は出していない種類なら null
 export function missionFor(key, matches) {
   var goal = { key: key };
   if (key === 'fall_order') {
@@ -101,7 +102,8 @@ export function missionFor(key, matches) {
     goal.line = goalLine(key, matches);
     if (goal.line === null) return null;
   }
-  return Object.assign({ goal: goal }, missionText(goal));
+  var text = missionText(goal);
+  return text.title ? Object.assign({ goal: goal }, text) : null;
 }
 
 // 相方より先に撃墜されたか／後に撃墜されたか：勝率の低い方を避ける
@@ -368,6 +370,14 @@ export function focusTargets(focus, matches, selectedMs) {
   return (matches || []).filter(function (m) {
     return m.date > focus.since && (!selectedMs || m.ms === selectedMs) && (!focus.peer || isPeerMatch(m) === true);
   });
+}
+
+// 終わった挑戦のトロフィー。focuses は機体名('' は全機体)ごとの挑戦中のミッション
+export function earnedTrophies(focuses, matches) {
+  return Object.keys(focuses).map(function (ms) {
+    var f = focuses[ms];
+    return trophyFrom(f, ms, evaluateGoal(f.goal, focusTargets(f, matches, ms), TROPHY_MATCHES));
+  }).filter(Boolean);
 }
 
 // 保存値などから復元した goal が判定に必要な項目を備えているか

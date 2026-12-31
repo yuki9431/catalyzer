@@ -2,7 +2,7 @@ import { html, useEffect, useState } from '../../htm-preact-standalone.js';
 import { PEER_FEW } from '../../analysis/stats.js';
 import { evaluateGoal, focusSince, focusTargets, isValidGoal } from '../../analysis/coach.js';
 import { pct } from '../../lib/format.js';
-import { RANKS, TROPHY_MATCHES as FOCUS_SLOTS, rankOf, trophyFrom } from '../../lib/trophies.js';
+import { RANKS, TROPHY_MATCHES as FOCUS_SLOTS, rankOf } from '../../lib/trophies.js';
 import { RANK_RULE, TrophyIcon } from '../trophies.js';
 import { ToggleGroup } from '../parts.js';
 import { Panel } from '../ui.js';
@@ -16,18 +16,21 @@ function WinRateGain({ from, to }) {
   return html`<div class="action-gain">見込み勝率 ${pct(from)} → <strong>${pct(to)}</strong>（+${(to - from).toFixed(1)}%）</div>`;
 }
 
-// 挑戦中のミッションは利用者・機体ごとに1件。選択時点の最新試合より後の試合で達成を判定する
+// 挑戦中のミッションは利用者・機体ごとに1件。始めた時刻より後の試合で達成を判定する
 function isValidFocus(f) {
   return !!f && isValidGoal(f.goal) && typeof f.title === 'string' && typeof f.since === 'string';
 }
-export function loadFocus(userKey, ms) {
-  if (!userKey) return null;
+// 機体名('' は全機体)ごとの挑戦中のミッション
+export function loadFocuses(userKey) {
+  var out = {};
   try {
-    var v = JSON.parse(localStorage.getItem(FOCUS_KEY));
-    var f = v && v.user_key === userKey && v.by_ms ? v.by_ms[ms || ''] : null;
-    return isValidFocus(f) ? f : null;
-  } catch (e) { return null; }
+    var v = userKey && JSON.parse(localStorage.getItem(FOCUS_KEY));
+    var all = v && v.user_key === userKey && v.by_ms ? v.by_ms : {};
+    Object.keys(all).forEach(function (ms) { if (isValidFocus(all[ms])) out[ms] = all[ms]; });
+  } catch (e) {}
+  return out;
 }
+export function loadFocus(userKey, ms) { return loadFocuses(userKey)[ms || ''] || null; }
 export function saveFocus(userKey, ms, focus) {
   if (!userKey) return;
   try {
@@ -58,14 +61,12 @@ function TrophyResult({ achieved, onShowTrophies }) {
   return html`<button type="button" class="action-link trophy-result" data-ui="trophy-result" onClick=${onShowTrophies}><span class="trophy-title"><${TrophyIcon} rank=${rank} />${rank.label}のトロフィーを獲得</span><span class="action-link-count">一覧 ›</span></button>`;
 }
 
-function FocusCard({ focus, matches, selectedMs, onClear, onContinue, onShowMatches, trophies, onShowTrophies }) {
+function FocusCard({ focus, matches, selectedMs, onClear, onContinue, onShowMatches, onShowTrophies }) {
   var targets = focusTargets(focus, matches, selectedMs);
   var ev = evaluateGoal(focus.goal, targets, FOCUS_SLOTS);
   var marks = ev.marks, achieved = ev.achieved, streak = ev.streak;
   var complete = marks.length >= FOCUS_SLOTS;
   var last = marks[marks.length - 1];
-  var trophy = trophyFrom(focus, selectedMs, ev);
-  useEffect(function () { if (trophy) trophies.award(trophy); }, [trophy && trophy.since, trophy && trophy.title, trophy && trophy.ms]);
   var slots = [];
   for (var j = 0; j < FOCUS_SLOTS; j++) slots.push(marks[j] || null);
   var missed = marks.filter(function (x) { return !x.ok; }).length;
@@ -100,7 +101,7 @@ function FocusCard({ focus, matches, selectedMs, onClear, onContinue, onShowMatc
 
 var SCOPES = [{ value: 'all', label: '全試合' }, { value: 'peer', label: '同階級以上' }];
 
-export function ActionPlanPanel({ plan, peerOnly, onPeerOnly, selectedMs, modeFiltered, matches, userKey, onShowMatches, trophies, onShowTrophies }) {
+export function ActionPlanPanel({ plan, peerOnly, onPeerOnly, selectedMs, modeFiltered, matches, userKey, onShowMatches, onShowTrophies }) {
   var scope = userKey + '|' + (selectedMs || '');
   var focusRef = useState(function () { return { scope: scope, value: loadFocus(userKey, selectedMs) }; });
   var focusState = focusRef[0], setFocusState = focusRef[1];
@@ -124,7 +125,7 @@ export function ActionPlanPanel({ plan, peerOnly, onPeerOnly, selectedMs, modeFi
   if (focus) {
     return html`<${Panel} title=${title}>
       <${FocusCard} focus=${focus} matches=${matches} selectedMs=${selectedMs} onClear=${function () { setFocus(null); }}
-        onContinue=${function () { setFocus(Object.assign({}, focus, { since: focusSince(matches, new Date()) })); }} onShowMatches=${onShowMatches} trophies=${trophies} onShowTrophies=${onShowTrophies} />
+        onContinue=${function () { setFocus(Object.assign({}, focus, { since: focusSince(matches, new Date()) })); }} onShowMatches=${onShowMatches} onShowTrophies=${onShowTrophies} />
     <//>`;
   }
   var scopeToggle = html`<${ToggleGroup} options=${SCOPES} value=${peerOnly ? 'peer' : 'all'} onChange=${function (v) { onPeerOnly(v === 'peer'); }} label="診断する試合" ui="mission-scope" />

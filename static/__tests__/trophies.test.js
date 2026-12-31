@@ -35,7 +35,7 @@ describe('トロフィーの一覧', function () {
     assert.deepEqual(trophyShelf([]).map(function (k) { return [k.key, k.best]; }), TROPHY_KINDS.map(function (k) { return [k.key, null]; }));
     var shelf = trophyShelf([b, a, old]);
     assert.equal(shelf.length, TROPHY_KINDS.length + 1);
-    assert.deepEqual(shelf.filter(function (k) { return k.best; }).map(function (k) { return [k.key, k.best.key, k.items.length]; }), [['dmg_given', 'gold', 2], ['deaths', 'silver', 1]]);
+    assert.deepEqual(shelf.filter(function (k) { return k.best; }).map(function (k) { return [k.key, k.best.key, k.items.length, k.retired]; }), [['dmg_given', 'gold', 2, false], ['deaths', 'silver', 1, true]]);
   });
   it('次に目指す段階は1つ上。ゴールドなら無い', function () {
     assert.deepEqual([null, 6, 8, 10].map(function (n) { var r = nextRank(n && rankOf(n)); return r && r.key; }), ['bronze', 'silver', 'gold', null]);
@@ -150,7 +150,9 @@ describe('端末とサーバーの突き合わせ', function () {
     opts.available = false;
     var s = open();
     saveTrophies('a', [T3]);
+    assert.deepEqual([s.has(T3), s.has(T1)], [true, false]);
     await s.award(T1);
+    assert.equal(s.has(T1), true);
     assert.equal(loadTrophies('a').length, 2);
   });
 });

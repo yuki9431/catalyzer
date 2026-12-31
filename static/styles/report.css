@@ -114,7 +114,7 @@ button.action-link:hover { background: var(--accent-a10); }
 .trophy-cup.none .cup-handle-d { stroke: var(--cup-none-d); }
 .cup-base { fill: var(--cup-base); }
 .trophy-cup.none .cup-base { fill: var(--cup-none-d); }
-.cup-q { fill: var(--muted); font-size: 46px; font-weight: 700; }
+.cup-q { fill: var(--muted); font-size: 48px; font-weight: 700; }
 .trophy-title { display: inline-flex; align-items: center; gap: 8px; }
 .trophy-result { margin-top: 8px; font-weight: 700; }
 .trophy-progress strong { font-size: 1.125rem; }
@@ -131,7 +131,7 @@ button.action-link:hover { background: var(--accent-a10); }
 .report ul.trophy-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-auto-flow: dense; gap: 10px; }
 .trophy-slot { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; height: 100%; margin: 0; padding: 12px 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 0.875rem; font-weight: normal; line-height: 1.35; cursor: pointer; }
 .trophy-slot:hover { background: var(--accent-a10); }
-.trophy-slot[aria-expanded="true"] { outline: 2px solid var(--accent); }
+.trophy-slot[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--accent); }
 .trophy-slot.none { color: var(--muted); }
 .trophy-slot.gold { border-color: var(--trophy-gold); }
 .trophy-slot.silver { border-color: var(--trophy-silver); }
