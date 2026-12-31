@@ -274,23 +274,28 @@ func TestRunRevokesPasskeyWhenCancelledAfterRegister(t *testing.T) {
 func TestAbortJob(t *testing.T) {
 	for _, tt := range []struct {
 		name         string
-		cancelFirst  bool
+		before       bool // 中断の前に利用者がキャンセル
+		after        bool // 中断の後に利用者がキャンセル
 		wantStatus   model.JobStatus
 		wantErr      string
 		wantRevoking int
 	}{
-		{"エラーで終わり、パスキーは残す", false, model.StatusError, "取得中", 0},
-		{"利用者のキャンセルが先ならキャンセルのまま", true, model.StatusCancelled, "", 1},
+		{"エラーで終わり、パスキーは残す", false, false, model.StatusError, "取得中", 0},
+		{"利用者のキャンセルが先ならキャンセルのまま", true, false, model.StatusCancelled, "", 1},
+		{"利用者のキャンセルが後でもキャンセルにする", false, true, model.StatusCancelled, "", 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			fp := &fakePasskeys{result: passkey.Registered}
 			j := NewJob()
 			j.RegisterPasskey = true
 			stubPasskeyRun(t, fp, func(o scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
-				if tt.cancelFirst {
+				if tt.before {
 					CancelJob(j.ID)
 				}
 				AbortJob(j.ID, "取得中")
+				if tt.after {
+					CancelJob(j.ID)
+				}
 				if o.Context.Err() == nil {
 					t.Error("取得が止まらない")
 				}

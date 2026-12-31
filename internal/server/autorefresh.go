@@ -13,6 +13,7 @@ import (
 	"github.com/yuki9431/catalyzer/internal/autorefresh"
 	"github.com/yuki9431/catalyzer/internal/firestore"
 	"github.com/yuki9431/catalyzer/internal/model"
+	"github.com/yuki9431/catalyzer/internal/pipeline"
 	"github.com/yuki9431/catalyzer/internal/session"
 	"golang.org/x/time/rate"
 )
@@ -398,6 +399,11 @@ func releaseManualLease(userKey, owner string) {
 	if err := refreshLeases.release(ctx, userKey, owner); err != nil {
 		log.Printf("[WARN] auto-refresh: 手動分析の lease 解放に失敗: %v", err)
 	}
+}
+
+// keepJobLease は分析 j の間 lease を延長し、他の取得に移ったら j を中断する。返り値で解放する。
+func keepJobLease(j *pipeline.Job, userKey, owner string) (release func()) {
+	return keepManualLease(userKey, owner, func() { pipeline.AbortJob(j.ID, manualLeaseBusyMessage) })
 }
 
 // keepManualLease は分析が終わるまで lease を延長し続ける。返り値で延長を止めて解放する。

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/yuki9431/catalyzer/internal/autorefresh"
 	"github.com/yuki9431/catalyzer/internal/model"
+	"github.com/yuki9431/catalyzer/internal/pipeline"
 	"golang.org/x/time/rate"
 )
 
@@ -348,8 +350,8 @@ func TestKeepManualLeaseRenews(t *testing.T) {
 	f.set(func(f *fakeLease) { f.st.LeaseUntil = time.Now().Add(time.Second); f.acquires = 0 })
 	f.waitAcquires(t, 2)
 	f.set(func(f *fakeLease) {
-		if left := time.Until(f.st.LeaseUntil); left < autorefresh.ManualLeaseTTL-time.Minute {
-			t.Errorf("期限が延びていない: 残り %s", left)
+		if left := time.Until(f.st.LeaseUntil); left < autorefresh.ManualLeaseTTL-time.Minute || left > autorefresh.ManualLeaseTTL {
+			t.Errorf("延長後の期限が違う: 残り %s", left)
 		}
 		if f.st.LeaseFree("job", time.Now()) {
 			t.Error("分析中に他が lease を取れる")
@@ -394,6 +396,67 @@ func TestKeepManualLeaseLost(t *testing.T) {
 	}
 	if f.st.LeaseOwner != "job:other" {
 		t.Errorf("他の取得の lease を解放した: %+v", f.st)
+	}
+}
+
+// 延長の書き込み中に分析が終わっても、解放の後に lease が残らない
+func TestKeepManualLeaseReleaseWaitsForRenewal(t *testing.T) {
+	f := useFakeLease(t, time.Millisecond)
+	owner, _ := acquireManualLease("u")
+	acquire, entered, pass := refreshLeases.acquire, make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	refreshLeases.acquire = func(ctx context.Context, u, o string, now time.Time, ttl time.Duration) (bool, error) {
+		once.Do(func() { close(entered); <-pass })
+		return acquire(ctx, u, o, now, ttl)
+	}
+	release := keepManualLease("u", owner, func() {})
+	<-entered
+	released := make(chan struct{})
+	go func() { release(); close(released) }()
+	select {
+	case <-released:
+		t.Error("延長が終わる前に解放した")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(pass)
+	<-released
+	f.set(func(f *fakeLease) {
+		if !f.st.LeaseFree("job", time.Now()) {
+			t.Errorf("解放の後に lease が残った: %+v", f.st)
+		}
+	})
+}
+
+// /analyze と /reanalyze の分析は、lease を失うと「取得中」で終わる
+func TestLeaseLostAbortsJob(t *testing.T) {
+	for name, hold := range map[string]func(j *pipeline.Job) func(){
+		"analyze": func(j *pipeline.Job) func() {
+			release, msg := analyzeGate(j, "lost-user")
+			if msg != "" {
+				t.Fatalf("通るはず: %q", msg)
+			}
+			return release
+		},
+		"reanalyze": func(j *pipeline.Job) func() {
+			owner, _ := acquireManualLease("lost-user")
+			return keepJobLease(j, "lost-user", owner)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := useFakeLease(t, time.Millisecond)
+			j := pipeline.NewJob()
+			release := hold(j)
+			f.set(func(f *fakeLease) { f.st.LeaseOwner, f.acquires = "job:other", 0 })
+			f.waitAcquires(t, 1)
+			release() // 延長の goroutine が中断し終えるのを待つ
+			// 中断されていなくても公式サイトへ通信しないよう、ログイン後の判定で止める
+			j.SavedJar, _ = cookiejar.New(nil)
+			j.AfterLogin = func(string) (func(), string) { return nil, "中断されていない" }
+			pipeline.Run(j, "", "")
+			if resp := statusResponse(j.Snapshot()); resp["busy"] != true || resp["status"] != string(model.StatusError) {
+				t.Errorf("resp = %v", resp)
+			}
+		})
 	}
 }
 
@@ -445,7 +508,7 @@ func TestAnalyzeGate(t *testing.T) {
 	}
 
 	acquire(true)
-	release, msg := analyzeGate("gate-ok", func() {})
+	release, msg := analyzeGate(pipeline.NewJob(), "gate-ok")
 	if msg != "" || release == nil {
 		t.Fatalf("通るはず: msg=%q", msg)
 	}
@@ -455,7 +518,7 @@ func TestAnalyzeGate(t *testing.T) {
 	}
 
 	acquire(false)
-	if _, msg := analyzeGate("gate-busy", func() {}); msg != manualLeaseBusyMessage {
+	if _, msg := analyzeGate(pipeline.NewJob(), "gate-busy"); msg != manualLeaseBusyMessage {
 		t.Errorf("自動更新が取得中なら案内を返す: %q", msg)
 	}
 	// フロントは busy で失敗と区別し、ログイン画面に戻さない(#510)
@@ -468,7 +531,7 @@ func TestAnalyzeGate(t *testing.T) {
 
 	forbidden403.Block("gate-blocked")
 	t.Cleanup(func() { forbidden403.mu.Lock(); delete(forbidden403.blocked, "gate-blocked"); forbidden403.mu.Unlock() })
-	if _, msg := analyzeGate("gate-blocked", func() {}); msg != blocked403Message {
+	if _, msg := analyzeGate(pipeline.NewJob(), "gate-blocked"); msg != blocked403Message {
 		t.Errorf("403 ブロック中なら拒否する: %q", msg)
 	}
 }

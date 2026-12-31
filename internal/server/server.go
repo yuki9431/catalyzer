@@ -158,7 +158,7 @@ func StartServer() {
 		// ジョブ作成。403 ブロックと lease はログイン成功後に判定する(パスワード無しで登録の有無を返さない)
 		j := pipeline.NewJob()
 		j.AfterLogin = func(userKey string) (func(), string) {
-			return analyzeGate(userKey, func() { pipeline.AbortJob(j.ID, manualLeaseBusyMessage) })
+			return analyzeGate(j, userKey)
 		}
 
 		// remember=true かつセッション暗号化が有効な場合、セッショントークンを生成
@@ -295,8 +295,8 @@ func StartServer() {
 // blocked403Message は 403 ブロック中の /analyze・/reanalyze の応答。分析中の 403 と同じ文言にする(#483)
 const blocked403Message = pipeline.AccessDeniedMessage
 
-// analyzeGate は /analyze のログイン成功後に、403 ブロック中か・他で取得中かを判定し lease を取る。onLost は分析中に lease を失ったときに呼ぶ
-func analyzeGate(userKey string, onLost func()) (release func(), clientErr string) {
+// analyzeGate は /analyze のログイン成功後に、403 ブロック中か・他で取得中かを判定し lease を取る
+func analyzeGate(j *pipeline.Job, userKey string) (release func(), clientErr string) {
 	if forbidden403.IsBlocked(userKey) {
 		return nil, blocked403Message
 	}
@@ -304,7 +304,7 @@ func analyzeGate(userKey string, onLost func()) (release func(), clientErr strin
 	if !ok {
 		return nil, manualLeaseBusyMessage
 	}
-	return keepManualLease(userKey, owner, onLost), ""
+	return keepJobLease(j, userKey, owner), ""
 }
 
 func handleStatus(w http.ResponseWriter, r *http.Request, id string) {
@@ -779,7 +779,7 @@ func handleReanalyze(w http.ResponseWriter, r *http.Request, rl *rateLimiter, ge
 	j.SessionToken = token
 	j.Remember = true
 
-	release := keepManualLease(userKey, leaseOwner, func() { pipeline.AbortJob(j.ID, manualLeaseBusyMessage) })
+	release := keepJobLease(j, userKey, leaseOwner)
 	go func() {
 		defer func() { <-requestLimiter }()
 		defer release()

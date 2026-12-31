@@ -135,6 +135,7 @@ describe('取得中は再分析を止める(#485)', function () {
   });
   it('409 か touch の応答で止め始め、自分の分析中の touch は見ない', function () {
     assert.match(body('reanalyzeWithSession'), /if \(res\.status === 409 && usedCache\) refreshWatch\.start\(\);/);
+    assert.match(body('reanalyzeWithSession'), /var watch = e\.tone === 'info' && !noReport;[\s\S]*if \(watch\) refreshWatch\.start\(\);/, 'ジョブが取得中で終わったときも見張る');
     assert.match(body('pullAutoRefresh'), /if \(!after\) return;[\s\S]*if \(refreshing && !loggedOut\(\) && !analysisBusy\(\)\) refreshWatch\.start\(\);/, 'レポートが無いときは止めない');
   });
   it('ログアウトと失効で止める', function () {

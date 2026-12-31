@@ -307,7 +307,10 @@ async function reanalyzeWithSession(auto) {
     var noReport = !usedCache && !st.rendered;
     // 自動更新で取得中なら待てば済むので、ログイン画面は出さない(#510)
     if (noReport && !e.expired) { if (e.tone === 'info') clearReport(); else showLoginForm(); }
-    showNotice(e.tone || 'error', e.message, e.expired ? LOGIN_ACTION : noReport ? REANALYZE_ACTION : null, e.tone === 'info' && usedCache ? 'refreshing' : null);
+    var watch = e.tone === 'info' && !noReport;
+    showNotice(e.tone || 'error', e.message, e.expired ? LOGIN_ACTION : noReport ? REANALYZE_ACTION : null, watch ? 'refreshing' : null);
+    // 分析の途中で他の取得に譲ったときも、409 と同じく終わりを見張って案内を消す(#871)
+    if (watch) refreshWatch.start();
   } finally {
     if (!loggedOut()) {
       activeJobId = null;

@@ -91,10 +91,10 @@ func NewJob() *Job {
 // CancelJob は実行中のジョブのスクレイピング処理を中断する。
 // 存在しない、または既に完了したジョブに対しては安全な no-op。
 func CancelJob(id string) {
-	jobsMu.RLock()
-	j, ok := jobs[id]
-	jobsMu.RUnlock()
-	if ok && j.cancel != nil {
+	jobsMu.Lock()
+	defer jobsMu.Unlock()
+	if j, ok := jobs[id]; ok && j.cancel != nil {
+		j.abortErr = "" // 中断の後でも、利用者のキャンセルを優先する
 		j.cancel()
 	}
 }
@@ -102,12 +102,12 @@ func CancelJob(id string) {
 // AbortJob は CancelJob と同じく中断するが、ジョブを clientErr のエラーで終える。
 func AbortJob(id, clientErr string) {
 	jobsMu.Lock()
+	defer jobsMu.Unlock()
 	// 利用者が先にキャンセルしていたら、そちらを優先する
 	if j, ok := jobs[id]; ok && j.ctx.Err() == nil {
 		j.abortErr = clientErr
+		j.cancel()
 	}
-	jobsMu.Unlock()
-	CancelJob(id)
 }
 
 // GetJob はIDからジョブを取得する
