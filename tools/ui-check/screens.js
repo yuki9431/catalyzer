@@ -311,7 +311,7 @@ var SCREEN_DEFS = [
   { id: 'mobile-home-focus', home: true, viewport: M, full: true, start: 'report-focus', clock: HOME_CLOCK, ops: [{ wait: ['[data-ui="focus-review"]'] }],
     required: [[CURRENT, 'ホーム'], ['[data-ui="focus-review"]', '失敗した試合一覧'], ['[data-ui="focus-review"]', '3戦']], tap: ['[data-ui="focus-review"]'] },
   { id: 'mobile-home-trophy', home: true, viewport: M, full: true, start: 'report-focus-done', clock: HOME_CLOCK, ops: [{ wait: ['[data-ui="trophy-popup"]'] }, { click: ['[data-ui="trophy-popup-close"]'] }, { waitGone: ['[data-ui="trophy-popup"]'] }],
-    required: [['[data-ui="focus-lap"]', '2周目'], ['[data-ui="focus-prev"]', '前の10戦: 8戦達成'], ['[data-ui="focus-prev"]', '失敗 2戦'], ['[data-ui="focus-prev"] svg'], ['[data-ui="home"]', '4戦中']], tap: ['[data-ui="focus-prev"]'] },
+    required: [['[data-ui="focus-lap"]', '2周目'], ['[data-ui="focus-prev"]', '前の10戦: 8戦達成'], ['[data-ui="focus-prev"]', '2戦失敗'], ['[data-ui="focus-prev"] svg'], ['[data-ui="home"]', '4戦中']], tap: ['[data-ui="focus-prev"]'] },
   { id: 'mobile-focus-prev-review', home: true, viewport: M, full: false, start: 'report-focus-done', clock: HOME_CLOCK, ops: [{ wait: ['[data-ui="trophy-popup"]'] }, { click: ['[data-ui="trophy-popup-close"]'] }, { waitGone: ['[data-ui="trophy-popup"]'] }, { click: ['[data-ui="focus-prev"]'] }, { wait: ['[data-ui="search-range"]'] }],
     required: [['[data-ui="search-range"]', '挑戦中のミッションの試合'], ['[data-ui="search-total"]', '2試合']] },
   { id: 'mobile-trophy-popup', reducedMotion: true, home: true, viewport: M, full: false, start: 'report-focus-done', clock: HOME_CLOCK, ops: [{ wait: ['[data-ui="trophy-popup"]'] }, { layerDepth: [1] }],

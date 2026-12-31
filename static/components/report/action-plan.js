@@ -58,7 +58,7 @@ function PrevLap({ achieved, onReview }) {
   var rank = rankOf(achieved), missed = FOCUS_SLOTS - achieved;
   var text = html`<span class="focus-prev">前の10戦: ${achieved}戦達成${rank && html`<${TrophyIcon} rank=${rank} /><span class="visually-hidden">${rank.label}を獲得</span>`}</span>`;
   if (!missed) return html`<div class="focus-condition" data-ui="focus-prev">${text}</div>`;
-  return html`<button type="button" class="action-link" data-ui="focus-prev" onClick=${onReview}>${text}<span class="action-link-count">失敗 ${missed}戦 ›</span></button>`;
+  return html`<button type="button" class="action-link" data-ui="focus-prev" onClick=${onReview}>${text}<span class="action-link-count">${missed}戦失敗 ›</span></button>`;
 }
 
 // 10戦を1周として、終わると自動で次の周に進む(useTrophies)。前の周の結果は focus.last に残る
