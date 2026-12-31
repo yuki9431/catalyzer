@@ -56,7 +56,7 @@ export function emptyFilters() {
     patternMode: 'and',      // 'and'=選んだ展開にすべて当てはまる / 'or'=どれかに当てはまる
     goal: null,              // ホームのミッションから渡る負け筋 {key, line?, avoid?}
     focusRange: null,        // 挑戦中カードから渡る範囲 {after, until}（until ''=上限なし）
-    peerOnly: false,         // 同格の試合だけ（ホームの「同格のみ」のミッションから渡る）
+    peerOnly: false,         // 同階級以上の試合だけ（ホームの「同階級以上」のミッションから渡る）
     noteEnemies: false,      // メモがある試合だけ
   };
 }
@@ -89,7 +89,7 @@ export function removableFilterLabels(filters) {
   var out = [];
   var g = goalPattern(f.goal);
   if (g) out.push({ field: 'goal', label: '負け筋: ' + patternLabel(g) });
-  if (f.peerOnly === true) out.push({ field: 'peerOnly', label: '同格の試合だけ' });
+  if (f.peerOnly === true) out.push({ field: 'peerOnly', label: '同階級以上の試合だけ' });
   if (validRange(f.focusRange)) out.push({ field: 'focusRange', label: '挑戦中のミッションの試合' });
   return out;
 }

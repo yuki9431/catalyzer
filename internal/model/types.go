@@ -109,6 +109,7 @@ type Note struct {
 	PartnerMS string   // "" = 指定しない
 	Date      string   // YYYY-MM-DD。"" = 日付なし
 	Pinned    bool
+	Draft     bool // 下書き。ピン留めはできない
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

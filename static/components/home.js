@@ -1,7 +1,5 @@
 import { html } from '../htm-preact-standalone.js';
-import { PEER_FEW } from '../analysis/stats.js';
 import { compareToday } from '../analysis/today.js';
-import { pct } from '../lib/format.js';
 import { ActionPlanPanel } from './report/action-plan.js';
 import { Panel } from './ui.js';
 
@@ -38,31 +36,13 @@ function TodayCompare({ matches, selectedMs }) {
   </div>`;
 }
 
-// 総合と同格の勝率を並べる。格下と当たる割合が増えただけで総合が上がって見えるのに気づけるように(#719)
-function PeerCompare({ rates }) {
-  function cell(r) { return r ? html`${pct(r.win_rate)}<div class="peer-count">${r.matches}戦</div>` : '-'; }
-  var few = !rates.peer.recent || rates.peer.recent.matches < PEER_FEW || (rates.peer.prev && rates.peer.prev.matches < PEER_FEW);
-  return html`<${Panel} title="総合と同格の勝率">
-    <table class="today-cmp" data-ui="peer-compare">
-      <thead><tr><th></th><td class="prev">その前の${rates.days}日</td><td>直近${rates.days}日</td><td></td></tr></thead>
-      <tbody>${[['総合', rates.all], ['同格', rates.peer]].map(function (r) {
-        var d = r[1].diff;
-        return html`<tr><th>${r[0]}</th><td class="prev">${cell(r[1].prev)}</td><td class="now">${cell(r[1].recent)}</td>
-          <td class=${!d ? 'flat' : d > 0 ? 'up' : 'down'}>${d === null ? '' : signed(d, 1) + '%'}</td></tr>`;
-      })}</tbody>
-    </table>
-    <p class="action-hint">同格は、相手2人の階級の平均が自分以上の試合です。日数は遊んだ日で数え、階級が分からない試合は同格に含めません。${few ? '同格の試合が' + PEER_FEW + '戦に届かない期間は、勝率が大きく振れます。' : ''}</p>
-  <//>`;
-}
-
 // ホーム画面: 今日(無ければ最後に遊んだ日)の成績と前回の比較と、勝率アップミッション
 // 挑戦中ミッションは形式で絞らない全試合(focusMatches)で数える。開始時点と枠が形式の切り替えで変わらないように
-export function HomeView({ matches, focusMatches, selectedMs, userKey, plan, peerRates, peerOnly, onPeerOnly, modeFiltered, onShowMatches }) {
+export function HomeView({ matches, focusMatches, selectedMs, userKey, plan, peerOnly, onPeerOnly, modeFiltered, onShowMatches }) {
   return html`<div class="tabpane home" data-ui="home">
     <${Panel} title="前回との比較">
       <${TodayCompare} matches=${matches} selectedMs=${selectedMs} />
     <//>
-    ${peerRates && (peerRates.all.recent || peerRates.all.prev) && html`<${PeerCompare} rates=${peerRates} />`}
     <${ActionPlanPanel} plan=${plan} peerOnly=${peerOnly} onPeerOnly=${onPeerOnly} selectedMs=${selectedMs} modeFiltered=${modeFiltered} matches=${focusMatches} userKey=${userKey} onShowMatches=${onShowMatches} />
   </div>`;
 }

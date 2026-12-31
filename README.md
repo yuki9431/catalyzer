@@ -29,6 +29,7 @@
 ### 相性
 - 敵機体との相性・相方機体との相性
 - 相手の階級別勝率（相手2人の階級の平均で7段に分け、相方の階級で絞り込み）
+- 相手の地域別勝率（都市部と地方の比較。開くと地域ごとの試合数・プレイヤー数・勝率）
 - 固定相方（タッグ相方ごとの詳細分析。レーダーチャート比較、使用機体内訳）
 - 編成別勝率・コスト編成別勝率
 
@@ -102,13 +103,13 @@
 │   ├── components/
 │   │   ├── ui.js                  # 汎用UIコンポーネント（Tips/Table等）
 │   │   ├── classrecord.js         # モバイル総合戦歴ビュー（その他から開く）
-│   │   ├── home.js                # ホーム画面（前回との比較・総合と同格の勝率・勝率アップミッション）
+│   │   ├── home.js                # ホーム画面（前回との比較・勝率アップミッション）
 │   │   ├── charts.js              # Chart.jsグラフ・レポートセクション・勝率の行リスト（WinRateRowList）
 │   │   ├── chart-canvas.js        # ChartCanvas・軸/凡例/色ヘルパ
 │   │   ├── popover.js             # 共通ポップオーバー（開閉・外側クリック・Esc）と全画面の層 Layer
 │   │   ├── notes.js               # メモ（取得・書くシート・試合詳細・相性タブの一覧・メモタブ・ホームのピン留め）
 │   │   ├── shell.js               # AppShell（絞り込み行を隠す上部バー・本文・下部タブバー・ホーム画面アプリの引っ張り再分析）と下部タブ5種（ホーム・レポート・試合一覧・メモ・その他）、その他画面（再分析・自動更新とパスキーの設定・総合戦歴への入口を含む）
-│   │   ├── parts.js               # 共通部品（Chip/ToggleGroup/Summary/RowList/Notice。Notice は操作ボタン付き）
+│   │   ├── parts.js               # 共通部品（Chip/ToggleGroup/Summary/RowList/Notice/BackButton。Notice は操作ボタン付き）
 │   │   └── report/                # レポート画面（report.js・controls.js・各タブ Pane）
 │   ├── lib/
 │   │   ├── db.js                  # IndexedDBキャッシュ

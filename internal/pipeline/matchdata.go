@@ -23,7 +23,7 @@ type ActionJSON struct {
 // MatchDataSchemaVersion はMatchDataの構造バージョン。
 // MatchDataにフィールドを追加/変更しクライアントの全件キャッシュ再構築が
 // 必要になったら +1 する（フロントは /schema-version 経由で自動追従する）。
-const MatchDataSchemaVersion = 3
+const MatchDataSchemaVersion = 4
 
 // MatchData はフロントエンド向けの試合データ（プレイヤー視点）
 type MatchData struct {
@@ -95,6 +95,11 @@ type MatchData struct {
 	PartnerGrade   int `json:"partner_grade,omitempty"`
 	Opponent1Grade int `json:"opponent1_grade,omitempty"`
 	Opponent2Grade int `json:"opponent2_grade,omitempty"`
+	// 公式サイトに表示される地域。空なら省略
+	Region          string `json:"region,omitempty"`
+	PartnerRegion   string `json:"partner_region,omitempty"`
+	Opponent1Region string `json:"opponent1_region,omitempty"`
+	Opponent2Region string `json:"opponent2_region,omitempty"`
 }
 
 // countBursts はタイムラインから指定グループの覚醒回数を数える。
@@ -299,6 +304,10 @@ func BuildMatchData(ds model.DatedScores, costsMap, gradeRanks map[string]int, a
 			PartnerGrade:         modeGrade(gradeRanks, partner, entries[0].MatchMode),
 			Opponent1Grade:       modeGrade(gradeRanks, opp1, entries[0].MatchMode),
 			Opponent2Grade:       modeGrade(gradeRanks, opp2, entries[0].MatchMode),
+			Region:               me.City,
+			PartnerRegion:        partner.City,
+			Opponent1Region:      opp1.City,
+			Opponent2Region:      opp2.City,
 		})
 	}
 

@@ -65,6 +65,16 @@ function grades(m, i) {
   m.opponent2_grade = o[1];
 }
 
+// 地域も乱数を消費せず試合番号で決める。13試合に1つは相手の地域なし
+var REGIONS = ['東京都', '大阪府', '神奈川県', '愛知県', '福岡県', '北海道', '埼玉県', '千葉県', '兵庫県', '広島県', '宮城県', '沖縄県'];
+function regions(m, i) {
+  m.region = '東京都';
+  m.partner_region = REGIONS[i % 5];
+  if (i % 13 === 12) return;
+  m.opponent1_region = REGIONS[i % 3];
+  m.opponent2_region = REGIONS[i % REGIONS.length];
+}
+
 // 新しい2日分だけ公式の連勝数を持たせる。それより前は取得前の試合として画面側の推定に任せる
 function officialStreaks(matches) {
   var from = DAYS[DAYS.length - 2];
@@ -120,6 +130,7 @@ export function generateMatches() {
     var oppFire = end - 10 - Math.floor(i / 9) % 2 * 20;
     overlimit(m.opponent1_actions, Math.floor(i / 3) % 3, end, oppFire, oppFire - 25);
     grades(m, i);
+    regions(m, i);
     matches.push(m);
   }
   officialStreaks(matches);

@@ -31,7 +31,7 @@ import {
   computeFixedPartners,
   computeOpponentGrade,
   isPeerMatch,
-  computePeerRates,
+  computeOpponentRegion,
   opponentGradeBand,
   burstKpi,
   enemyKpi,
@@ -344,6 +344,45 @@ describe('computeOpponentGrade', function () {
   });
 });
 
+// --- computeOpponentRegion ---
+
+describe('computeOpponentRegion', function () {
+  function m(win, a, b, names) { return makeMatch({ win: win, opponent1_region: a, opponent2_region: b, opponent1_name: (names || 'xy')[0], opponent2_name: (names || 'xy')[1] }); }
+  function row(name, matches, players, rate) { return { name: name, matches: matches, players: players, win_rate: rate }; }
+  it('地域が違えば両方に、同じなら1回だけ数え、試合数の多い順に並べる', function () {
+    assert.deepEqual(computeOpponentRegion([m(false, '愛知県', '東京都', 'ab'), m(true, '大阪府', '東京都', 'cb'), m(false, '東京都', '東京都', 'de')]).regions, [
+      row('東京都', 3, 3, 33.3), row('大阪府', 1, 1, 100), row('愛知県', 1, 1, 0),
+    ]);
+  });
+  it('都市部と地方に分け、2人とも同じ側なら1回だけ数える', function () {
+    var ms = [m(false, '東京都', '大阪府', 'ab'), m(true, '香川県', '京都府', 'cd'), m(false, '香川県', '沖縄県', 'ce')];
+    assert.deepEqual(computeOpponentRegion(ms).areas, [row('都市部', 2, 3, 50), row('地方', 2, 2, 50)]);
+  });
+  it('都・府・県の無い表記でも分け、都道府県でない値は都市部にも地方にも入れない', function () {
+    var r = computeOpponentRegion([m(true, '京都', '香川', 'ab'), m(true, '-', '福岡市', 'cd'), m(true, '福島区', '東京都港区', 'ef')]);
+    assert.deepEqual(r.areas, [row('都市部', 1, 1, 100), row('地方', 1, 1, 100)]);
+    assert.deepEqual([r.regions.length, r.other], [6, true]);
+  });
+  it('同じ名前の相手は、何試合当たっても1人と数える', function () {
+    var r = computeOpponentRegion([m(false, '香川県', '東京都', 'ab'), m(false, '香川県', '東京都', 'ac')]);
+    assert.deepEqual(r.regions, [row('東京都', 2, 2, 0), row('香川県', 2, 1, 0)]);
+    assert.equal(r.other, false);
+  });
+  it('47都道府県を全て都市部か地方に分ける', function () {
+    var all = '北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県'.split(' ');
+    var r = computeOpponentRegion(all.map(function (p) { return m(true, p, ''); }));
+    assert.deepEqual(r.areas.map(function (a) { return a.matches; }), [9, 38]);
+  });
+  it('片方だけ分かる試合は分かるほうに数え、両方不明な試合だけ unknown に数える', function () {
+    var r = computeOpponentRegion([m(true, '東京都', ''), m(true, undefined, undefined)]);
+    assert.deepEqual([r.regions, r.unknown], [[row('東京都', 1, 1, 100)], 1]);
+  });
+  it('地域の分かる試合が無ければ null', function () {
+    assert.equal(computeOpponentRegion([makeMatch({})]), null);
+    assert.equal(computeOpponentRegion([]), null);
+  });
+});
+
 // --- computeEnemyMatchup ---
 
 describe('computeEnemyMatchup', function () {
@@ -466,33 +505,11 @@ describe('computeDmgContribution', function () {
 
 // --- computeTeamDeathsImpact ---
 
-describe('同格の試合', function () {
+describe('同階級以上の試合', function () {
   function g(me, a, b, over) { return makeMatch(Object.assign({ grade: me, opponent1_grade: a, opponent2_grade: b }, over)); }
-  it('相手2人の平均が自分以上なら同格。1人でも不明なら null', function () {
+  it('相手2人の平均が自分以上なら同階級以上。1人でも不明なら null', function () {
     assert.deepEqual([g(35, 40, 30), g(35, 36, 33), g(41, 41, 40), g(41, 41, 41), g(30, 41, 41)].map(isPeerMatch), [true, false, false, true, true]);
     assert.deepEqual([g(0, 41, 41), g(35, undefined, 41), g(35, 41, 0), makeMatch({})].map(isPeerMatch), [null, null, null, null]);
-  });
-  it('総合と同格を、直近30プレイ日とその前で比べる', function () {
-    var ms = [];
-    for (var d = 0; d < 40; d++) {
-      var date = new Date(Date.UTC(2026, 0, 1 + d)).toISOString().slice(0, 10) + ' 20:0';
-      ms.push(g(35, 35, 35, { date: date + '0', win: d < 10 }), g(35, 20, 20, { date: date + '1', win: d >= 10 }));
-    }
-    var r = computePeerRates(ms, ms);
-    assert.deepEqual(r.all, { recent: { matches: 60, win_rate: 50 }, prev: { matches: 20, win_rate: 50 }, diff: 0 });
-    assert.deepEqual(r.peer, { recent: { matches: 30, win_rate: 0 }, prev: { matches: 10, win_rate: 100 }, diff: -100 });
-  });
-  it('期間は絞り込む前の全試合のプレイ日で決める', function () {
-    var ms = [];
-    for (var d = 0; d < 40; d++) ms.push(g(35, 35, 35, { date: new Date(Date.UTC(2026, 0, 1 + d)).toISOString().slice(0, 10) + ' 20:00', ms: d % 10 ? 'A' : 'B' }));
-    var r = computePeerRates(ms.filter(function (m) { return m.ms === 'B'; }), ms);
-    assert.deepEqual([r.all.recent.matches, r.all.prev.matches], [3, 1]);
-  });
-  it('階級の分かる試合が無ければ null、片側に試合が無ければ差を出さない', function () {
-    assert.equal(computePeerRates([makeMatch({})], [makeMatch({})]), null);
-    var two = [g(35, 20, 20, {}), makeMatch({})];
-    var r = computePeerRates(two, two);
-    assert.deepEqual([r.peer.recent, r.all.prev, r.all.diff, r.all.recent.matches], [null, null, null, 2]);
   });
 });
 

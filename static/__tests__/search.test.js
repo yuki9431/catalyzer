@@ -594,7 +594,7 @@ describe('loss pattern filters', function () {
     });
   });
 
-  it('同格のみのミッションの件数と、同格で絞った一覧の件数が合う', function () {
+  it('同階級以上のミッションの件数と、同階級以上で絞った一覧の件数が合う', function () {
     var all = polar(80).map(function (m, i) { return Object.assign({}, m, i % 5 === 4 ? {} : { grade: 35, opponent1_grade: 35, opponent2_grade: i % 5 < 2 ? 34 : 36 }); });
     var peers = all.filter(function (m) { return isPeerMatch(m) === true; });
     var plan = computeActionPlan(peers);
@@ -605,10 +605,10 @@ describe('loss pattern filters', function () {
     });
   });
 
-  it('同格の条件は×で外せて、それだけでも絞り込み中になる', function () {
+  it('同階級以上の条件は×で外せて、それだけでも絞り込み中になる', function () {
     var f = emptyFilters(); f.peerOnly = true;
     assert.equal(hasActiveFilters(f), true);
-    assert.deepEqual(removableFilterLabels(f), [{ field: 'peerOnly', label: '同格の試合だけ' }]);
+    assert.deepEqual(removableFilterLabels(f), [{ field: 'peerOnly', label: '同階級以上の試合だけ' }]);
     assert.equal(hasActiveFilters(removeFilter(f, 'peerOnly')), false);
   });
 

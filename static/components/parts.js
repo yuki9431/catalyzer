@@ -41,7 +41,7 @@ export function Summary({ hero, items }) {
   </div>`;
 }
 
-// rows[i]: {key,main,sub?,dot?,aside?,asideTone?:'good'|'bad',bar?:{value:0-100,tone:'good'|'mid'|'bad',marker?:number},href?(外部リンク),tone?:'danger',expand?(行内に展開する要素。null で閉)}
+// rows[i]: {key,main,sub?,dot?,aside?,asideTone?:'good'|'bad',bar?:{value:0-100,tone:'good'|'mid'|'bad',marker?:number},href?(外部リンク),tone?:'danger',expand?(行内に展開する要素。null で閉),expandId?(展開する要素の id)}
 export function RowList({ rows, onSelect }) {
   return html`<ul class="ui-rows" data-ui="row-list">
     ${rows.map(function (r) {
@@ -51,11 +51,17 @@ export function RowList({ rows, onSelect }) {
       var op = r.href
         ? html`<a class=${cls} href=${r.href} target="_blank" rel="noopener noreferrer">${body}</a>`
         : onSelect
-          ? html`<button type="button" class=${cls} aria-expanded=${r.expand !== undefined ? !!r.expand : undefined} onClick=${function () { onSelect(r.key); }}>${body}</button>`
+          ? html`<button type="button" class=${cls} disabled=${!!r.disabled} aria-expanded=${r.expand !== undefined ? !!r.expand : undefined} aria-controls=${r.expand && r.expandId ? r.expandId : undefined} onClick=${function () { onSelect(r.key); }}>${body}</button>`
           : html`<div class="ui-row-body">${body}</div>`;
       return html`<li key=${r.key} class="ui-row">${op}${r.expand}</li>`;
     })}
   </ul>`;
+}
+
+// 全画面の左上に置く戻るボタン。見た目は「＜」だけで、to(戻り先の画面名)は読み上げに使う
+export function BackButton({ to, ui, disabled, onClick }) {
+  return html`<button type="button" class="search-back" data-ui=${ui} aria-label=${to + 'に戻る'} disabled=${disabled} onClick=${onClick}>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg></button>`;
 }
 
 export function Notice({ tone = 'info', action, children }) {

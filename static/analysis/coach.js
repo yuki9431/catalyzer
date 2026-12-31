@@ -323,8 +323,8 @@ export function splitByGoal(goal, ms) {
   return { bad: valid.filter(isBad(goal.key, goal.line)), good: valid.filter(isGood(goal.key, goal.line)) };
 }
 
-// 同格の試合だけの診断。格下戦では勝率差が小さい癖に small_gap_lower の印を付ける。
-// 間の格下戦を飛ばすと連敗にならないので、連敗直後の勝率は出さない
+// 同階級以上の試合だけの診断。階級が下の相手との試合では勝率差が小さい癖に small_gap_lower の印を付ける。
+// 間の階級が下の相手との試合を飛ばすと連敗にならないので、連敗直後の勝率は出さない
 export function computePeerPlan(matches) {
   var plan = computeActionPlan(matches.filter(function (m) { return isPeerMatch(m) === true; }));
   if (!plan.actions) return plan;
@@ -337,7 +337,7 @@ export function computePeerPlan(matches) {
   }) });
 }
 
-// 挑戦中のミッションの判定に使う試合。peer で始めた挑戦は同格の試合だけを数える(peer の無い古い保存値は全試合)
+// 挑戦中のミッションの判定に使う試合。peer で始めた挑戦は同階級以上の試合だけを数える(peer の無い古い保存値は全試合)
 export function focusTargets(focus, matches, selectedMs) {
   return (matches || []).filter(function (m) {
     return m.date > focus.since && (!selectedMs || m.ms === selectedMs) && (!focus.peer || isPeerMatch(m) === true);

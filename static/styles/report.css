@@ -89,7 +89,6 @@ button.action-link:hover { background: var(--accent-a10); }
 .report .today-cmp td { text-align: right; padding: 6px 0 6px 8px; font-variant-numeric: tabular-nums; }
 .today-cmp .prev { color: var(--muted); }
 .today-cmp .now { font-weight: 800; }
-.peer-count { font-size: 0.875rem; font-weight: 400; color: var(--muted); }
 .today-cmp .up { color: var(--good); font-weight: 700; }
 .today-cmp .down { color: var(--bad); font-weight: 700; }
 .today-cmp .flat { color: var(--muted); }

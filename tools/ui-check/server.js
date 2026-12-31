@@ -89,7 +89,9 @@ export function createServer() {
       }
       return json(res, 200, { user_key: fx.USER_KEY, matches: matches, total: matches.length, schema_version: fx.SCHEMA_VERSION });
     }
-    if (get && p === '/auto-refresh') return json(res, 200, AUTO_REFRESH_OFF);
+    // Cookie で公式サイトから取得中の状態にする(?refreshing=1)
+    var refreshing = /(?:^|;\s*)preview_refreshing=1(?:;|$)/.test(req.headers.cookie || '');
+    if (get && p === '/auto-refresh') return json(res, 200, Object.assign({}, AUTO_REFRESH_OFF, { refreshing: refreshing }));
     if (p === '/auto-refresh' && req.method === 'POST') {
       return readJson(req, function (b) {
         if (!b.enabled) return json(res, 200, AUTO_REFRESH_OFF);
@@ -97,7 +99,7 @@ export function createServer() {
         json(res, 200, { available: true, passphrase_required: true, enabled: true, status: 'active', active_until: '2099-01-01T00:00:00Z' });
       });
     }
-    if (p === '/auto-refresh/touch' && req.method === 'POST') return json(res, 200, { enabled: false, status: 'off' });
+    if (p === '/auto-refresh/touch' && req.method === 'POST') return json(res, 200, { enabled: false, status: 'off', refreshing: refreshing });
     if (p === '/notes' || p.startsWith('/notes/')) {
       var noteId = p.startsWith('/notes/') ? p.slice('/notes/'.length) : null;
       if (get && !noteId) {

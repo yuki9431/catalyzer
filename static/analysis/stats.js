@@ -377,30 +377,13 @@ export function opponentGradeBand(m) {
   return gradeBand(OPPONENT_GRADE_BANDS, Math.floor((m.opponent1_grade + m.opponent2_grade) / 2));
 }
 
-// 同格の試合か。相手2人の階級の平均が自分以上なら true、下なら false、階級が1つでも不明なら null
+// 同階級以上の試合か。相手2人の階級の平均が自分以上なら true、下なら false、階級が1つでも不明なら null
 export function isPeerMatch(m) {
   if (!m.grade || !m.opponent1_grade || !m.opponent2_grade) return null;
   return (m.opponent1_grade + m.opponent2_grade) / 2 >= m.grade;
 }
 
-export var PEER_FEW = 30;   // 同格の試合がこれ未満なら少ないと示す
-var PEER_DAYS = 30;
-
-// 総合と同格の勝率を、直近 PEER_DAYS プレイ日とその前の PEER_DAYS プレイ日で比べる。階級の分かる試合が無ければ null。
-// 期間はレポートと同じく、機体・形式で絞る前の試合(all)のプレイ日で決める
-export function computePeerRates(matches, all) {
-  if (!matches.some(function (m) { return isPeerMatch(m) !== null; })) return null;
-  var inRecent = new Set(filterByPlayDays(all, PEER_DAYS));
-  var inPrev = new Set(filterByPlayDays(all.filter(function (m) { return !inRecent.has(m); }), PEER_DAYS));
-  var recent = matches.filter(function (m) { return inRecent.has(m); });
-  var prev = matches.filter(function (m) { return inPrev.has(m); });
-  function rate(ms) { return ms.length ? { matches: ms.length, win_rate: round1(jsWinRate(ms)) } : null; }
-  function row(pick) {
-    var r = rate(recent.filter(pick)), p = rate(prev.filter(pick));
-    return { recent: r, prev: p, diff: r && p ? round1(r.win_rate - p.win_rate) : null };
-  }
-  return { days: PEER_DAYS, all: row(function () { return true; }), peer: row(function (m) { return isPeerMatch(m) === true; }) };
-}
+export var PEER_FEW = 30;   // 同階級以上の試合がこれ未満なら少ないと示す
 
 function gradeRows(matches) {
   return OPPONENT_GRADE_BANDS.map(function (b) {
@@ -422,6 +405,50 @@ export function computeOpponentGrade(matches) {
     partners.push({ key: b.key, label: b.label, matches: ms.length });
   });
   return { by_partner: byPartner, partners: partners, unknown: matches.length - known.length };
+}
+
+// 都道府県。公式サイトの表記に「都・府・県」が付くかは未確認なので、どちらでも照合する
+var URBAN_PREFS = '東京 神奈川 埼玉 千葉 愛知 京都 大阪 兵庫 福岡'.split(' ');
+var RURAL_PREFS = '北海道 青森 岩手 宮城 秋田 山形 福島 茨城 栃木 群馬 新潟 富山 石川 福井 山梨 長野 岐阜 静岡 三重 滋賀 奈良 和歌山 鳥取 島根 岡山 広島 山口 徳島 香川 愛媛 高知 佐賀 長崎 熊本 大分 宮崎 鹿児島 沖縄'.split(' ');
+
+// 都道府県でない値は null(都市部にも地方にも数えない)
+function regionArea(region) {
+  function hit(p) { return region === p || (region.length === p.length + 1 && region.indexOf(p) === 0 && '都府県'.indexOf(region[p.length]) >= 0); }
+  return URBAN_PREFS.some(hit) ? '都市部' : RURAL_PREFS.some(hit) ? '地方' : null;
+}
+
+// 相手の地域別の自分の勝率(試合数の多い順)。相手2人の地域が違う試合は両方に、同じなら1回数える。players は相手の名前の数。どちらの地域も不明な試合は unknown に数えるだけ
+export function computeOpponentRegion(matches) {
+  var byRegion = new Map(), byArea = new Map(), unknown = 0;
+  function add(map, key, m, seen, name) {
+    var r = map.get(key);
+    if (!r) map.set(key, r = { matches: 0, wins: 0, names: new Set() });
+    if (name) r.names.add(name);
+    if (seen.has(key)) return;
+    seen.add(key);
+    r.matches++;
+    if (m.win) r.wins++;
+  }
+  function rows(map) {
+    return Array.from(map, function (e) { return { name: e[0], matches: e[1].matches, players: e[1].names.size, win_rate: round1(e[1].wins / e[1].matches * 100) }; });
+  }
+  matches.forEach(function (m) {
+    var opponents = [[m.opponent1_region, m.opponent1_name], [m.opponent2_region, m.opponent2_name]].filter(function (o) { return o[0]; });
+    if (!opponents.length) unknown++;
+    var regions = new Set(), areas = new Set();
+    opponents.forEach(function (o) {
+      var area = regionArea(o[0]);
+      add(byRegion, o[0], m, regions, o[1]);
+      if (area) add(byArea, area, m, areas, o[1]);
+    });
+  });
+  if (!byRegion.size) return null;
+  return {
+    areas: rows(byArea).sort(function (a) { return a.name === '都市部' ? -1 : 1; }),
+    regions: rows(byRegion).sort(function (a, b) { return b.matches - a.matches || (a.name < b.name ? -1 : 1); }),
+    unknown: unknown,
+    other: Array.from(byRegion.keys()).some(function (name) { return !regionArea(name); }),
+  };
 }
 
 export function computePartner(matches, minMatches) {

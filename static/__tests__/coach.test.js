@@ -500,7 +500,7 @@ describe('focusSince', function () {
   });
 });
 
-describe('同格の試合だけの診断', function () {
+describe('同階級以上の試合だけの診断', function () {
   function act(t) { return { action: t[0], action_start_sec: t[1], action_end_sec: t[2] || 0 }; }
   function make(peer, n, wins, over) {
     var out = [];
@@ -522,22 +522,22 @@ describe('同格の試合だけの診断', function () {
       assert.deepEqual([s.bad.length, s.bad.length + s.good.length], [a.unachieved, a.total], a.key);
     });
   });
-  it('格下戦で差が小さければ印を付ける。撃墜されなかった試合は比べる側に混ぜない', function () {
+  it('階級が下の相手との試合で差が小さければ印を付ける。撃墜されなかった試合は比べる側に混ぜない', function () {
     var p = plan(make(false, 20, 14, FIRST).concat(make(false, 20, 14, SECOND), make(false, 20, 20, NONE)));
     assert.equal(p.matches, 40);
     ['fall_order', 'burst'].forEach(function (k) { assert.deepEqual(mark(p, k), { matches: 40, bad_win_rate: 70, good_win_rate: 70 }, k); });
   });
-  it('格下戦でも差が大きい・逆転している・試合が少ないなら印を付けない', function () {
+  it('階級が下の相手との試合でも差が大きい・逆転している・試合が少ないなら印を付けない', function () {
     [[4, 16, 20], [18, 6, 20], [2, 2, 3]].forEach(function (c) {
       var p = plan(make(false, c[2], c[0], FIRST).concat(make(false, c[2], c[1], SECOND)));
       assert.equal(mark(p, 'fall_order'), undefined, String(c));
     });
   });
-  it('間の格下戦を飛ばして連敗と数えない', function () {
+  it('間の階級が下の相手との試合を飛ばして連敗と数えない', function () {
     assert.equal(plan([]).after_streak, null);
     assert.equal(computePeerPlan([]).insufficient, true);
   });
-  it('挑戦中の判定は、peer で始めたら同格だけ、古い保存値なら全試合を数える', function () {
+  it('挑戦中の判定は、peer で始めたら同階級以上だけ、古い保存値なら全試合を数える', function () {
     var ms = make(true, 4, 0).concat(make(false, 4, 0), make(true, 4, 0, { ms: 'ザク' }), [makeMatch({ date: dateAt(3) })]);
     var count = function (f, sel) { return focusTargets(Object.assign({ since: dateAt(0) }, f), ms, sel).length; };
     assert.deepEqual([count({ peer: true }), count({ peer: true }, 'ザク'), count({}), count({ peer: false }, 'ザク')], [6, 3, 10, 3]);
