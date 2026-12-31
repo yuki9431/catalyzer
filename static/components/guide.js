@@ -77,7 +77,8 @@ export function Tour({ view, onOpenGuide }) {
     if (steps || !GUIDE_TOURS[view] || tourSeen(view)) return undefined;
     var id = setTimeout(function () {
       if (document.querySelector('[role="dialog"]')) return;
-      var found = GUIDE_TOURS[view].filter(function (s) { return findTarget(s.at); });
+      var app = document.documentElement.hasAttribute('data-standalone');
+      var found = GUIDE_TOURS[view].filter(function (s) { return (s.app === undefined || s.app === app) && findTarget(s.at); });
       if (found.length) setSteps(found);
     }, START_DELAY_MS);
     return function () { clearTimeout(id); };

@@ -422,6 +422,9 @@ var SCREEN_DEFS = [
     required: [['[data-ui="tour-card"]', '勝率アップミッション'], ['[data-ui="tour-light"]']] },
   { id: 'mobile-tour-home-last', home: true, keepScroll: true, viewport: M, full: false, start: 'report-guide', ops: [{ click: ['[data-ui="tour-next"]'] }, { click: ['[data-ui="tour-next"]'] }, { click: ['[data-ui="tour-next"]'] }, { wait: ['[data-ui="tour-card"]', '4 / 4'] }],
     required: [['[data-ui="tour-guide"]', '詳しい使い方'], ['[data-ui="tour-next"]', '閉じる'], ['[data-ui="tour-light"]']] },
+  // ホーム画面に追加したアプリでは、引っ張る方法を案内する
+  { id: 'mobile-tour-home-app', home: true, keepScroll: true, standalone: true, viewport: M, full: false, start: 'report-guide', ops: [{ click: ['[data-ui="tour-next"]'] }, { click: ['[data-ui="tour-next"]'] }, { click: ['[data-ui="tour-next"]'] }, { wait: ['[data-ui="tour-card"]', '4 / 4'] }],
+    required: [['[data-ui="tour-card"]', '下に引っ張る'], ['[data-ui="tour-light"]']] },
   // 戻る操作で閉じても見たことになり、画面を移って戻っても出ない。別の画面では、その画面の案内が出る
   { id: 'mobile-tour-closed', home: true, viewport: M, full: false, start: 'report-guide',
     ops: [{ wait: ['[data-ui="tour-card"]'] }, { back: [] }, { waitGone: ['[data-ui="tour"]'] }, goTab('その他'), { wait: ['[data-ui="tour-card"]', '総合戦歴とトロフィー'] }, { click: ['[data-ui="tour-skip"]'] }, { waitGone: ['[data-ui="tour"]'] }, goTab('ホーム'), { wait: ['[data-ui="home"]'] }, { pause: [800] }],
