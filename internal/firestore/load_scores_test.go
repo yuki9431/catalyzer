@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,16 +19,18 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// fakeQueryServer は試合を n 件返したあと、err で終える
+// fakeQueryServer は試合を n 件返したあと、err で終える。broken 番目(1始まり)の試合は型を壊す
 type fakeQueryServer struct {
 	pb.UnimplementedFirestoreServer
-	n   int
-	err error
+	n, broken int
+	err       error
+	query     atomic.Pointer[pb.StructuredQuery]
 }
 
 var fakeStart = time.Date(2026, 12, 30, 21, 0, 0, 0, time.UTC)
 
-func (s *fakeQueryServer) RunQuery(_ *pb.RunQueryRequest, stream pb.Firestore_RunQueryServer) error {
+func (s *fakeQueryServer) RunQuery(req *pb.RunQueryRequest, stream pb.Firestore_RunQueryServer) error {
+	s.query.Store(req.GetStructuredQuery())
 	str := func(v string) *pb.Value { return &pb.Value{ValueType: &pb.Value_StringValue{StringValue: v}} }
 	num := func(v int) *pb.Value {
 		return &pb.Value{ValueType: &pb.Value_IntegerValue{IntegerValue: int64(v)}}
@@ -48,13 +51,17 @@ func (s *fakeQueryServer) RunQuery(_ *pb.RunQueryRequest, stream pb.Firestore_Ru
 				"actions":   list(obj(map[string]*pb.Value{"action": str("ex_f_using")})),
 			})
 		}
+		playersField := list(players...)
+		if i+1 == s.broken {
+			playersField = str("壊れた値")
+		}
 		err := stream.Send(&pb.RunQueryResponse{ReadTime: at, Document: &pb.Document{
 			Name:       fmt.Sprintf("projects/p/databases/(default)/documents/users/u/matches/%d", i),
 			CreateTime: at, UpdateTime: at,
 			Fields: map[string]*pb.Value{
 				"datetime": {ValueType: &pb.Value_TimestampValue{TimestampValue: at}},
 				"match_id": str(fmt.Sprintf("m%d", i)),
-				"players":  list(players...),
+				"players":  playersField,
 			},
 		}})
 		if err != nil {
@@ -67,6 +74,8 @@ func (s *fakeQueryServer) RunQuery(_ *pb.RunQueryRequest, stream pb.Firestore_Ru
 // useFakeFirestore はパッケージのクライアントを偽サーバーにつなぐ
 func useFakeFirestore(t *testing.T, srv *fakeQueryServer) {
 	t.Helper()
+	// 設定されていると SDK がこちらを優先し、偽サーバーにつながらない
+	t.Setenv("FIRESTORE_EMULATOR_HOST", "")
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +129,13 @@ func TestLoadScores(t *testing.T) {
 				t.Errorf("0件はエラーにしない: n=%d err=%v", len(scores), err)
 			}
 		})
+		t.Run(name+"/壊れた試合", func(t *testing.T) {
+			useFakeFirestore(t, &fakeQueryServer{n: 3, broken: 2})
+			scores, err := load()
+			if err != nil || len(scores) != 8 || scores[4].PlayerScore.Name != "m2-p1" {
+				t.Errorf("読めない1試合だけを飛ばす: n=%d err=%v", len(scores), err)
+			}
+		})
 		t.Run(name+"/途中で失敗", func(t *testing.T) {
 			useFakeFirestore(t, &fakeQueryServer{n: 2, err: status.Error(codes.PermissionDenied, "stop")})
 			if scores, err := load(); err == nil || scores != nil {
@@ -127,4 +143,32 @@ func TestLoadScores(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoadScoresQuery(t *testing.T) {
+	after := fakeStart.Add(-time.Hour)
+	srv := &fakeQueryServer{}
+	useFakeFirestore(t, srv)
+
+	if _, err := LoadScores("u"); err != nil {
+		t.Fatal(err)
+	}
+	if q := srv.query.Load(); q.GetWhere() != nil || !ascByDatetime(q) {
+		t.Errorf("全件を古い順に読む: %v", q)
+	}
+
+	if _, err := LoadScoresAfter("u", after); err != nil {
+		t.Fatal(err)
+	}
+	q := srv.query.Load()
+	f := q.GetWhere().GetFieldFilter()
+	if f.GetField().GetFieldPath() != "datetime" || f.GetOp() != pb.StructuredQuery_FieldFilter_GREATER_THAN ||
+		!f.GetValue().GetTimestampValue().AsTime().Equal(after) || !ascByDatetime(q) {
+		t.Errorf("after より後だけを古い順に読む: %v", q)
+	}
+}
+
+func ascByDatetime(q *pb.StructuredQuery) bool {
+	o := q.GetOrderBy()
+	return len(o) > 0 && o[0].GetField().GetFieldPath() == "datetime" && o[0].GetDirection() == pb.StructuredQuery_ASCENDING
 }

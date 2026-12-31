@@ -324,14 +324,14 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 	}
 
 	// 新規データがない場合はタッグ情報を保存して完了
-	if len(datedScores) == 0 && j.PreliminaryReport != "" {
+	if prelim := j.Snapshot().PreliminaryReport; len(datedScores) == 0 && prelim != "" {
 		tagPartners := scraper.ScrapeTagPartners(jar)
 		if len(tagPartners) > 0 {
 			log.Printf("[INFO] Found %d tag partners (no new data path)", len(tagPartners))
 			fs.SaveTagPartners(j.UserKey, tagPartners)
 		}
 		// 速報は保存済みの全試合から作ってあり、新しい試合が無ければ完了用と同じ内容になる
-		completeJob(j, j.PreliminaryReport, false)
+		completeJob(j, prelim, false)
 		log.Printf("[INFO] Job %s completed (no new data)", j.ID)
 		return
 	}
@@ -424,7 +424,8 @@ func buildMatchesJSON(scores model.DatedScores, costsMap, gradeRanks map[string]
 	return string(data)
 }
 
-// setPreliminary は速報を差し替える。終わったジョブには書かず false を返す(速報の作成は完了と並行して走る)
+// setPreliminary は速報を差し替える。終わったジョブには書かず false を返す(速報の作成は完了と並行して走る)。
+// 終わったジョブは消えるまで1時間以上残るので、どの終わり方でも速報を手放す(#874)
 func setPreliminary(j *Job, matches string) bool {
 	jobsMu.Lock()
 	defer jobsMu.Unlock()
@@ -436,7 +437,7 @@ func setPreliminary(j *Job, matches string) bool {
 	return true
 }
 
-// completeJob はジョブを完了にする。完了後は使わない速報を手放し、ジョブが消えるまで結果を二重に持たない
+// completeJob はジョブを完了にする
 func completeJob(j *Job, report string, partial bool) {
 	jobsMu.Lock()
 	defer jobsMu.Unlock()
@@ -457,6 +458,7 @@ func updateStatus(j *Job, s model.JobStatus) {
 func markCancelled(j *Job) {
 	jobsMu.Lock()
 	j.Status = model.StatusCancelled
+	j.PreliminaryReport = ""
 	j.completedAt = time.Now()
 	jobsMu.Unlock()
 	log.Printf("[INFO] Job %s cancelled by user", j.ID)
@@ -516,6 +518,7 @@ func scrapeErrorMessage(err error, usingSession bool) string {
 func setError(j *Job, clientMsg, detail string) {
 	jobsMu.Lock()
 	j.Status = model.StatusError
+	j.PreliminaryReport = ""
 	j.Error = clientMsg
 	j.completedAt = time.Now()
 	jobsMu.Unlock()
