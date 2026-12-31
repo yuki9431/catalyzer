@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"time"
 
 	"github.com/yuki9431/catalyzer/internal/mslist"
 	"github.com/yuki9431/catalyzer/internal/nationalstats"
@@ -32,6 +33,7 @@ func main() {
 		log.Printf("No existing MS list found, starting fresh: %v", err)
 	}
 
+	now := time.Now()
 	log.Println("Scraping MS used rate ranking...")
 	scraped, stats, err := scraper.ScrapeMSUsedRate(username, password)
 	if err != nil {
@@ -54,6 +56,10 @@ func main() {
 	// 全国統計が0件なら既存ファイルを上書きしない（抽出失敗で全消しするのを避ける）
 	if len(stats) == 0 {
 		log.Printf("[WARN] No national stats found, keeping existing %s", statsPath)
+		return
+	}
+	if !nationalstats.IsWeekComplete(now) {
+		log.Printf("National stats are updated only on Monday morning (JST), keeping existing %s", statsPath)
 		return
 	}
 	if err := nationalstats.Save(stats, statsPath); err != nil {

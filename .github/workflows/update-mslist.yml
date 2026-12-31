@@ -18,7 +18,10 @@ jobs:
     steps:
       - name: Random delay (0-180 min)
         if: github.event_name == 'schedule'
-        run: sleep $((RANDOM % 10800))
+        run: |
+          # 月曜は待たない。全国平均は月曜の正午までに動いたときだけ更新し、起動自体が数時間遅れることがある(#866)
+          if [ "$(TZ=Asia/Tokyo date +%u)" = 1 ]; then exit 0; fi
+          sleep $((RANDOM % 10800))
 
       # 既定ブランチ(develop)の未リリース変更を PR に混ぜないよう main から切る
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -103,6 +106,9 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$(TZ=Asia/Tokyo date +%u)" = 1 ] && git diff --quiet data/national_ms_stats.json; then
+            echo "::warning::月曜なのに全国平均が更新されていない。正午を過ぎたか、取得できなかった可能性がある"
           fi
 
       # GITHUB_TOKEN で作ったPRはワークフローを起動しないため、PR作成とマージはPATで行う
