@@ -423,7 +423,7 @@ func handleTagPartners(w http.ResponseWriter, r *http.Request, load loadSessionF
 	partners, err := loadTagPartnersJSON(userKey)
 	if err != nil {
 		log.Printf("[ERROR] Failed to load tag partners: %v", err)
-		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "タッグ相方情報の取得に失敗しました"})
+		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "相方の情報を読み込めませんでした"})
 		return
 	}
 	sendJSON(w, http.StatusOK, map[string]interface{}{
@@ -510,7 +510,7 @@ func handleMatches(w http.ResponseWriter, r *http.Request, load loadSessionFunc)
 	matches, err := pipeline.GetMatchData(userKey, after)
 	if err != nil {
 		log.Printf("[ERROR] Failed to get match data: %v", err)
-		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "試合データの取得に失敗しました"})
+		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "試合データを読み込めませんでした"})
 		return
 	}
 

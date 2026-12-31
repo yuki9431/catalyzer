@@ -14,9 +14,9 @@ var MAX_FIXED = 10;
 var GLOSSARY = [
   'EXVS2IB(機動戦士ガンダム エクストリームバーサス2 インフィニットブースト)の2対2のチーム対戦の戦績を、catalyzer が集計したもの。',
   '',
-  '- 自機/僚機/敵機: 自分/味方/相手の機体。機体名は公式の表記',
+  '- 自機/僚機/敵機: 自分/相方/相手の機体。機体名はガンダムモバイルの表記',
   '- コスト: 機体の格(3000/2500/2000/1500)。チームで6000を共有し、撃墜されるたびに撃墜された機体のコスト分を失う。0になったチームの負け',
-  '- 与ダメ/被ダメ: 与えた/受けたダメージ。与被ダメ比 = 与ダメ ÷ 被ダメ。EXダメ: 公式の戦績にある EXダメージ',
+  '- 与ダメ/被ダメ: 与えた/受けたダメージ。与被ダメ比 = 与ダメ ÷ 被ダメ。EXダメ: ガンダムモバイルの戦績にある EX の項目の数字',
   '- 覚醒: ゲージを使う一時的な強化。F/S/E の3タイプ',
   '- 先落ち/後落ち: チームで自機が先に/僚機が先に撃墜されたこと(自機だけ撃墜されたら先落ち)',
   '- 順落ち: 自機と僚機が15秒以内に続けて撃墜されること',
@@ -76,13 +76,13 @@ function recent(plan) {
 
 function actions(plan) {
   if (plan.insufficient) return '(ミッションの判定は' + plan.min_matches + '試合以上で行う)';
-  var body = table(['ミッション', '達成できなかった試合', '達成できなかった時の勝率', '達成した時の勝率', '全体の勝率の見込み上昇'], plan.actions.map(function (a) {
+  var body = table(['ミッション', '失敗した試合', '失敗した試合の勝率', '達成した試合の勝率', '全体の勝率の見込み上昇'], plan.actions.map(function (a) {
     return [a.title, a.unachieved + '/' + a.total, pct(a.bad_win_rate), pct(a.good_win_rate), pct(a.impact)];
   }));
   var notes = [];
   if (plan.weak_enemy) notes.push('- 苦手な敵機: ' + plan.weak_enemy.enemy + '(' + plan.weak_enemy.matches + '試合・勝率 ' + pct(plan.weak_enemy.win_rate) + '、それ以外 ' + pct(plan.weak_enemy.other_win_rate) + ')');
   if (plan.after_streak) notes.push('- ' + plan.after_streak.streak + '連敗直後の勝率 ' + pct(plan.after_streak.win_rate) + '(' + plan.after_streak.matches + '試合、それ以外 ' + pct(plan.after_streak.other_win_rate) + ')');
-  return '試合を「ミッションを達成できたか」で二分した勝率。見込み上昇 = 勝率差 × 達成できなかった試合数 ÷ 全試合数(与ダメ・被ダメ・EXダメのミッションは半分に割り引く)。\n\n' + body + (notes.length ? '\n\n' + notes.join('\n') : '');
+  return '試合を「ミッションを達成できたか」で二分した勝率。見込み上昇 = 勝率差 × 失敗した試合数 ÷ 全試合数(与ダメ・被ダメ・EXダメのミッションは半分に割り引く)。\n\n' + body + (notes.length ? '\n\n' + notes.join('\n') : '');
 }
 
 function myMs(ms) {

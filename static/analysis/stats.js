@@ -233,13 +233,13 @@ export function computeWinLossPattern(matches) {
     });
   }
 
-  addMetric('平均与ダメージ', avgOf('dmg_given', wins), avgOf('dmg_given', losses), 1);
-  addMetric('平均被ダメージ', avgOf('dmg_taken', wins), avgOf('dmg_taken', losses), 1);
+  addMetric('平均与ダメ', avgOf('dmg_given', wins), avgOf('dmg_given', losses), 1);
+  addMetric('平均被ダメ', avgOf('dmg_taken', wins), avgOf('dmg_taken', losses), 1);
   addMetric('与被ダメ比', wins.length ? jsDmgEfficiency(wins) : 0, losses.length ? jsDmgEfficiency(losses) : 0, 3);
   addMetric('平均撃墜', avgOf('kills', wins), avgOf('kills', losses), 2);
   addMetric('平均被撃墜', avgOf('deaths', wins), avgOf('deaths', losses), 2);
   addMetric('K/D比', wins.length ? kdOf(wins) : 0, losses.length ? kdOf(losses) : 0, 2);
-  addMetric('平均EXダメージ', avgOf('ex_dmg', wins), avgOf('ex_dmg', losses), 1);
+  addMetric('平均EXダメ', avgOf('ex_dmg', wins), avgOf('ex_dmg', losses), 1);
   addMetric('平均覚醒回数', jsAvgBursts(wins), jsAvgBursts(losses), 2);
 
   // コスト帯別
@@ -265,7 +265,7 @@ export function computeWinLossPattern(matches) {
     var fatalLosses = cLosses.filter(function (d) { return d.deaths >= fatal; });
 
     var costMetrics = [];
-    [['与ダメージ', 'dmg_given'], ['被ダメージ', 'dmg_taken'], ['撃墜', 'kills'], ['被撃墜', 'deaths']].forEach(function (pair) {
+    [['与ダメ', 'dmg_given'], ['被ダメ', 'dmg_taken'], ['撃墜', 'kills'], ['被撃墜', 'deaths']].forEach(function (pair) {
       var mLabel = pair[0], key = pair[1];
       var wV = jsAvg(cWins.map(function (d) { return d[key]; }));
       var lV = jsAvg(cLosses.map(function (d) { return d[key]; }));
@@ -1337,13 +1337,13 @@ export function computeFixedPartners(matches, tagPartners) {
     function makeWlMetrics(gKey, tKey, kKey, dKey, exKey, actKey) {
       var metrics = [];
       function add(label, wv, lv, nd) { metrics.push({ label: label, win_avg: rnd(wv, nd), loss_avg: rnd(lv, nd) }); }
-      add('平均与ダメージ', avgOf(gKey, winData), avgOf(gKey, lossData), 1);
-      add('平均被ダメージ', avgOf(tKey, winData), avgOf(tKey, lossData), 1);
+      add('平均与ダメ', avgOf(gKey, winData), avgOf(gKey, lossData), 1);
+      add('平均被ダメ', avgOf(tKey, winData), avgOf(tKey, lossData), 1);
       add('与被ダメ比', effOf(gKey, tKey, winData), effOf(gKey, tKey, lossData), 3);
       add('平均撃墜', avgOf(kKey, winData), avgOf(kKey, lossData), 2);
       add('平均被撃墜', avgOf(dKey, winData), avgOf(dKey, lossData), 2);
       add('K/D比', kdOf(kKey, dKey, winData), kdOf(kKey, dKey, lossData), 2);
-      add('平均EXダメージ', avgOf(exKey, winData), avgOf(exKey, lossData), 1);
+      add('平均EXダメ', avgOf(exKey, winData), avgOf(exKey, lossData), 1);
       add('平均覚醒回数', burstsOf(actKey, winData), burstsOf(actKey, lossData), 2);
       return { metrics: metrics };
     }

@@ -176,7 +176,7 @@ func (a *autoRefreshAPI) handleAutoRefresh(w http.ResponseWriter, r *http.Reques
 	st, err := a.store.Get(ctx, userKey)
 	if err != nil {
 		log.Printf("[ERROR] auto-refresh: 状態の取得に失敗: %v", err)
-		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "自動更新の状態を取得できませんでした"})
+		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "自動更新の状態を読み込めませんでした"})
 		return
 	}
 	if a.revokedByGate(st) {
@@ -373,7 +373,7 @@ var refreshLeases = struct {
 	release func(ctx context.Context, userKey, owner string) error
 }{firestore.AcquireRefreshLease, firestore.ReleaseRefreshLease}
 
-const manualLeaseBusyMessage = "最新の試合を取得中です。数分待ってから再度お試しください。"
+const manualLeaseBusyMessage = "最新の試合を取り込み中です。数分待ってから再度お試しください。"
 
 // manualLeaseRenewEvery は分析中に lease を延長する間隔。数回失敗しても期限が切れない長さにする(テストで差し替える)
 var manualLeaseRenewEvery = time.Minute

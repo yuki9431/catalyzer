@@ -18,7 +18,7 @@ describe('progressView', () => {
   it('scraping で総数不明・12件は件数だけ出す', () => {
     var v = progressView({ status: 'scraping', progress: 12, progress_total: 0 });
     assert.deepStrictEqual([v.searching, v.count], [true, '12 件']);
-    assert.strictEqual(v.steps[1].label, '新しい試合を取得（12 件）');
+    assert.strictEqual(v.steps[1].label, '新しい試合を取り込み（12 件）');
   });
   it('37/120 は取得中・31%', () => {
     var v = progressView({ status: 'scraping', progress: 37, progress_total: 120 });
@@ -45,6 +45,6 @@ describe('progressView', () => {
   });
   it('段階ラベル', () => {
     var v = progressView({ status: 'pending' });
-    assert.deepStrictEqual(v.steps.map(function (s) { return s.label; }), ['保存済みのデータを読み込み', '新しい試合を取得', '集計してレポートを作成']);
+    assert.deepStrictEqual(v.steps.map(function (s) { return s.label; }), ['保存済みのデータを読み込み', '新しい試合を取り込み', '集計してレポートを作成']);
   });
 });

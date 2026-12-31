@@ -173,7 +173,7 @@ function AutoRefreshSettings({ autoRefresh }) {
   </div>`;
 }
 
-export var REFRESHING_TEXT = '最新の試合を取得中';
+export var REFRESHING_TEXT = '最新の試合を取り込み中';
 
 // サーバーが公式サイトから取得している間だけ true(再分析を止める)
 export function useRefreshing(watch) {
@@ -297,8 +297,8 @@ export function MoreView({ report, onLogout, onRebuildCache, onReanalyze, autoRe
     </div>
   </div>`;
   var dataRows = [
-    { key: 'reanalyze', main: '再分析', sub: refreshing ? REFRESHING_TEXT + 'です。終わると使えます' : '公式サイトから新しい戦績を取得して分析し直します', disabled: refreshing },
-    { key: 'refetch', main: '試合データを取得し直す', sub: 'サーバーから全件を再取得します', expand: confirmPanel || null, expandId: 'refetch-confirm' },
+    { key: 'reanalyze', main: '再分析', sub: refreshing ? REFRESHING_TEXT + 'です。終わると使えます' : 'ガンダムモバイルから新しい戦績を取り込んで分析し直します', disabled: refreshing },
+    { key: 'refetch', main: '試合データを取得し直す', sub: 'サーバーに保存済みの試合を、全件読み直します', expand: confirmPanel || null, expandId: 'refetch-confirm' },
     { key: 'vsmobile', main: 'ガンダムモバイルを開く', sub: '外部サイト', href: 'https://web.vsmobile.jp/exvs2ib/' },
   ];
   var classRows = [{ key: 'classrecord', main: '総合戦歴', sub: 'ガンダムモバイルの通算戦績と通算記録' }, { key: 'trophies', main: 'トロフィー', sub: '勝率アップミッションで獲得したもの' }];
