@@ -548,3 +548,14 @@ export var SCREENS = SCREEN_DEFS.map(function (sc) {
   if (!sc.start.startsWith('report') || sc.home || STAY[sc.id]) return sc;
   return Object.assign({}, sc, { ops: [REPORT_TAB].concat(sc.ops) });
 });
+
+// 検査の項目は配色で結果が変わらないので、全画面はライトだけで撮る。ダークは色を目で見る代表と、配色の切り替えの画面だけ
+export var DARK_SCREENS = ['login', 'analyzing', 'analyze-error', 'mobile-home', 'mobile-home-focus', 'report-overview', 'report-burst', 'report-matchup',
+  'search', 'mobile-search-filter', 'match-detail', 'mobile-match-detail-notes', 'mobile-note-sheet', 'mobile-notes', 'mobile-trophies', 'mobile-trophy-popup',
+  'mobile-tour-home', 'mobile-guide', 'mobile-more', 'classrecord', 'parts', 'mobile-theme-light', 'mobile-theme-os-switch'];
+
+export function shotsOf(screens) {
+  return screens.flatMap(function (s) {
+    return (DARK_SCREENS.includes(s.id) ? ['light', 'dark'] : ['light']).map(function (t) { return { screen: s, theme: t }; });
+  });
+}

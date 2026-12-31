@@ -415,9 +415,15 @@ describe('必須チェックのジョブ', () => {
       for (var name of names) {
         var job = src.split(new RegExp('^ {2}' + name + ':\\n', 'm'))[1].split(/^ {2}\S/m)[0];
         // needs を使うジョブは always() で必ず動かし、前のジョブの成功を自分で確かめる
-        if (/^ {4}needs:/m.test(job)) {
+        var needs = /^ {4}needs: ([\w-]+)$/m.exec(job);
+        assert.strictEqual(!!needs, /^ {4}needs:/m.test(job), f + ' ' + name + ': needs は1つだけ');
+        if (needs) {
           assert.match(job, /^ {4}if: \$\{\{ always\(\) \}\}$/m, f + ' ' + name);
-          assert.match(job, /RESULT: \$\{\{ needs\.\w+\.result \}\}\n {8}run: test "\$RESULT" = success/, f + ' ' + name);
+          var last = job.trimEnd().split(/^ {6}- /m).pop().trim();
+          assert.strictEqual(last, 'name: Require all screens\n        env:\n          RESULT: ${{ needs.' + needs[1] + '.result }}\n        run: test "$RESULT" = success');
+          var before = src.split(new RegExp('^ {2}' + needs[1] + ':\\n', 'm'))[1].split(/^ {2}\S/m)[0];
+          assert.ok(!/continue-on-error/.test(before), f + ' ' + needs[1]);
+          assert.ok(!/^ {4}continue-on-error/m.test(job), f + ' ' + name);
         } else assert.ok(!/^ {4}if:/m.test(job), f + ' ' + name);
       }
     }

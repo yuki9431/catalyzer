@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChrome, InfraError } from './cdp.js';
 import { listen } from './server.js';
-import { SCREENS, THEMES } from './screens.js';
+import { SCREENS, THEMES, shotsOf } from './screens.js';
 import { shardOf } from './shard.js';
 import { determinismSource, clockSource } from './page-determinism.js';
 import { GUIDE_SEEN_KEY } from '../../static/lib/guide.js';
@@ -71,11 +71,12 @@ var SMALL_TEXT_EXPR = '(function(){var all=document.body.querySelectorAll("*");f
   'if(c&&c!=="none"&&c!=="normal"&&c!==\'""\')px=Math.min(px,parseFloat(s.fontSize))});' +
   'if(px<14)return e.tagName.toLowerCase()+(typeof e.className==="string"&&e.className?"."+e.className.trim().split(/\\s+/).join("."):"")+" "+px+"px"}return null})()';
 
-// DOM の変化が QUIET_MS の間止まるまで待つ式。落ち着けば true、WAIT_MS を過ぎたら false
-var QUIET_EXPR = '(function(quiet,max){return new Promise(function(r){var t,end=setTimeout(function(){done(false)},max);' +
-  'function done(v){o.disconnect();clearTimeout(t);clearTimeout(end);requestAnimationFrame(function(){requestAnimationFrame(function(){r(v)})})}' +
-  'function arm(){clearTimeout(t);t=setTimeout(function(){done(true)},quiet)}' +
-  'var o=new MutationObserver(arm);o.observe(document,{childList:true,subtree:true,attributes:true,characterData:true});arm()})})(' + QUIET_MS + ',' + WAIT_MS + ')';
+// DOM の変化と動きが QUIET_MS の間止まるまで待つ式。落ち着けば true、WAIT_MS を過ぎたら false。canvas の描き直しは見ない
+var QUIET_EXPR = '(function(quiet,max){return new Promise(function(r){var t,o=new MutationObserver(arm),end=setTimeout(function(){done(false)},max);' +
+  'function done(v){o.disconnect();clearTimeout(t);clearTimeout(end);r(v)}' +
+  'function arm(){clearTimeout(t);t=setTimeout(function(){document.getAnimations().some(function(a){return a.playState==="running"})?arm():requestAnimationFrame(function(){done(true)})},quiet)}' +
+  // 大きさやスクロールの変化への反応は次の描画で起きるので、描画を待ってから数え始める
+  'o.observe(document,{childList:true,subtree:true,attributes:true,characterData:true});requestAnimationFrame(function(){requestAnimationFrame(arm)})})})(' + QUIET_MS + ',' + WAIT_MS + ')';
 
 // selector に合致する可視要素の件数と、高さ 44px 未満の要素(文字列先頭20字+高さ)を返す式
 function tapExpr(sel) {
@@ -341,7 +342,6 @@ async function runScreen(conn, origin, screen, theme) {
       note = '固定 ' + fx.fixed + 'px 帯 0px';
     }
 
-    if (!(await evalJs(QUIET_EXPR, true))) return fail('画面が落ち着かない');
     await evalJs('Promise.race([new Promise(function(r){setTimeout(r,5000)}),Promise.all([document.fonts.ready].concat(Array.from(document.images).map(function(i){i.loading="eager";return i.complete?1:new Promise(function(r){i.onload=i.onerror=r})})))]).then(function(){' + (screen.keepScroll ? '' : 'window.scrollTo(0,0);') + 'return new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r)})})})', true);
 
     var shot = async function () {
@@ -353,13 +353,14 @@ async function runScreen(conn, origin, screen, theme) {
       await metrics(h);
       try {
         // 高さを変えるとグラフなどが描き直される
-        await evalJs(QUIET_EXPR, true);
+        if (!(await evalJs(QUIET_EXPR, true))) throw new Error('画面が落ち着かない');
         p.clip = { x: 0, y: 0, width: screen.viewport.width, height: h, scale: 1 };
         return Buffer.from((await send('Page.captureScreenshot', p)).data, 'base64');
       } finally {
         await metrics(screen.viewport.height);
       }
     };
+    if (!(await evalJs(QUIET_EXPR, true))) return fail('画面が落ち着かない');
     var png = await shot();
 
     fs.mkdirSync(ACTUAL, { recursive: true });
@@ -391,8 +392,8 @@ async function main() {
   var known = SCREENS.map(function (s) { return s.id; });
   var unknown = ONLY.concat(Object.keys(INJECT)).filter(function (id) { return !known.includes(id); });
   if (unknown.length) throw new InfraError('存在しない画面 id: ' + unknown.join(', '));
-  var screens = shardOf(SCREENS.filter(function (s) { return !ONLY.length || ONLY.includes(s.id); }), process.env.UI_CHECK_SHARD);
-  if (!screens.length) throw new InfraError('対象の画面が0件');
+  var shots = shardOf(shotsOf(SCREENS.filter(function (s) { return !ONLY.length || ONLY.includes(s.id); })), process.env.UI_CHECK_SHARD);
+  if (!shots.length) throw new InfraError('対象の画面が0件');
   var userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'catalyzer-ui-check-'));
   var chrome = null, srv = null;
   var cleanup = function () {
@@ -409,25 +410,23 @@ async function main() {
     process.on(sig, function () { cleanup(); process.exit(130); });
   });
   try {
-    if (ONLY.length) screens.forEach(function (s) { THEMES.forEach(function (t) { fs.rmSync(path.join(ACTUAL, s.id + '-' + t + '.png'), { force: true }); }); });
+    if (ONLY.length) shots.forEach(function (x) { fs.rmSync(path.join(ACTUAL, x.screen.id + '-' + x.theme + '.png'), { force: true }); });
     else fs.rmSync(ACTUAL, { recursive: true, force: true });
     srv = await listen(0);
     chrome = await launchChrome(CHROME, userDataDir);
     var origin = 'http://127.0.0.1:' + srv.port;
     var okCount = 0, total = 0;
-    for (var i = 0; i < screens.length; i++) {
-      for (var j = 0; j < THEMES.length; j++) {
-        var r, label = screens[i].id + ' (' + THEMES[j] + ')';
-        total++;
-        try {
-          r = await runScreen(chrome.conn, origin, screens[i], THEMES[j]);
-        } catch (e) {
-          if (e instanceof InfraError) throw e;
-          r = { ok: false, reason: e.message };
-        }
-        console.log(r.ok ? 'OK ' + label + (r.note ? ' ' + r.note : '') : 'FAIL ' + label + ': ' + r.reason);
-        if (r.ok) okCount++;
+    for (var i = 0; i < shots.length; i++) {
+      var r, label = shots[i].screen.id + ' (' + shots[i].theme + ')';
+      total++;
+      try {
+        r = await runScreen(chrome.conn, origin, shots[i].screen, shots[i].theme);
+      } catch (e) {
+        if (e instanceof InfraError) throw e;
+        r = { ok: false, reason: e.message };
       }
+      console.log(r.ok ? 'OK ' + label + (r.note ? ' ' + r.note : '') : 'FAIL ' + label + ': ' + r.reason);
+      if (r.ok) okCount++;
     }
     console.log('ui-check: ' + okCount + '/' + total + ' OK');
     return okCount === total ? 0 : 1;

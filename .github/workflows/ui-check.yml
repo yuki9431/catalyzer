@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3]
     outputs:
       changed: ${{ steps.changed.outputs.value }}
     steps:
@@ -64,7 +64,7 @@ jobs:
         with:
           name: ui-check-part-${{ matrix.shard }}
           path: tmp/ui-check/actual
-          retention-days: 1
+          retention-days: 7
 
   # 必須チェック。飛ばされると成功扱いになるので always() で必ず動かし、全台の成功を確かめる
   check:
