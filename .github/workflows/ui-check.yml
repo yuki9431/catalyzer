@@ -4,19 +4,26 @@ on:
   pull_request:
     branches: [main, develop]
 
+concurrency:
+  group: ui-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 env:
   CHROME_VERSION: '157.0.8103.38'
-  UI_CHECK_TIMEOUT_MS: '900000'
 
 jobs:
-  check:
+  screens:
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    concurrency:
-      group: ui-check-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
-    permissions:
-      contents: read
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    outputs:
+      changed: ${{ steps.changed.outputs.value }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,12 +55,34 @@ jobs:
         if: steps.changed.outputs.value == 'true'
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+          UI_CHECK_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: node tools/ui-check/check.js
 
       - name: Upload screenshots
         if: ${{ !cancelled() && steps.changed.outputs.value == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-check-actual
+          name: ui-check-part-${{ matrix.shard }}
           path: tmp/ui-check/actual
           retention-days: 7
+
+  # 必須チェック。飛ばされると成功扱いになるので always() で必ず動かし、全台の成功を確かめる
+  check:
+    needs: screens
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Merge screenshots
+        if: needs.screens.outputs.changed == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-check-actual
+          pattern: ui-check-part-*
+          retention-days: 7
+
+      - name: Require all screens
+        env:
+          RESULT: ${{ needs.screens.result }}
+        run: test "$RESULT" = success
