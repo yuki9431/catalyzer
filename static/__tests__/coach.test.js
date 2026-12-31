@@ -572,7 +572,7 @@ describe('missionFor', function () {
 });
 
 describe('advanceFocus', function () {
-  function focus(over) { return Object.assign({ goal: { key: 'dmg_given', line: 1000 }, title: '与ダメ1000以上を取る', since: dateAt(0) }, over); }
+  function focus(over) { return Object.assign({ goal: { key: 'dmg_given', line: 1000 }, title: '与ダメ1000以上を取る', since: dateAt(0), laps: 0 }, over); }
   // oks は試合ごとの達成。1戦目は dateAt(1)
   function played(oks, ms) { return oks.map(function (ok, i) { return makeMatch({ date: dateAt(i + 1), ms: ms || 'ザク', dmg_given: ok ? 1200 : 500 }); }); }
   function lap(n) { return Array.from({ length: 10 }, function (_, i) { return i < n; }); }
@@ -582,13 +582,22 @@ describe('advanceFocus', function () {
     assert.deepEqual(r.trophies.map(function (t) { return [t.since, t.completed, t.achieved]; }), [[dateAt(0), dateAt(10), 8], [dateAt(20), dateAt(30), 10]]);
     assert.deepEqual([r.focus.since, r.focus.laps, r.focus.last], [dateAt(30), 3, { since: dateAt(20), until: dateAt(30), achieved: 10 }]);
     assert.equal(evaluateGoal(r.focus.goal, focusTargets(r.focus, ms, ''), 10).marks.length, 2);
-    assert.equal(f.laps, undefined, '元の挑戦は書き換えない');
+    assert.equal(f.laps, 0, '元の挑戦は書き換えない');
   });
   it('進めた後にもう一度見ても、同じ周を数え直さない', function () {
     var ms = played(lap(8).concat([true])), f = advanceFocus(focus(), '', ms).focus;
     var again = advanceFocus(f, '', ms);
     assert.equal(again.focus, f);
     assert.deepEqual(again.trophies, []);
+  });
+  it('10戦で終わりだった頃の挑戦は、最初の10戦だけを数えて最新の試合から始め直す', function () {
+    var ms = played(lap(8).concat(lap(10), lap(10), [true])), old = focus();
+    delete old.laps;
+    var r = advanceFocus(old, '', ms);
+    assert.deepEqual(r.trophies.map(function (t) { return t.achieved; }), [8]);
+    assert.deepEqual([r.focus.laps, r.focus.since, r.focus.last.until], [1, dateAt(31), dateAt(10)]);
+    var running = advanceFocus(old, '', ms.slice(0, 9));
+    assert.equal(running.focus, old, '途中なら今までどおり数え続ける');
   });
   it('機体を選んだ挑戦は、その機体の試合だけを数える', function () {
     var ms = played(lap(10), 'ザク');

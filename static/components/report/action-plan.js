@@ -98,8 +98,11 @@ export function ActionPlanPanel({ plan, peerOnly, onPeerOnly, selectedMs, modeFi
     if (focusState.scope !== scope) setFocusState({ scope: scope, value: loadFocus(userKey, selectedMs) });
     setShowMore(false);
   }, [scope]);
-  // 周が進んだら、保存し直された挑戦を読む
-  useEffect(function () { if (laps) setFocusState({ scope: scope, value: loadFocus(userKey, selectedMs) }); }, [laps]);
+  // 周は useTrophies か別のタブが進めて保存し直すので、読み直す
+  useEffect(function () {
+    var saved = loadFocus(userKey, selectedMs);
+    if (saved) setFocusState({ scope: scope, value: saved });
+  }, [laps, matches]);
   var focus = focusState.scope === scope ? focusState.value : loadFocus(userKey, selectedMs);
   if (!plan) return null;
   function setFocus(f) {
@@ -107,7 +110,7 @@ export function ActionPlanPanel({ plan, peerOnly, onPeerOnly, selectedMs, modeFi
     setFocusState({ scope: scope, value: f });
   }
   function choose(a) {
-    setFocus({ peer: peerOnly, goal: a.goal, title: a.title, condition: a.condition, since: focusSince(matches, new Date()), win_rate_from: a.win_rate_from, win_rate_to: a.win_rate_to });
+    setFocus({ peer: peerOnly, laps: 0, goal: a.goal, title: a.title, condition: a.condition, since: focusSince(matches, new Date()), win_rate_from: a.win_rate_from, win_rate_to: a.win_rate_to });
   }
   var title = '勝率アップミッション';
   if (focus) {

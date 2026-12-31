@@ -338,7 +338,7 @@ export function Report({ data, userKey, actions }) {
       current: done ? { title: focus.title, done: done } : null, key: focus ? focus.goal.key : null, target: selectedMs || '全機体',
       missionFor: function (key) { return missionFor(key, homeTargets); },
       start: function (m) {
-        saveFocus(userKey, selectedMs, Object.assign({ peer: false, since: focusSince(allMatches, new Date()) }, m));
+        saveFocus(userKey, selectedMs, Object.assign({ peer: false, laps: 0, since: focusSince(allMatches, new Date()) }, m));
         nav.onNavigate('home');
       },
     };

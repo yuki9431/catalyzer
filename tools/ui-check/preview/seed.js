@@ -22,7 +22,7 @@ if (focusN > 0) {
   var line = Number(new URLSearchParams(location.search).get('line')) || 12500;
   var goal = { key: 'dmg_given', line: line };
   localStorage.setItem('catalyzer_focus', JSON.stringify({ user_key: USER_KEY, by_ms: { '': {
-    goal: goal, title: '与ダメ' + line + '以上を取る', condition: '与ダメ' + line + '以上', peer: new URLSearchParams(location.search).get('peer') === '1', since: sorted[sorted.length - focusN - 1].date, win_rate_from: 50, win_rate_to: 58,
+    goal: goal, title: '与ダメ' + line + '以上を取る', condition: '与ダメ' + line + '以上', peer: new URLSearchParams(location.search).get('peer') === '1', laps: 0, since: sorted[sorted.length - focusN - 1].date, win_rate_from: 50, win_rate_to: 58,
   } } }));
 }
 // ?legacy=1 は全試合の対戦形式と連勝数を消し、それらの記録前に取り込んだデータだけの状態を再現する(形式不明なら階級も無い)

@@ -63,6 +63,16 @@ export function trophyShelf(list) {
   });
 }
 
+// 知らせ待ちに足す。取り込みの途中で何度も届くので、まだ表示していない分(2件目以降)に同じ挑戦があれば合わせる
+export function queueNews(queue, more) {
+  var out = queue.slice();
+  more.forEach(function (got) {
+    var i = out.findIndex(function (q, k) { return k > 0 && q[0].goal_key === got[0].goal_key && q[0].ms === got[0].ms; });
+    if (i < 0) out.push(got); else out[i] = out[i].concat(got);
+  });
+  return out;
+}
+
 // 1つの挑戦で続けて獲得した分(got)の知らせ。一番上の段階のものを代表にする。list は got を含まない、これまでの分
 export function trophyNews(list, got) {
   var before = list.filter(function (x) { return x.goal_key === got[0].goal_key; }), after = before.concat(got);
@@ -126,7 +136,7 @@ export function createTrophyStore(userKey, api, onChange) {
     if (!api || !api.available()) return 'local';
     if (busy) return 'loading';
     if (saved === null) return failed ? 'error' : 'loading';
-    return unsavedTrophies(list, saved).length ? 'pending' : 'synced';
+    return unsent().length ? 'pending' : 'synced';
   }
   function changed() { onChange({ list: list, status: status() }); }
   // 別のタブで増えた分を消さないよう、端末の保存と合わせてから書く

@@ -373,10 +373,13 @@ export function focusTargets(focus, matches, selectedMs) {
 }
 
 // 終わった周を数え、挑戦を今の周まで進める。{ focus(進めた挑戦。終わった周が無ければ元のまま), trophies(終わった周の分) }。
-// 進めた since を保存するので、後から試合が増えても終わった周の区切りは変わらない
+// 進めた since を保存するので、後から試合が増えても終わった周の区切りは変わらない。
+// laps の無い挑戦は10戦で終わりだった頃のもの。たまった試合を全部周に数えないよう、最初の10戦だけを数えて今から始め直す
 export function advanceFocus(focus, ms, matches) {
   var marks = evaluateGoal(focus.goal, focusTargets(focus, matches, ms)).marks;
   var next = focus, trophies = [];
+  var old = focus.laps === undefined;
+  if (old) marks = marks.slice(0, TROPHY_MATCHES);
   for (var i = 0; i + TROPHY_MATCHES <= marks.length; i += TROPHY_MATCHES) {
     var lap = marks.slice(i, i + TROPHY_MATCHES);
     var achieved = lap.filter(function (x) { return x.ok; }).length, until = lap[TROPHY_MATCHES - 1].date;
@@ -384,6 +387,7 @@ export function advanceFocus(focus, ms, matches) {
     if (t) trophies.push(t);
     next = Object.assign({}, next, { since: until, laps: (next.laps || 0) + 1, last: { since: next.since, until: until, achieved: achieved } });
   }
+  if (old && next !== focus) next.since = matches.reduce(function (d, m) { return m.date > d ? m.date : d; }, next.since);
   return { focus: next, trophies: trophies };
 }
 

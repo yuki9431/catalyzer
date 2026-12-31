@@ -1,6 +1,7 @@
 import { describe, it, afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { TROPHY_KEY, STAR_STEPS, TROPHY_KINDS, createTrophyStore, loadTrophies, mergeTrophies, rankOf, saveTrophies, starsOf, trophyFrom, trophyNews, trophyShelf, unsavedTrophies } from '../lib/trophies.js';
+import fs from 'node:fs';
+import { TROPHY_KEY, STAR_STEPS, TROPHY_KINDS, createTrophyStore, loadTrophies, mergeTrophies, queueNews, rankOf, saveTrophies, starsOf, trophyFrom, trophyNews, trophyShelf, unsavedTrophies } from '../lib/trophies.js';
 
 function trophy(over) { return Object.assign({ title: '与ダメ1200以上を取る', goal_key: 'dmg_given', ms: '', since: '2026-10-01 20:00', completed: '2026-10-02 21:00', achieved: 8 }, over); }
 function result(n, achieved) {
@@ -52,6 +53,24 @@ describe('トロフィーの一覧', function () {
     assert.deepEqual(news([trophy({ achieved: 8 })], [10]), ['gold', 'silver', true, 1, 0, 1, true]);
     assert.deepEqual(news([trophy({ achieved: 8 })], [6]), ['bronze', 'silver', false, 1, 0, 0, false]);
     assert.deepEqual(news([], [6, 10, 8, 10]), ['gold', null, false, 2, 3, 1, true]);
+  });
+});
+
+describe('知らせ待ち', function () {
+  it('まだ表示していない分は同じ挑戦をまとめ、表示中の1件目は変えない', function () {
+    var a = trophy(), b = trophy({ since: 'b' }), c = trophy({ since: 'c' }), other = trophy({ ms: 'ザク' });
+    var q = queueNews([], [[a]]);
+    q = queueNews(q, [[b], [other]]);
+    q = queueNews(q, [[c]]);
+    assert.deepEqual(q, [[a], [b, c], [other]]);
+  });
+});
+
+describe('種類', function () {
+  it('棚の種類は、サーバーが受け取る種類に全部入っている', function () {
+    var go = fs.readFileSync(new URL('../../internal/server/trophies.go', import.meta.url), 'utf8');
+    var keys = go.slice(go.indexOf('var trophyGoalKeys'), go.indexOf('}', go.indexOf('trophyGoalKeys = map') + 60));
+    TROPHY_KINDS.forEach(function (k) { assert.ok(keys.includes('"' + k.key + '"'), k.key); });
   });
 });
 
@@ -127,7 +146,7 @@ describe('端末とサーバーの突き合わせ', function () {
     opts.add = 200;
     await s.award(T2);
     await s.sync();
-    assert.deepEqual([server.posts.length, server.items.length, last.status], [2, 1, 'pending']);
+    assert.deepEqual([server.posts.length, server.items.length, last.status], [2, 1, 'synced']);
   });
   it('応答が別の利用者のものなら、何も送らず取り込まない', async function () {
     server.user = 'b'; server.items = [T2];

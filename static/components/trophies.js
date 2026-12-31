@@ -1,6 +1,6 @@
 import { html, useEffect, useMemo, useRef, useState } from '../htm-preact-standalone.js';
 import { advanceFocus } from '../analysis/coach.js';
-import { RANKS, STAR_STEPS, TROPHY_KINDS, TROPHY_MATCHES, createTrophyStore, rankOf, trophyId, trophyNews, trophyShelf } from '../lib/trophies.js';
+import { RANKS, STAR_STEPS, TROPHY_KINDS, TROPHY_MATCHES, createTrophyStore, queueNews, rankOf, trophyId, trophyNews, trophyShelf } from '../lib/trophies.js';
 import { Layer } from './popover.js';
 import { Notice } from './parts.js';
 import { Panel } from './ui.js';
@@ -29,7 +29,7 @@ export function useTrophies(userKey, api, data, matches, focuses) {
       fresh.forEach(function (t) { store.award(t); });
       focuses.save(userKey, ms, next.focus);
     });
-    if (news.length) newsRef[1](function (prev) { return prev.concat(news); });
+    if (news.length) newsRef[1](function (prev) { return queueNews(prev, news); });
     if (moved) lapsRef[1](function (n) { return n + 1; });
   }, [store, matches]);
   return Object.assign({ news: newsRef[0], closeNews: function () { newsRef[1](function (prev) { return prev.slice(1); }); }, laps: lapsRef[0] }, ref[0] || store.state());
@@ -150,7 +150,7 @@ function ShelfDetail({ item, challenge }) {
       return html`<li key=${trophyId(t)}><span>${t.completed.slice(0, 10).replace(/-/g, '/')}・${rankOf(t.achieved).label}・${t.ms || '全機体'}</span><strong>${TROPHY_MATCHES}戦中${t.achieved}戦</strong></li>`;
     })}</ul>`}
     ${running ? null : !mission ? html`<p data-ui="trophy-locked">${item.retired ? '今は出していないミッションです。' : '目標の数値を決められるだけの勝ち試合がまだありません。試合が増えると挑戦できます。'}</p>`
-      : confirming ? html`<p id="trophyReplaceNote">挑戦中の「${challenge.current.title}」は、今の周の${challenge.current.done}戦の記録が残りません。獲得したトロフィーは残ります。</p>
+      : confirming && challenge.current ? html`<p id="trophyReplaceNote">挑戦中の「${challenge.current.title}」は、今の周の${challenge.current.done}戦の記録が残りません。獲得したトロフィーは残ります。</p>
         <div class="focus-actions"><button type="button" class="focus-btn" data-ui="trophy-challenge-replace" aria-describedby="trophyReplaceNote" onClick=${function () { challenge.start(mission); }}>入れ替えて挑戦</button>
         <button type="button" class="focus-btn ghost" data-ui="trophy-challenge-cancel" aria-describedby="trophyReplaceNote" ref=${cancelRef} onClick=${function () { setConfirming(false); }}>やめる</button></div>`
       : html`<button type="button" class="focus-btn" data-ui="trophy-challenge" ref=${startRef} onClick=${function () { if (challenge.current) setConfirming(true); else challenge.start(mission); }}>このミッションに挑戦</button>`}

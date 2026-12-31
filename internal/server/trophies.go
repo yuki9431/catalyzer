@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	trophyKindMax    = 4000 // 1種類で持てる件数。1ドキュメントの上限(1MiB)に収まる数
+	trophyKindMax    = 4000 // 1種類で持てる件数。実在する機体名とミッション名なら1件約220バイトで、1ドキュメントの上限(1MiB)に収まる
 	trophyTitleMax   = 100
 	trophyMatchesMax = 10 // 1周の試合数(static/lib/trophies.js の TROPHY_MATCHES と同じ)
 	trophyMinimum    = 6  // これより少ない達成数ではもらえない(同ファイルの RANKS の最小と同じ)
