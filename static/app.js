@@ -113,7 +113,7 @@ var REANALYZE_ACTION = { label: '再分析', onClick: reAnalyze };
 
 // 403 で途中保存になったことを伝える
 function showPartialNotice() {
-  showNotice('warn', 'ガンダムモバイルからアクセスが制限されたため、一部のデータのみで分析しています。時間をおいて再度実行すると続きから取り込みます。', REANALYZE_ACTION);
+  showNotice('warn', 'ガンダムモバイルからアクセスが制限されたため、一部のデータのみで分析しています。時間をおいて再分析すると、続きから取り込みます。', REANALYZE_ACTION);
 }
 
 // ジョブのエラー。busy(自動更新で取得中)は 409 と同じく案内として info で出す
@@ -140,7 +140,7 @@ function showProgress(s) {
     wrap.style.display = 'block';
   } else if (v.searching) {
     fill.classList.add('indeterminate');
-    pct.textContent = '戦歴を検索中…';
+    pct.textContent = '新しい試合を探しています…';
     bar.removeAttribute('aria-valuenow');
     wrap.style.display = 'block';
   } else {
