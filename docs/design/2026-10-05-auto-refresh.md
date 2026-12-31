@@ -199,7 +199,7 @@
 - 判定は `model.AutoRefreshState.LeaseFree(owner string, now time.Time) bool`(`lease_until` が now 以前、または `lease_owner == owner`)という純粋なメソッドにし、tick の Eligible と共有する
 - `firestore.FinishRefresh(ctx, userKey, owner string, upd model.RefreshUpdate) error`: トランザクションで `lease_owner == owner` のときだけ、lease を空けて結果を書く。owner が違う(lease を失った)なら何もしない
 - `firestore.ReleaseRefreshLease(ctx, userKey, owner string) error`: 手動分析用で、owner が一致したら空ける
-- TTL: Job は 5 分(タスクの timeout 240s より長い。kill されても次の tick 1 回分の遅れで済む)。手動は 15 分
+- TTL: Job は 5 分(タスクの timeout 240s より長い。kill されても次の tick 1 回分の遅れで済む)。手動は 15 分(#871 で5分にし、分析中は1分ごとに延長する形に変更。409 の文言も変更)
 - **手動分析との排他**: `/analyze` と `/reanalyze` は Job を起動する前に `AcquireRefreshLease(userKey, "manual:"+j.ID, now, 15m)` を呼ぶ
   - false なら 409 `{"error":"自動更新で最新の試合を取得中です。30秒ほど待ってから再度お試しください。"}` を返す。フロントの既存のエラー経路でそのまま表示される
   - Firestore エラーなら警告ログを出して続行する(本機能より主機能を優先し、fail-open)

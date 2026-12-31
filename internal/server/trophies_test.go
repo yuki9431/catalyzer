@@ -15,35 +15,33 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// fakeTrophiesStore はユーザーごとに id で持つ。err を入れると全操作がそれを返す。
+// fakeTrophiesStore はユーザーごとに持ち、同じ値は1つにまとめる。err を入れると全操作がそれを返す。
 type fakeTrophiesStore struct {
-	items map[string]map[string]model.Trophy
+	items map[string]map[model.Trophy]bool
 	err   error
 }
 
 func (f *fakeTrophiesStore) List(_ context.Context, uk string) ([]model.Trophy, error) {
 	var out []model.Trophy
-	for _, t := range f.items[uk] {
+	for t := range f.items[uk] {
 		out = append(out, t)
 	}
 	return out, f.err
 }
 
-func (f *fakeTrophiesStore) Add(_ context.Context, uk, id string, t model.Trophy) error {
+func (f *fakeTrophiesStore) Add(_ context.Context, uk string, t model.Trophy) error {
 	if f.err != nil {
 		return f.err
 	}
 	if f.items[uk] == nil {
-		f.items[uk] = map[string]model.Trophy{}
+		f.items[uk] = map[model.Trophy]bool{}
 	}
-	if _, ok := f.items[uk][id]; !ok {
-		f.items[uk][id] = t
-	}
+	f.items[uk][t] = true
 	return nil
 }
 
 func newTestTrophiesAPI(burst int) (*trophiesAPI, *fakeTrophiesStore) {
-	store := &fakeTrophiesStore{items: map[string]map[string]model.Trophy{}}
+	store := &fakeTrophiesStore{items: map[string]map[model.Trophy]bool{}}
 	return &trophiesAPI{store: store, limiter: newRateLimiter(rate.Every(time.Hour), burst), loadSession: func(token string) (string, []byte, error) {
 		return map[string]string{notesTokenA: "userA", notesTokenB: "userB"}[token], nil, nil
 	}}, store
@@ -107,6 +105,7 @@ func TestTrophiesRejectInvalid(t *testing.T) {
 		"題名が長い":      replace("与ダメ1200以上を取る", strings.Repeat("あ", trophyTitleMax+1)),
 		"題名に制御文字":    replace("与ダメ1200以上を取る", `a\u0007`),
 		"種類が不正":      replace("dmg_given", "a/b"),
+		"知らない種類":     replace("dmg_given", "unknown_goal"),
 		"機体名が長い":     replace(`"ms":""`, `"ms":"`+strings.Repeat("あ", noteMSMax+1)+`"`),
 		"開始の形式が不正":   replace("2026-10-01 20:00", "2026-13-01 20:00"),
 		"完了が開始より前":   replace("2026-10-02 21:30", "2026-09-30 21:30"),

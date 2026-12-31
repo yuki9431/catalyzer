@@ -88,7 +88,7 @@ describe('preview server', function () {
   });
   it('/trophies は Cookie があれば fixture の一覧、無ければ空(どちらも 200)', async function () {
     var withCookie = await fetch(base + '/trophies', { headers: { Cookie: 'preview_session=valid' } });
-    assert.deepEqual([withCookie.status, (await withCookie.json()).trophies.length], [200, 2]);
+    assert.deepEqual([withCookie.status, (await withCookie.json()).trophies.length], [200, 11]);
     var without = await fetch(base + '/trophies');
     assert.deepEqual([without.status, (await without.json()).trophies], [200, []]);
   });

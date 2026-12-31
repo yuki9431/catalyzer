@@ -171,11 +171,15 @@ export function classRecord() {
   };
 }
 
+// 周回で集めた架空のトロフィー。「覚醒の回数を増やす」はゴールド7・シルバー1で★2、「1機目で覚醒する」はシルバー2・ブロンズ1で★1
 export function trophies() {
-  return [
-    { title: '覚醒を3回以上使う', goal_key: 'burst_count', ms: '', since: '2026-05-01 20:00', completed: '2026-05-03 21:00', achieved: 10 },
-    { title: '1機目で覚醒する', goal_key: 'burst', ms: 'ガルーダ零', since: '2026-05-04 20:00', completed: '2026-05-06 21:00', achieved: 6 },
-  ];
+  function laps(title, key, ms, month, achieved) {
+    return achieved.map(function (n, i) {
+      var day = function (d) { return '2026-' + month + '-' + String(d).padStart(2, '0'); };
+      return { title: title, goal_key: key, ms: ms, since: day(i * 2 + 1) + ' 20:00', completed: day(i * 2 + 2) + ' 21:00', achieved: n };
+    });
+  }
+  return laps('覚醒を3回以上使う', 'burst_count', '', '04', [8, 10, 10, 10, 10, 10, 10, 10]).concat(laps('1機目で覚醒する', 'burst', 'ガルーダ零', '05', [6, 8, 9]));
 }
 
 // 架空のメモ6件(先頭 pins 件がピン留め。既定1件)。敵機は先頭の試合の相手(ストームレイダー・ヴァルキュリア)と、相性タブの苦手な敵機(ガルーダ零)。僚機は1件だけで、先頭の試合の僚機(ガルーダ零)。日時は固定
