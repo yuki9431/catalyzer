@@ -59,11 +59,11 @@ function report(id, tab, h2s, extra, moreOps) {
 
 var SCREEN_DEFS = [
   { id: 'login', viewport: D, full: true, start: 'login', ops: [{ click: ['[data-ui="remember-info"] summary'] }],
-    required: [['#loginForm'], ['#username'], ['#password'], ['#analyzeBtn'], ['[data-ui="remember-info"][open] li', null, 3], ['footer', '非公式のファンツール']],
+    required: [['#loginForm'], ['#username'], ['#password'], ['#analyzeBtn'], ['[data-ui="remember-label"]:has(input:checked)'], ['[data-ui="remember-info"][open] li', null, 3], ['footer', '非公式のファンツール']],
     tap: ['[data-ui="remember-info"] summary', '[data-ui="remember-label"]', '#analyzeBtn'] },
-  // パスキー登録の同意欄。remember を押すと有効になり、説明の4文を出す
-  { id: 'login-passkey', viewport: D, full: true, start: 'login-passkey', ops: [{ click: ['[data-ui="remember-label"]'] }, { click: ['[data-ui="passkey-info"] summary'] }],
-    required: [['#loginForm'], ['[data-ui="passkey-label"]', 'パスキーを登録して次回から入力を省く'], ['[data-ui="passkey-info"][open] li', null, 4],
+  // パスキー登録の同意欄。最初から保持にチェックが入っているので選べるが、登録は本人が選ぶまでしない。説明の4文を出す
+  { id: 'login-passkey', viewport: D, full: true, start: 'login-passkey', ops: [{ click: ['[data-ui="passkey-info"] summary'] }],
+    required: [['#loginForm'], ['[data-ui="passkey-label"]:has(input:enabled:not(:checked))'], ['[data-ui="passkey-label"]', 'パスキーを登録して次回から入力を省く'], ['[data-ui="passkey-info"][open] li', null, 4],
       ['[data-ui="passkey-info"] li', 'catalyzer がバンダイナムコID にパスキーを1件登録します'], ['[data-ui="passkey-info"] li', 'バンダイナムコID のパスキー設定からいつでも取り消せます'],
       ['[data-ui="passkey-info"] li', '「その他」のパスキーを解除・ログアウトでも削除します'], ['[data-ui="passkey-info"] li', 'ログイン状態を保持するときだけ登録できます'], ['footer', '非公式のファンツール']],
     tap: ['[data-ui="passkey-label"]', '[data-ui="passkey-info"] summary'] },
