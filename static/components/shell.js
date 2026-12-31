@@ -6,7 +6,6 @@ import { passkeyRow, passkeyStatus, revokeNotice } from '../lib/passkey.js';
 import { PULL_IDLE, pullStep, pullReady, BAR_SHOWN, nextBar } from '../lib/topbar.js';
 import { TAB_SEEN_KEY, markSeen, tabBadges } from '../lib/tabseen.js';
 import { EXPORT_PERIODS, keepMs, reportFileName } from '../analysis/report-export.js';
-import { buildShareText, SVG_X, SVG_BSKY, SVG_LINE, SVG_COPY, SVG_CHECK } from '../lib/format.js';
 
 // --- 画面切替(下部タブバー) ---
 
@@ -101,45 +100,9 @@ function TabBar({ view, onNavigate, badges }) {
   </nav>`;
 }
 
-// --- 共有 ---
-
 // 非セキュアな接続では navigator.clipboard 自体が無い
 function copyText(text) {
   return navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('clipboard unavailable'));
-}
-
-function CopyButton({ text }) {
-  var ref = useState('');
-  var result = ref[0], setResult = ref[1];
-  function show(r) {
-    setResult(r);
-    setTimeout(function () { setResult(''); }, 2000);
-  }
-  function handleCopy() {
-    copyText(text).then(function () { show('copied'); }, function () { show('failed'); });
-  }
-  var copied = result === 'copied';
-  var label = copied ? 'コピー済み' : result === 'failed' ? '失敗' : 'コピー';
-  return html`<button type="button" class=${'share-item' + (copied ? ' copied' : '')} data-ui="share-item" onClick=${handleCopy} aria-label="テキストをコピー">
-    <span class="share-icon share-copy" dangerouslySetInnerHTML=${{ __html: copied ? SVG_CHECK : SVG_COPY }} />${label}
-  </button>`;
-}
-
-function ShareArea({ shareData }) {
-  if (!shareData || !shareData.length) return null;
-  var text = buildShareText(shareData);
-  var encoded = encodeURIComponent(text);
-  function link(href, cls, label, svg) {
-    return html`<a href=${href} target="_blank" rel="noopener noreferrer" class="share-item" data-ui="share-item" aria-label=${label + 'で共有'}>
-      <span class=${'share-icon ' + cls} dangerouslySetInnerHTML=${{ __html: svg }} />${label}
-    </a>`;
-  }
-  return html`<div class="share-grid">
-    ${link('https://x.com/intent/tweet?text=' + encoded, 'share-x', 'X', SVG_X)}
-    ${link('https://bsky.app/intent/compose?text=' + encoded, 'share-bsky', 'Bluesky', SVG_BSKY)}
-    ${link('https://line.me/R/share?text=' + encoded, 'share-line', 'LINE', SVG_LINE)}
-    <${CopyButton} text=${text} />
-  </div>`;
 }
 
 // --- 設定: テーマ ---
@@ -316,11 +279,10 @@ function ReportExport({ report }) {
 
 // --- その他画面 ---
 
-export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, refreshWatch, passkey, onClassRecord, onTrophies }) {
+export function MoreView({ report, onLogout, onRebuildCache, onReanalyze, autoRefresh, refreshWatch, passkey, onClassRecord, onTrophies }) {
   var refreshing = useRefreshing(refreshWatch);
   var ref = useState(false);
   var confirming = ref[0], setConfirming = ref[1];
-  var hasShare = !!(shareData && shareData.length);
   function cancel() {
     // 押したボタンごと消えるので、開いた行へフォーカスを戻す
     var row = document.querySelector('[aria-controls="refetch-confirm"]');
@@ -346,10 +308,6 @@ export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanal
     <${Panel} title="戦績">
       <div data-ui="more-classrecord"><${RowList} rows=${classRows} onSelect=${function (k) { if (k === 'trophies') onTrophies(); else onClassRecord(); }} /></div>
     </${Panel}>
-    ${hasShare && html`<${Panel} title="結果を共有">
-      <p class="more-lead">最多使用の機体と敵機との相性を文章にして共有します。</p>
-      <${ShareArea} shareData=${shareData} />
-    </${Panel}>`}
     ${report && html`<${Panel} title="レポート出力">
       <${ReportExport} report=${report} />
     </${Panel}>`}

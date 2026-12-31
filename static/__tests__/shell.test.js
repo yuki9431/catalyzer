@@ -61,25 +61,22 @@ describe('shell', () => {
 describe('MoreView', () => {
   afterEach(() => { delete globalThis.document; delete globalThis.window; });
 
-  function draw(shareData) {
+  function draw() {
     globalThis.document = fakeDocument();
     globalThis.window = {};
     const root = document.createElement('div');
     const none = () => {};
-    render(html`<${MoreView} shareData=${shareData} autoRefresh=${{ load: () => new Promise(none), lastImportedAt: () => 0 }}
+    render(html`<${MoreView} autoRefresh=${{ load: () => new Promise(none), lastImportedAt: () => 0 }}
       onLogout=${none} onRebuildCache=${none} onReanalyze=${none} onClassRecord=${none} />`, root);
     const out = texts(root);
     render(null, root);
     return out;
   }
 
-  it('共有する内容が空の配列でも「0」を描画しない', () => {
-    [[], null].forEach((v) => {
-      const out = draw(v);
-      assert.ok(out.includes('ログアウト'), '画面が描けている');
-      assert.ok(!out.includes('0'), JSON.stringify(out));
-      assert.ok(!out.includes('結果を共有'));
-    });
+  it('レポート出力が渡されなくても描ける', () => {
+    const out = draw();
+    assert.ok(out.includes('ログアウト'), JSON.stringify(out));
+    assert.ok(!out.includes('レポート出力'));
   });
 });
 
