@@ -82,7 +82,7 @@ var SCREEN_DEFS = [
     required: [['#error [data-ui="notice"][role="alert"]', 'データの取得に失敗しました'], ['#loginForm']], absent: [['#error [data-ui="notice-action"]']] },
   // 自動更新で取得中なら、ログイン画面に戻さず案内と再分析だけを出す
   { id: 'analyze-busy', viewport: M, full: false, start: 'login', ops: analyzeOps('busy@example.com').concat([{ wait: ['#error [data-ui="notice"]'] }]),
-    required: [['#error [data-ui="notice"][role="status"]', '自動更新で最新の試合を取得中'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm'], ['[data-ui="skeleton"]']], tap: ['#error [data-ui="notice-action"]'] },
+    required: [['#error [data-ui="notice"][role="status"]', '最新の試合を取得中です。数分待ってから'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm'], ['[data-ui="skeleton"]']], tap: ['#error [data-ui="notice-action"]'] },
   { id: 'reanalyze-partial', viewport: M, full: false, start: 'report-session-partial', ops: [REPORT_TAB, { wait: ['[data-ui="report-scope"]'] }, goTab('その他'), { click: ['[data-ui="more"] button', '再分析'] }, { wait: ['#error [data-ui="notice"]'] }],
     required: [['#error [data-ui="notice"][role="status"]', 'アクセスが制限'], ['#error [data-ui="notice-action"]', '再分析']] },
   // 試合のキャッシュが無い端末で再分析が失敗したら、スケルトンを残さず次の操作を出す
@@ -90,11 +90,11 @@ var SCREEN_DEFS = [
     required: [['#loginForm'], ['#error [data-ui="notice"][role="alert"]', 'データの取得に失敗しました'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['[data-ui="skeleton"]'], ['[data-ui="tab"]']] },
   // 再分析でも、自動更新で取得中ならログイン画面を出さない
   { id: 'reanalyze-busy-nocache', viewport: M, full: false, start: 'report-session-empty-busy', ops: [{ wait: ['#error [data-ui="notice"]'] }],
-    required: [['#error [data-ui="notice"][role="status"]', '自動更新で最新の試合を取得中'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm'], ['[data-ui="skeleton"]']] },
+    required: [['#error [data-ui="notice"][role="status"]', '最新の試合を取得中です。数分待ってから'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm'], ['[data-ui="skeleton"]']] },
   // 試合のキャッシュが消えた端末では、取得中でも案内の「再分析」を止めない(#485)
   { id: 'reanalyze-refreshing-nocache', viewport: M, full: false, start: 'report-session-empty-refreshing',
     ops: [{ wait: ['#error [data-ui="notice-action"]', '再分析'] }, { click: ['#error [data-ui="notice-action"]', '再分析'] }, { waitGone: ['#error [data-ui="notice-action"]'] }, { wait: ['#error [data-ui="notice-action"]', '再分析'] }],
-    required: [['#error [data-ui="notice"][role="status"]', '自動更新で最新の試合を取得中'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm'], ['[data-ui="skeleton"]']] },
+    required: [['#error [data-ui="notice"][role="status"]', '最新の試合を取得中です。数分待ってから'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm'], ['[data-ui="skeleton"]']] },
   // 再分析中にログアウトしてすぐ分析しても、古い再分析の後始末が新しい分析の進捗を消さない(#503)
   { id: 'analyze-after-logout', viewport: M, full: false, start: 'report-session-scraping',
     ops: [REPORT_TAB, { wait: ['[data-ui="report-scope"]'] }, goTab('その他'), { click: ['[data-ui="more"] button', '再分析'] }, { wait: ['#status'] }, goTab('その他'), { click: ['[data-ui="more"] button', 'ログアウト'] }, { wait: ['#loginForm'] }]

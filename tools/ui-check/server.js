@@ -37,7 +37,7 @@ var JOB_STATUS = {
   'preview-prelim': { status: 'scraping', progress: 37, progress_total: 120, logged_in: true, has_preliminary_report: true, preliminary_version: 1 },
   'preview-partial': { status: 'done' },
   'preview-error': { status: 'error', error: 'データの取得に失敗しました。時間をおいて再度お試しいただき、解決しない場合は開発者までお問い合わせください。' },
-  'preview-busy': { status: 'error', busy: true, error: '自動更新で最新の試合を取得中です。30秒ほど待ってから再度お試しください。' },
+  'preview-busy': { status: 'error', busy: true, error: '最新の試合を取得中です。数分待ってから再度お試しください。' },
 };
 var RESULT_FLAG = { 'preview-prelim': 'preliminary', 'preview-partial': 'partial', 'preview-prelim-error': 'preliminary' };
 
