@@ -1,4 +1,4 @@
-// 画面定義。必須要素 = [selector, 含むテキスト|null, 最小件数(既定1)]。操作 = { click | type | scroll | wait: [selector, ...] } | { scrollBy | pull: [dy, 'release'?] } | { swipe: [selector, dx] }(要素の中央から横に dx px 指を滑らせて離す) | { touchTap: [selector, テキスト?] }(指で1回タップする) | { release: true }(保持中のタッチを離す) | { absentNow: [selector] }(その時点で要素が無いこと) | { waitGone: [selector, テキスト?] }(要素が消えるまで待つ) | { reload: true } | { key: [キー名] }(例: 'Escape') | { resume: [ms] }(ms 経った後に前面へ戻し、モックに新しい試合を返させる。clock が要る) | { back: true }(ブラウザの戻る操作。popstate まで待つ) | { layerDepth: [n] }(全画面の層の履歴が n 件になるまで待つ) | { colorScheme: ['dark'|'light'] }(端末の配色を切り替える)。expectConsole = 許す console エラーの部分文字列(応答自体が主題の 4xx のみ)。inview = [[selector, テキスト?]...] 操作後に最初の可視一致要素が画面内で他に隠されていないことを検査 / outview = 同形式で、在るが画面内に見えないことを検査 / absent = 同形式で、レイアウトを持つ要素が1件も無いことを検査 / clock = 画面の Date を指定 ISO 日時から進む時計に固定 / standalone = ホーム画面アプリ(navigator.standalone)として開く / fixedMax = 固定高さ(上部バー下端+タブバー)の上限px と帯 0px の検査 / oneRow = 可視の子が1段に並ぶことを検査する selector 群 / tap = 高さ44px以上を検査する selector 群
+// 画面定義。必須要素 = [selector, 含むテキスト|null, 最小件数(既定1)]。操作 = { click | type | scroll | wait: [selector, ...] } | { scrollBy | pull: [dy, 'release'?] } | { pause: [ミリ秒] } | { swipe: [selector, dx] }(要素の中央から横に dx px 指を滑らせて離す) | { touchTap: [selector, テキスト?] }(指で1回タップする) | { release: true }(保持中のタッチを離す) | { absentNow: [selector] }(その時点で要素が無いこと) | { waitGone: [selector, テキスト?] }(要素が消えるまで待つ) | { reload: true } | { key: [キー名] }(例: 'Escape') | { resume: [ms] }(ms 経った後に前面へ戻し、モックに新しい試合を返させる。clock が要る) | { back: true }(ブラウザの戻る操作。popstate まで待つ) | { layerDepth: [n] }(全画面の層の履歴が n 件になるまで待つ) | { colorScheme: ['dark'|'light'] }(端末の配色を切り替える)。expectConsole = 許す console エラーの部分文字列(応答自体が主題の 4xx のみ)。inview = [[selector, テキスト?]...] 操作後に最初の可視一致要素が画面内で他に隠されていないことを検査 / outview = 同形式で、在るが画面内に見えないことを検査 / absent = 同形式で、レイアウトを持つ要素が1件も無いことを検査 / clock = 画面の Date を指定 ISO 日時から進む時計に固定 / standalone = ホーム画面アプリ(navigator.standalone)として開く / fixedMax = 固定高さ(上部バー下端+タブバー)の上限px と帯 0px の検査 / oneRow = 可視の子が1段に並ぶことを検査する selector 群 / tap = 高さ44px以上を検査する selector 群
 export var THEMES = ['dark', 'light'];
 var D = { width: 1280, height: 800 };
 var M = { width: 390, height: 844 };
@@ -422,6 +422,37 @@ var SCREEN_DEFS = [
     tap: ['[data-ui="ms-item"]', '[data-ui="sheet-close"]'] },
   { id: 'more', viewport: D, full: true, start: 'report-session-valid', ops: [goTab('その他')],
     required: [[CURRENT, 'その他'], ['[data-ui="more"]'], ['[data-ui="more-classrecord"] button', '総合戦歴'], ['[data-ui="more"] button', '再分析'], ['[data-ui="more-brand"] img'], ['[data-ui="report-export"] button', 'レポートをコピー'], ['[data-ui="report-export"] button', 'レポートをダウンロード'], ['[data-ui="report-export-period"] [data-ui="select-trigger"]', '全期間'], ['[data-ui="report-export-ms"] [data-ui="select-trigger"]', '全機体']], tap: TAP_FORM },
+  // keepScroll: 照らす枠はスクロール後の位置に出るので、先頭へ戻さずに撮る
+  { id: 'mobile-tour-home', home: true, keepScroll: true, viewport: M, full: false, start: 'report-guide', ops: [{ wait: ['[data-ui="tour-light"]'] }, { layerDepth: [1] }],
+    required: [['[data-ui="tour-card"]', '前回との比較'], ['[data-ui="tour-card"]', '1 / 4']], tap: ['[data-ui="tour-skip"]', '[data-ui="tour-next"]'] },
+  { id: 'mobile-tour-home-mission', home: true, keepScroll: true, viewport: M, full: false, start: 'report-guide', ops: [{ click: ['[data-ui="tour-next"]'] }, { wait: ['[data-ui="tour-card"]', '2 / 4'] }],
+    required: [['[data-ui="tour-card"]', '勝率アップミッション'], ['[data-ui="tour-light"]']] },
+  { id: 'mobile-tour-home-last', home: true, keepScroll: true, viewport: M, full: false, start: 'report-guide', ops: [{ click: ['[data-ui="tour-next"]'] }, { click: ['[data-ui="tour-next"]'] }, { click: ['[data-ui="tour-next"]'] }, { wait: ['[data-ui="tour-card"]', '4 / 4'] }],
+    required: [['[data-ui="tour-guide"]', '詳しい使い方'], ['[data-ui="tour-next"]', '閉じる'], ['[data-ui="tour-light"]']] },
+  // 戻る操作で閉じても見たことになり、画面を移って戻っても出ない。別の画面では、その画面の案内が出る
+  { id: 'mobile-tour-closed', home: true, viewport: M, full: false, start: 'report-guide',
+    ops: [{ wait: ['[data-ui="tour-card"]'] }, { back: [] }, { waitGone: ['[data-ui="tour"]'] }, goTab('その他'), { wait: ['[data-ui="tour-card"]', '総合戦歴とトロフィー'] }, { click: ['[data-ui="tour-skip"]'] }, { waitGone: ['[data-ui="tour"]'] }, goTab('ホーム'), { wait: ['[data-ui="home"]'] }, { pause: [800] }],
+    required: [[CURRENT, 'ホーム'], ['[data-ui="home"]']], absent: [['[data-ui="tour"]']] },
+  { id: 'mobile-tour-notes', home: true, keepScroll: true, viewport: M, full: false, start: 'report-guide',
+    ops: [{ click: ['[data-ui="tour-skip"]'] }, { waitGone: ['[data-ui="tour"]'] }, goTab('メモ'), { wait: ['[data-ui="tour-light"]'] }],
+    required: [['[data-ui="tour-card"]', 'メモを書く'], ['[data-ui="tour-card"]', '1 / 2'], ['[data-ui="tour-light"]']] },
+  { id: 'mobile-tour-trophies', home: true, keepScroll: true, viewport: M, full: false, start: 'report-guide',
+    ops: [{ click: ['[data-ui="tour-skip"]'] }, { waitGone: ['[data-ui="tour"]'] }, goTab('その他'), { wait: ['[data-ui="tour-card"]', '1 / 4'] }, { click: ['[data-ui="tour-skip"]'] }, { waitGone: ['[data-ui="tour"]'] }, { click: ['[data-ui="row-list"] button', 'トロフィー'] }, { wait: ['[data-ui="tour-light"]'] }],
+    required: [['[data-ui="tour-card"]', '集めたトロフィー'], ['[data-ui="tour-card"]', '1 / 2'], ['[data-ui="tour-light"]']] },
+  // 最後の「詳しい使い方」から説明へ移り、「もう一度出す」で案内が戻る
+  { id: 'mobile-tour-replay', home: true, keepScroll: true, viewport: M, full: false, start: 'report-guide',
+    ops: [{ click: ['[data-ui="tour-next"]'] }, { click: ['[data-ui="tour-next"]'] }, { click: ['[data-ui="tour-next"]'] }, { click: ['[data-ui="tour-guide"]'] }, { wait: ['[data-ui="guide"]'] }, { waitGone: ['[data-ui="tour"]'] }, { click: ['[data-ui="guide-replay"]'] }, goTab('ホーム'), { wait: ['[data-ui="tour-light"]'] }],
+    required: [['[data-ui="tour-card"]', '1 / 4'], ['[data-ui="tour-light"]']] },
+  { id: 'mobile-tour-report', home: true, keepScroll: true, viewport: M, full: false, start: 'report-guide',
+    ops: [{ click: ['[data-ui="tour-skip"]'] }, { waitGone: ['[data-ui="tour"]'] }, goTab('レポート'), { wait: ['[data-ui="tour-light"]'] }],
+    required: [['[data-ui="tour-card"]', '見たい試合に絞る'], ['[data-ui="tour-card"]', '1 / 3'], ['[data-ui="tour-light"]']] },
+  { id: 'mobile-tour-search', home: true, keepScroll: true, viewport: M, full: false, start: 'report-guide',
+    ops: [{ click: ['[data-ui="tour-skip"]'] }, { waitGone: ['[data-ui="tour"]'] }, goTab('試合一覧'), { wait: ['[data-ui="tour-light"]'] }],
+    required: [['[data-ui="tour-card"]', '試合を探す'], ['[data-ui="tour-card"]', '1 / 2'], ['[data-ui="tour-light"]']] },
+  { id: 'desktop-tour-home', home: true, keepScroll: true, viewport: D, full: false, start: 'report-guide', ops: [{ wait: ['[data-ui="tour-light"]'] }], required: [['[data-ui="tour-card"]', '前回との比較']] },
+  { id: 'mobile-guide', viewport: M, full: true, start: 'report',
+    ops: [goTab('その他'), { click: ['[data-ui="more-guide"] button', '使い方'] }, { wait: ['[data-ui="guide"]'] }, { click: ['[data-ui="guide-entry"] summary', '先落ち/後落ち分析'] }],
+    required: [[CURRENT, 'その他'], ['[data-ui="guide"] h1', '使い方'], ['[data-ui="guide"] h2', null, 7], ['[data-ui="guide-entry"][open]', 'こんなときに'], ['[data-ui="guide-back"]']], tap: ['[data-ui="guide-back"]', '[data-ui="guide-entry"] summary', '[data-ui="guide-replay"]'] },
   { id: 'mobile-more', viewport: M, full: true, start: 'report',
     ops: [goTab('試合一覧'), { wait: ['[data-ui="search-filter"]'] }, goTab('メモ'), { wait: ['[data-ui="notes-view"] [data-ui="notice"]', 'ログイン状態を保持すると使えます'] }, goTab('その他'),
       { click: ['[data-ui="more-classrecord"] button', '総合戦歴'] }, { wait: ['h2', '通算記録'] }, { click: ['[data-ui="classrecord-back"]'] }, { wait: ['[data-ui="more-classrecord"]'] },

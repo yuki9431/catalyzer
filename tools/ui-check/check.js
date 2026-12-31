@@ -6,6 +6,8 @@ import { launchChrome, InfraError } from './cdp.js';
 import { listen } from './server.js';
 import { SCREENS, THEMES } from './screens.js';
 import { determinismSource, clockSource } from './page-determinism.js';
+import { GUIDE_SEEN_KEY } from '../../static/lib/guide.js';
+import { GUIDE_TOURS } from '../../static/lib/guide-text.js';
 
 var HERE = path.dirname(fileURLToPath(import.meta.url));
 var ACTUAL = path.resolve(HERE, '../../tmp/ui-check/actual');
@@ -13,7 +15,7 @@ var CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Content
 var TOTAL_TIMEOUT = Number(process.env.UI_CHECK_TIMEOUT_MS) || 300000;
 var WAIT_MS = 10000, NAV_MS = 15000, MAX_PX = 16384;
 var ONLY = process.argv.slice(2);
-var START_URL = { login: '/', 'login-passkey': '/__preview/passkey-login', report: '/__preview/', 'report-passkey': '/__preview/?session=valid&passkey=registered', 'report-session': '/__preview/?session=1', 'report-session-valid': '/__preview/?session=valid', 'report-session-partial': '/__preview/?session=valid&reanalyze=partial', 'report-session-empty-error': '/__preview/?session=valid&reanalyze=error&empty=1', 'report-session-empty-busy': '/__preview/?session=valid&reanalyze=busy&empty=1', 'report-session-lost': '/__preview/?session=valid&reanalyze=lost', 'report-session-scraping': '/__preview/?session=valid&reanalyze=scraping', 'report-session-empty-refreshing': '/__preview/?session=valid&reanalyze=busy&refreshing=1&empty=db', 'report-refreshing': '/__preview/?session=valid&refreshing=1', 'report-session-pins0': '/__preview/?session=valid&pins=0', 'report-session-pins3': '/__preview/?session=valid&pins=3', 'report-today-3': '/__preview/?today=3', 'report-today-12': '/__preview/?today=12', 'report-focus': '/__preview/?focus=8', 'report-focus-peer': '/__preview/?focus=50&peer=1', 'report-seen': '/__preview/?seen=50', 'report-legacy': '/__preview/?legacy=1', 'report-timeup': '/__preview/?timeup=1', parts: '/__preview/parts.html', 'report-focus-failed': '/__preview/?focus=14&line=14500', 'report-focus-done': '/__preview/?focus=14&session=valid', 'report-focus-many': '/__preview/?focus=50', 'report-focus-gold': '/__preview/?focus=14&line=1', 'report-focus-bronze': '/__preview/?focus=14&line=13500' };
+var START_URL = { login: '/', 'login-passkey': '/__preview/passkey-login', report: '/__preview/', 'report-passkey': '/__preview/?session=valid&passkey=registered', 'report-session': '/__preview/?session=1', 'report-session-valid': '/__preview/?session=valid', 'report-session-partial': '/__preview/?session=valid&reanalyze=partial', 'report-session-empty-error': '/__preview/?session=valid&reanalyze=error&empty=1', 'report-session-empty-busy': '/__preview/?session=valid&reanalyze=busy&empty=1', 'report-session-scraping': '/__preview/?session=valid&reanalyze=scraping', 'report-session-empty-refreshing': '/__preview/?session=valid&reanalyze=busy&refreshing=1&empty=db', 'report-refreshing': '/__preview/?session=valid&refreshing=1', 'report-session-pins0': '/__preview/?session=valid&pins=0', 'report-session-pins3': '/__preview/?session=valid&pins=3', 'report-today-3': '/__preview/?today=3', 'report-today-12': '/__preview/?today=12', 'report-focus': '/__preview/?focus=8', 'report-focus-peer': '/__preview/?focus=50&peer=1', 'report-seen': '/__preview/?seen=50', 'report-guide': '/__preview/?session=valid&guide=1', 'report-legacy': '/__preview/?legacy=1', 'report-timeup': '/__preview/?timeup=1', parts: '/__preview/parts.html', 'report-focus-failed': '/__preview/?focus=14&line=14500', 'report-focus-done': '/__preview/?focus=14&session=valid', 'report-focus-many': '/__preview/?focus=50', 'report-focus-gold': '/__preview/?focus=14&line=1', 'report-focus-bronze': '/__preview/?focus=14&line=13500', 'report-session-lost': '/__preview/?session=valid&reanalyze=lost' };
 var INJECT = {};
 (process.env.UI_CHECK_INJECT || '').split('\n').filter(Boolean).forEach(function (s) {
   var i = s.indexOf(':');
@@ -132,6 +134,8 @@ async function runScreen(conn, origin, screen, theme) {
     var metrics = function (height) { return send('Emulation.setDeviceMetricsOverride', { width: screen.viewport.width, height: height, deviceScaleFactor: 1, mobile: false }); };
     await metrics(screen.viewport.height);
     if (screen.ops.some(function (o) { return o.pull || o.swipe || o.touchTap; })) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    // 分析から始める画面は /__preview/ を通らないので、画面の案内をここで見たことにする
+    if (screen.start === 'login') await send('Page.addScriptToEvaluateOnNewDocument', { source: 'try{localStorage.setItem(' + JSON.stringify(GUIDE_SEEN_KEY) + ',' + JSON.stringify(JSON.stringify(Object.fromEntries(Object.keys(GUIDE_TOURS).map(function (v) { return [v, 1]; })))) + ')}catch(e){}' });
     if (screen.standalone) await send('Page.addScriptToEvaluateOnNewDocument', { source: "Object.defineProperty(Navigator.prototype,'standalone',{configurable:true,get:function(){return true}})" });
     if (screen.clock) {
       if (Number.isNaN(Date.parse(screen.clock))) throw new InfraError('不正な clock: ' + screen.clock);
@@ -168,7 +172,7 @@ async function runScreen(conn, origin, screen, theme) {
     };
     for (var i = 0; i < screen.ops.length; i++) {
       var op = screen.ops[i], kind = Object.keys(op)[0], a = op[kind];
-      if (!['click', 'type', 'scroll', 'wait', 'reload', 'scrollBy', 'pull', 'swipe', 'touchTap', 'release', 'absentNow', 'waitGone', 'colorScheme', 'key', 'resume', 'back', 'layerDepth'].includes(kind)) throw new InfraError('未知の操作: ' + kind);
+      if (!['click', 'type', 'scroll', 'wait', 'reload', 'scrollBy', 'pull', 'swipe', 'touchTap', 'release', 'absentNow', 'waitGone', 'colorScheme', 'key', 'resume', 'back', 'layerDepth', 'pause'].includes(kind)) throw new InfraError('未知の操作: ' + kind);
       if ((kind === 'scrollBy' || kind === 'pull') && typeof a[0] !== 'number') throw new InfraError(kind + ' の第1引数は数値');
       if (kind === 'waitGone') {
         for (var goneEnd = Date.now() + WAIT_MS; await evalJs(countExpr(a[0], a[1] || null));) {
@@ -201,6 +205,8 @@ async function runScreen(conn, origin, screen, theme) {
         }
         continue;
       }
+      // 遅れて出る部品が「出ない」ことは、その遅れより長く待たないと確かめられない
+      if (kind === 'pause') { await sleep(a[0]); continue; }
       if (kind === 'layerDepth') {
         if (!(await waitDepth('===' + Number(a[0])))) return fail('層の履歴が ' + a[0] + ' 件にならない');
         continue;
@@ -328,7 +334,7 @@ async function runScreen(conn, origin, screen, theme) {
       note = '固定 ' + fx.fixed + 'px 帯 0px';
     }
 
-    await evalJs('Promise.race([new Promise(function(r){setTimeout(r,5000)}),Promise.all([document.fonts.ready].concat(Array.from(document.images).map(function(i){i.loading="eager";return i.complete?1:new Promise(function(r){i.onload=i.onerror=r})})))]).then(function(){window.scrollTo(0,0);return new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r)})})})', true);
+    await evalJs('Promise.race([new Promise(function(r){setTimeout(r,5000)}),Promise.all([document.fonts.ready].concat(Array.from(document.images).map(function(i){i.loading="eager";return i.complete?1:new Promise(function(r){i.onload=i.onerror=r})})))]).then(function(){' + (screen.keepScroll ? '' : 'window.scrollTo(0,0);') + 'return new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r)})})})', true);
 
     var shot = async function () {
       var p = { format: 'png' };

@@ -21,6 +21,7 @@ import { PlaystylePane } from './playstyle.js';
 import { ReportSummary } from './summary.js';
 import { TimePane } from './time.js';
 import { HomeView } from '../home.js';
+import { GuideView, Tour } from '../guide.js';
 import { modeLabel } from '../../lib/match.js';
 import { applyScope, customRangeLabel, inCustomRange, searchScope } from '../../lib/scope.js';
 
@@ -285,7 +286,8 @@ export function Report({ data, userKey, actions }) {
   var trophies = useTrophies(userKey, actions.trophies, data, allMatches, FOCUS_STORE);
   function showTrophies() { nav.onNavigate('trophies'); }
   // どの画面でも出す。メモを書いている間は、書き終わるまで待つ
-  var popup = !notes.draft && html`<${TrophyPopup} trophies=${trophies} onShowTrophies=${showTrophies} />`;
+  var popup = !notes.draft && (trophies.news.length ? html`<${TrophyPopup} trophies=${trophies} onShowTrophies=${showTrophies} />`
+    : html`<${Tour} key=${'tour-' + view} view=${view} onOpenGuide=${function () { nav.onNavigate('guide'); }} />`);
   var noteChoices = useMemo(function () { return msChoices(msImages, allMatches); }, [msImages, allMatches]);
   var lastMs = useMemo(function () { return lastPlayedMs(allMatches); }, [allMatches]);
   nav.badges = useTabBadges(userKey, { home: count, report: count, search: count }, view);
@@ -328,6 +330,8 @@ export function Report({ data, userKey, actions }) {
     </${AppShell}>`;
   }
 
+  if (view === 'guide') return guideScreen(nav, popup);
+
   if (view === 'trophies') {
     var focus = loadFocus(userKey, selectedMs);
     var done = focus ? evaluateGoal(focus.goal, focusTargets(focus, allMatches, selectedMs), TROPHY_MATCHES).marks.length : 0;
@@ -348,7 +352,7 @@ export function Report({ data, userKey, actions }) {
 
   if (view === 'more') {
     return html`<${AppShell} nav=${nav}>
-      <${MoreView} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('home'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} refreshWatch=${actions.refreshWatch} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} onTrophies=${showTrophies} />
+      <${MoreView} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('home'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} refreshWatch=${actions.refreshWatch} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} onTrophies=${showTrophies} onGuide=${function () { nav.onNavigate('guide'); }} />
       ${popup}
     </${AppShell}>`;
   }
@@ -414,6 +418,15 @@ function EmptyMode({ scope, onReset }) {
   </div>`;
 }
 
+// 試合データが要らないので、読み込み中(Skeleton)でも同じものを出す
+function guideScreen(nav, popup) {
+  return html`<${AppShell} nav=${nav}>
+    <${BackButton} ui="guide-back" to="その他" onClick=${function () { nav.onNavigate('more'); }} />
+    <${GuideView} />
+    ${popup}
+  </${AppShell}>`;
+}
+
 // ログイン成功後、データ到着までのダッシュボード骨組み表示
 export function Skeleton({ actions, nav }) {
   var own = useView();
@@ -431,6 +444,7 @@ export function Skeleton({ actions, nav }) {
           return html`<button data-ui="tab" role="tab" aria-selected=${t[0] === 'overview'} class=${'tab' + (t[0] === 'overview' ? ' active' : '')} disabled>${t[1]}</button>`;
         })}
       </div>`;
+  if (n.view === 'guide') return guideScreen(n);
   if (n.view === 'home') {
     var msOnly = html`<div class="controls-row" style=${{ opacity: 0.5, pointerEvents: 'none' }}>
         <${Chip} expanded=${false}><span class="ui-chip-text">${MS_CHIP_DEFAULT}</span></${Chip}>
@@ -442,7 +456,7 @@ export function Skeleton({ actions, nav }) {
   }
   if (n.view === 'more') {
     return html`<${AppShell} nav=${n}>
-      <${MoreView} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { n.onNavigate('home'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} refreshWatch=${actions.refreshWatch} passkey=${actions.passkey} onClassRecord=${function () { n.onNavigate('classrecord'); }} onTrophies=${function () { n.onNavigate('trophies'); }} />
+      <${MoreView} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { n.onNavigate('home'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} refreshWatch=${actions.refreshWatch} passkey=${actions.passkey} onClassRecord=${function () { n.onNavigate('classrecord'); }} onTrophies=${function () { n.onNavigate('trophies'); }} onGuide=${function () { n.onNavigate('guide'); }} />
     </${AppShell}>`;
   }
   return html`<${AppShell} filters=${filters} tabs=${tabs} nav=${n}>

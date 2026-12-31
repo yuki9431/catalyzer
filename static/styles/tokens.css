@@ -67,6 +67,7 @@
   --error-text: var(--terrible);
   --accent-a15: rgba(94,198,242,.15);
   --scrim: rgba(0,0,0,0.5);
+  --tour-scrim: rgba(0,0,0,0.68);
   --warn-bg: #393930;
   --warn-border: var(--warn-text);
   --text-legal: var(--muted);

@@ -19,7 +19,7 @@ export var TAB_ITEMS = [
 ];
 
 // その他の下の画面(下部タブには出さず、親タブを選択中として扱う)
-var SUB_VIEWS = { classrecord: 'more', trophies: 'more' };
+var SUB_VIEWS = { classrecord: 'more', trophies: 'more', guide: 'more' };
 
 export function tabOf(view) {
   return Object.prototype.hasOwnProperty.call(SUB_VIEWS, view) ? SUB_VIEWS[view] : view;
@@ -270,7 +270,7 @@ function ReportExport({ report }) {
     { key: 'download', main: 'レポートをダウンロード', sub: status === 'empty' ? EXPORT_SUB.empty : 'Markdown ファイル(.md)で保存します' },
   ];
   return html`<div data-ui="report-export">
-    <p class="more-lead">選んだ期間・機体の集計を AI エージェントが読める形にまとめます。プレイヤー名は含めません。</p>
+    <p class="more-lead">選んだ期間・機体の集計を AI エージェントが読める形にまとめます。自分と対戦相手の名前は含めませんが、固定相方の名前とチーム名は含みます。</p>
     <div class="more-field" data-ui="report-export-period"><span>期間</span><${Dropdown} value=${period} options=${EXPORT_PERIODS} noClear onChange=${choosePeriod} /></div>
     <div class="more-field" data-ui="report-export-ms"><span>機体</span><${Dropdown} value=${ms} options=${msOptions} placeholder="全機体" onChange=${setMs} /></div>
     <${RowList} rows=${rows} onSelect=${run} />
@@ -279,7 +279,7 @@ function ReportExport({ report }) {
 
 // --- その他画面 ---
 
-export function MoreView({ report, onLogout, onRebuildCache, onReanalyze, autoRefresh, refreshWatch, passkey, onClassRecord, onTrophies }) {
+export function MoreView({ report, onLogout, onRebuildCache, onReanalyze, autoRefresh, refreshWatch, passkey, onClassRecord, onTrophies, onGuide }) {
   var refreshing = useRefreshing(refreshWatch);
   var ref = useState(false);
   var confirming = ref[0], setConfirming = ref[1];
@@ -302,6 +302,7 @@ export function MoreView({ report, onLogout, onRebuildCache, onReanalyze, autoRe
     { key: 'vsmobile', main: 'ガンダムモバイルを開く', sub: '外部サイト', href: 'https://web.vsmobile.jp/exvs2ib/' },
   ];
   var classRows = [{ key: 'classrecord', main: '総合戦歴', sub: 'ガンダムモバイルの通算戦績と通算記録' }, { key: 'trophies', main: 'トロフィー', sub: '勝率アップミッションで獲得したもの' }];
+  var helpRows = [{ key: 'guide', main: '使い方', sub: 'おすすめの使い方と、分析の見方' }];
   var accountRows = [{ key: 'logout', main: 'ログアウト', sub: '保存したログイン情報と端末内の試合データを削除します', tone: 'danger' }];
   return html`<div data-ui="more">
     <div class="more-brand" data-ui="more-brand"><img src="logo.svg" alt="catalyzer" /></div>
@@ -318,6 +319,9 @@ export function MoreView({ report, onLogout, onRebuildCache, onReanalyze, autoRe
     </${Panel}>
     <${Panel} title="データ">
       <${RowList} rows=${dataRows} onSelect=${function (k) { if (k === 'reanalyze') onReanalyze(); else if (k === 'refetch') setConfirming(!confirming); }} />
+    </${Panel}>
+    <${Panel} title="ヘルプ">
+      <div data-ui="more-guide"><${RowList} rows=${helpRows} onSelect=${function () { onGuide(); }} /></div>
     </${Panel}>
     <${Panel} title="アカウント">
       <${RowList} rows=${accountRows} onSelect=${function () { onLogout(); }} />

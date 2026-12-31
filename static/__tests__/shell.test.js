@@ -30,6 +30,7 @@ describe('shell', () => {
 
   it('tabOf は総合戦歴をその他に寄せ、他とプロトタイプ名はそのまま返す', () => {
     assert.strictEqual(tabOf('classrecord'), 'more');
+    assert.strictEqual(tabOf('guide'), 'more');
     assert.strictEqual(tabOf('notes'), 'notes');
     assert.strictEqual(tabOf('valueOf'), 'valueOf');
   });
@@ -91,7 +92,7 @@ describe('shell ソース', () => {
   it('MoreView は総合戦歴とトロフィーの行を持ち(更新の点なし)、メモは持たない', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../components/shell.js', import.meta.url), 'utf8');
-    assert.match(src, /autoRefresh, refreshWatch, passkey, onClassRecord, onTrophies \}\)/);
+    assert.match(src, /autoRefresh, refreshWatch, passkey, onClassRecord, onTrophies, onGuide \}\)/);
     assert.ok(!src.includes('classRecordDot'));
     assert.ok(!src.includes("from './notes.js'"));
     assert.ok(!/notesRow|more-notes/.test(src));
