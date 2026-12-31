@@ -271,6 +271,40 @@ func TestRunRevokesPasskeyWhenCancelledAfterRegister(t *testing.T) {
 	}
 }
 
+func TestAbortJob(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		cancelFirst  bool
+		wantStatus   model.JobStatus
+		wantErr      string
+		wantRevoking int
+	}{
+		{"エラーで終わり、パスキーは残す", false, model.StatusError, "取得中", 0},
+		{"利用者のキャンセルが先ならキャンセルのまま", true, model.StatusCancelled, "", 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fp := &fakePasskeys{result: passkey.Registered}
+			j := NewJob()
+			j.RegisterPasskey = true
+			stubPasskeyRun(t, fp, func(o scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
+				if tt.cancelFirst {
+					CancelJob(j.ID)
+				}
+				AbortJob(j.ID, "取得中")
+				if o.Context.Err() == nil {
+					t.Error("取得が止まらない")
+				}
+				return nil, nil, scraper.ErrCanceled
+			})
+			Run(j, "u@example.com", "pw")
+			if s := j.Snapshot(); s.Status != tt.wantStatus || s.Error != tt.wantErr || fp.revokeCalls != tt.wantRevoking {
+				t.Errorf("status=%s error=%q revokeCalls=%d", s.Status, s.Error, fp.revokeCalls)
+			}
+		})
+	}
+	AbortJob("存在しない", "取得中")
+}
+
 // スクレイピング成功後(Status は done/error のまま)にキャンセルされても解除する
 func TestRegisterPasskeyRevokesWhenCancelledAfterScrape(t *testing.T) {
 	for _, cancel := range []bool{true, false} {

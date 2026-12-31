@@ -62,6 +62,7 @@ type Job struct {
 	completedAt time.Time
 	ctx         context.Context    // スクレイピングのキャンセル用Context（NewJobで生成）
 	cancel      context.CancelFunc // ctxのキャンセル関数。CancelJobから呼ばれる
+	abortErr    string             // AbortJob が残す文言。空なら中断は利用者のキャンセル
 
 	ClassRecord *model.ClassRecord `json:"-"` // 公式サイトのクラスマッチ通算戦績（取得失敗時nil）
 }
@@ -96,6 +97,17 @@ func CancelJob(id string) {
 	if ok && j.cancel != nil {
 		j.cancel()
 	}
+}
+
+// AbortJob は CancelJob と同じく中断するが、ジョブを clientErr のエラーで終える。
+func AbortJob(id, clientErr string) {
+	jobsMu.Lock()
+	// 利用者が先にキャンセルしていたら、そちらを優先する
+	if j, ok := jobs[id]; ok && j.ctx.Err() == nil {
+		j.abortErr = clientErr
+	}
+	jobsMu.Unlock()
+	CancelJob(id)
 }
 
 // GetJob はIDからジョブを取得する
@@ -154,7 +166,7 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 	}
 	// 開始前に既にキャンセル済み（ログアウト直後など）なら何もせず中断状態にする
 	if j.ctx != nil && j.ctx.Err() != nil {
-		markCancelled(j)
+		finishCanceled(j)
 		return
 	}
 
@@ -411,7 +423,7 @@ func registerPasskey(j *Job, jar http.CookieJar) func() {
 	}
 	return func() {
 		jobsMu.RLock()
-		cancelled := j.Status == model.StatusCancelled || (j.ctx != nil && j.ctx.Err() != nil)
+		cancelled := j.abortErr == "" && (j.Status == model.StatusCancelled || (j.ctx != nil && j.ctx.Err() != nil))
 		jobsMu.RUnlock()
 		// Run 冒頭の defer cancel より先に走るので、ctx が切れていれば利用者のキャンセル
 		if !cancelled {
@@ -457,6 +469,18 @@ func markCancelled(j *Job) {
 	log.Printf("[INFO] Job %s cancelled by user", j.ID)
 }
 
+// finishCanceled は中断されたジョブを終える。AbortJob によるものはエラー、それ以外はキャンセルにする
+func finishCanceled(j *Job) {
+	jobsMu.RLock()
+	abortErr := j.abortErr
+	jobsMu.RUnlock()
+	if abortErr != "" {
+		setError(j, abortErr, "aborted")
+		return
+	}
+	markCancelled(j)
+}
+
 // failScrape はログイン・スクレイピングの失敗をジョブのエラー(またはキャンセル)にする
 func failScrape(j *Job, err error, usingSession bool, on403 []On403Func) {
 	// ログアウト等でキャンセルされた場合は、途中データやセッションを一切保存せず中断する。
@@ -464,7 +488,7 @@ func failScrape(j *Job, err error, usingSession bool, on403 []On403Func) {
 	// ログアウトと競合した場合でも、ctxがキャンセル済みなら error/403 と誤判定せず中断する
 	// （セッション再保存や403ブロックの誤発動を防ぐ）
 	if errors.Is(err, scraper.ErrCanceled) || (j.ctx != nil && j.ctx.Err() != nil) {
-		markCancelled(j)
+		finishCanceled(j)
 		return
 	}
 	// 保存済みセッションの失効が確定したときだけセッションを削除する(一時障害では残す)

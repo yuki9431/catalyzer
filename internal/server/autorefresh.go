@@ -372,9 +372,12 @@ var refreshLeases = struct {
 	release func(ctx context.Context, userKey, owner string) error
 }{firestore.AcquireRefreshLease, firestore.ReleaseRefreshLease}
 
-const manualLeaseBusyMessage = "自動更新で最新の試合を取得中です。30秒ほど待ってから再度お試しください。"
+const manualLeaseBusyMessage = "最新の試合を取得中です。数分待ってから再度お試しください。"
 
-// acquireManualLease は手動分析の lease を取る。自動更新が取得中なら ok=false。
+// manualLeaseRenewEvery は分析中に lease を延長する間隔。数回失敗しても期限が切れない長さにする(テストで差し替える)
+var manualLeaseRenewEvery = time.Minute
+
+// acquireManualLease は手動分析の lease を取る。他で取得中なら ok=false。
 // Firestore 障害のときは主機能を優先して ok=true(fail-open)。
 func acquireManualLease(userKey string) (owner string, ok bool) {
 	owner = "manual:" + uuid.NewString()
@@ -395,4 +398,45 @@ func releaseManualLease(userKey, owner string) {
 	if err := refreshLeases.release(ctx, userKey, owner); err != nil {
 		log.Printf("[WARN] auto-refresh: 手動分析の lease 解放に失敗: %v", err)
 	}
+}
+
+// keepManualLease は分析が終わるまで lease を延長し続ける。返り値で延長を止めて解放する。
+// 他の取得に lease が移っていたら onLost を呼んで延長をやめる。Firestore 障害なら次の回にまた試す。
+func keepManualLease(userKey, owner string, onLost func()) (release func()) {
+	stop, done := make(chan struct{}), make(chan struct{})
+	ticker := time.NewTicker(manualLeaseRenewEvery)
+	go func() {
+		defer close(done)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+			}
+			if !renewManualLease(userKey, owner) {
+				log.Printf("[WARN] auto-refresh: 手動分析の lease が他の取得に移ったため中断 user=%s", userKey)
+				onLost()
+				return
+			}
+		}
+	}()
+	return func() {
+		close(stop)
+		// 延長が解放より後に書かれると lease が残るので、終わるのを待つ
+		<-done
+		releaseManualLease(userKey, owner)
+	}
+}
+
+// renewManualLease は lease の期限を延ばす。他の取得に移っていたときだけ false を返す。
+func renewManualLease(userKey, owner string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	held, err := refreshLeases.acquire(ctx, userKey, owner, time.Now(), autorefresh.ManualLeaseTTL)
+	if err != nil {
+		log.Printf("[WARN] auto-refresh: 手動分析の lease 延長に失敗: %v", err)
+		return true
+	}
+	return held
 }

@@ -279,7 +279,7 @@ async function reanalyzeWithSession(auto) {
       // 再読み込みでの自動起動が lease 中の409になったときは、エラーにせず事実だけ短く出す(レポートが無ければ案内と次の操作を出す)
       if (auto && usedCache && res.status === 409) {
         busyNotice = true;
-        var busyText = statusText.textContent = '自動更新で取得中のため、再分析は後で行えます';
+        var busyText = statusText.textContent = '最新の試合を取得中のため、再分析は後で行えます';
         // 4秒の間に始まった分析の表示は消さない(分析は始めに文言を書き換える)
         setTimeout(function () { if (statusText.textContent === busyText) status.style.display = 'none'; }, 4000);
         return;
