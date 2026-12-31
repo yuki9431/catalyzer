@@ -126,12 +126,12 @@ func StartServer() {
 
 		var req analyzeRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid request body"})
+			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "入力を読み取れませんでした。メールアドレスとパスワードが長すぎないか確かめてください"})
 			return
 		}
 
 		if req.Username == "" || req.Password == "" {
-			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Username and password are required"})
+			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "メールアドレスとパスワードを入力してください"})
 			return
 		}
 

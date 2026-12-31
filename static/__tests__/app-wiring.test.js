@@ -185,6 +185,7 @@ describe('分析の失敗を英語のまま出さない(#875)', function () {
       assert.match(body(name), /await requestJSON\(/, name);
       assert.doesNotMatch(body(name), /await fetch\(|\be\.message/, name);
     });
+    assert.match(body('reanalyzeWithSession'), /noReport \|\| e\.retry \? REANALYZE_ACTION/, 'レポートが出ていても、やり直せる失敗には再分析を付ける');
     ['analyze', 'reanalyzeWithSession'].forEach(function (name) {
       assert.match(body(name), /showNotice\(e\.tone \|\| 'error', failureMessage\(e\)/, name);
     });
