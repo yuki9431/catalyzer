@@ -126,12 +126,12 @@ func StartServer() {
 
 		var req analyzeRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid request body"})
+			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "入力を読み取れませんでした。メールアドレスとパスワードが長すぎないか確かめてください"})
 			return
 		}
 
 		if req.Username == "" || req.Password == "" {
-			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Username and password are required"})
+			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "メールアドレスとパスワードを入力してください"})
 			return
 		}
 
@@ -143,7 +143,7 @@ func StartServer() {
 
 		// 入力長の制限（メールアドレス: RFC 5321準拠254文字、パスワード: 128文字）
 		if len(req.Username) > 254 || len(req.Password) > 128 {
-			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Username or password is too long"})
+			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "メールアドレスかパスワードが長すぎます"})
 			return
 		}
 
@@ -151,7 +151,7 @@ func StartServer() {
 		select {
 		case requestLimiter <- struct{}{}:
 		default:
-			sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Server is busy, please try again later"})
+			sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "混み合っています。時間をおいて再度お試しください"})
 			return
 		}
 
@@ -310,10 +310,13 @@ func analyzeGate(j *pipeline.Job, userKey string) (release func(), clientErr str
 	return keepJobLease(j, userKey, owner), ""
 }
 
+// jobLostMessage は分析の途中でサーバーが入れ替わり、ジョブが消えたときの文言。フロントは「セッション」を含むと失効とみなすので使わない
+const jobLostMessage = "サーバーの再起動などで分析が中断しました。もう一度お試しください。"
+
 func handleStatus(w http.ResponseWriter, r *http.Request, id string) {
 	j, ok := pipeline.GetJob(id)
 	if !ok {
-		sendJSON(w, http.StatusNotFound, map[string]string{"error": "Job not found"})
+		sendJSON(w, http.StatusNotFound, map[string]string{"error": jobLostMessage})
 		return
 	}
 	snap := j.Snapshot()
@@ -360,7 +363,7 @@ func statusResponse(snap model.JobSnapshot) map[string]interface{} {
 func handleResult(w http.ResponseWriter, r *http.Request, id string) {
 	j, ok := pipeline.GetJob(id)
 	if !ok {
-		sendJSON(w, http.StatusNotFound, map[string]string{"error": "Job not found"})
+		sendJSON(w, http.StatusNotFound, map[string]string{"error": jobLostMessage})
 		return
 	}
 
@@ -772,7 +775,7 @@ func handleReanalyze(w http.ResponseWriter, r *http.Request, rl *rateLimiter, ge
 	case requestLimiter <- struct{}{}:
 	default:
 		releaseManualLease(userKey, leaseOwner)
-		sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Server is busy, please try again later"})
+		sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "混み合っています。時間をおいて再度お試しください"})
 		return
 	}
 
