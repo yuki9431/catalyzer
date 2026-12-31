@@ -2,13 +2,10 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -19,15 +16,19 @@ import (
 )
 
 const (
-	trophyCountMax   = 1000
+	trophyKindMax    = 4000 // 1種類で持てる件数。1ドキュメントの上限(1MiB)に収まる数
 	trophyTitleMax   = 100
-	trophyMatchesMax = 10 // 1回の挑戦の試合数(static/lib/trophies.js の TROPHY_MATCHES と同じ)
+	trophyMatchesMax = 10 // 1周の試合数(static/lib/trophies.js の TROPHY_MATCHES と同じ)
 	trophyMinimum    = 6  // これより少ない達成数ではもらえない(同ファイルの RANKS の最小と同じ)
 	trophyBodyMax    = 2 << 10
 	trophyTimeLayout = "2006-01-02 15:04"
 )
 
-var trophyGoalKeyRE = regexp.MustCompile(`^[a-z0-9_]{1,40}$`)
+// トロフィーになるミッションの種類(static/analysis/patterns.js の goal の key)。種類ごとに1ドキュメント作るので、決まった値だけを受ける
+var trophyGoalKeys = map[string]bool{
+	"burst": true, "fall_order": true, "consecutive_fall": true, "burst_death": true, "ov_solo": true, "last_cost_burst": true,
+	"burst_count": true, "ex_dmg": true, "dmg_taken": true, "dmg_given": true, "deaths": true,
+}
 
 // トロフィーの書き込みはユーザーごとにバースト30・2秒に1回回復。未送信分をまとめて送れるようにする
 var trophiesWriteLimiter = newRateLimiter(rate.Every(2*time.Second), 30)
@@ -35,7 +36,7 @@ var trophiesWriteLimiter = newRateLimiter(rate.Every(2*time.Second), 30)
 // trophiesStore はハンドラが使うトロフィーの永続化操作。
 type trophiesStore interface {
 	List(ctx context.Context, userKey string) ([]model.Trophy, error)
-	Add(ctx context.Context, userKey, id string, t model.Trophy) error
+	Add(ctx context.Context, userKey string, t model.Trophy) error
 }
 
 type firestoreTrophiesStore struct{}
@@ -44,8 +45,8 @@ func (firestoreTrophiesStore) List(ctx context.Context, userKey string) ([]model
 	return firestore.ListTrophies(ctx, userKey)
 }
 
-func (firestoreTrophiesStore) Add(ctx context.Context, userKey, id string, t model.Trophy) error {
-	return firestore.AddTrophy(ctx, userKey, id, t, trophyCountMax)
+func (firestoreTrophiesStore) Add(ctx context.Context, userKey string, t model.Trophy) error {
+	return firestore.AddTrophy(ctx, userKey, t, trophyKindMax)
 }
 
 // trophiesAPI は /trophies ハンドラの依存をまとめる。
@@ -72,16 +73,10 @@ func validTrophyTime(s string) bool {
 // validTrophy は受け取った値が保存してよい形かを返す。
 func validTrophy(t trophyJSON) bool {
 	return strings.TrimSpace(t.Title) != "" && utf8.RuneCountInString(t.Title) <= trophyTitleMax && !hasBadControl(t.Title) &&
-		trophyGoalKeyRE.MatchString(t.GoalKey) &&
+		trophyGoalKeys[t.GoalKey] &&
 		utf8.RuneCountInString(t.MS) <= noteMSMax && !hasBadControl(t.MS) &&
 		validTrophyTime(t.Since) && validTrophyTime(t.Completed) && t.Since < t.Completed &&
 		t.Achieved >= trophyMinimum && t.Achieved <= trophyMatchesMax
-}
-
-// trophyID は同じ挑戦なら同じ値になる ID。送り直しで重複させない
-func trophyID(t trophyJSON) string {
-	sum := sha256.Sum256([]byte(strings.Join([]string{t.Since, t.GoalKey, t.MS, t.Title}, "\x00")))
-	return hex.EncodeToString(sum[:])
 }
 
 // handleTrophies は GET(一覧)と POST(追加)を扱う。
@@ -133,7 +128,7 @@ func (a *trophiesAPI) handleTrophies(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, http.StatusForbidden, map[string]string{"error": "ログイン中の利用者が替わりました"})
 		return
 	}
-	switch err := a.store.Add(ctx, userKey, trophyID(req.trophyJSON), model.Trophy(req.trophyJSON)); {
+	switch err := a.store.Add(ctx, userKey, model.Trophy(req.trophyJSON)); {
 	case errors.Is(err, firestore.ErrTrophyLimit):
 		sendJSON(w, http.StatusConflict, map[string]string{"error": "トロフィーの保存件数が上限に達しています"})
 	case err != nil:

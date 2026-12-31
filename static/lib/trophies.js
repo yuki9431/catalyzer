@@ -1,13 +1,13 @@
 // ミッションのトロフィーの純粋ロジックと端末への保存。形の上限はサーバー(internal/server/trophies.go)が正。
 
 export var TROPHY_KEY = 'catalyzer_trophies';
-export var TROPHY_MATCHES = 10;   // 1回の挑戦の試合数
+export var TROPHY_MATCHES = 10;   // 1周の試合数
 
-// 上の段階から並べる。min は10戦中の達成数
+// 上の段階から並べる。min は10戦中の達成数、worth は★のたまり方
 export var RANKS = [
-  { key: 'gold', label: 'ゴールド', min: 10 },
-  { key: 'silver', label: 'シルバー', min: 8 },
-  { key: 'bronze', label: 'ブロンズ', min: 6 },
+  { key: 'gold', label: 'ゴールド', min: 10, worth: 3 },
+  { key: 'silver', label: 'シルバー', min: 8, worth: 2 },
+  { key: 'bronze', label: 'ブロンズ', min: 6, worth: 1 },
 ];
 
 export function rankOf(achieved) {
@@ -32,7 +32,26 @@ function bestOf(items) {
   return items.length ? rankOf(Math.max.apply(null, items.map(function (t) { return t.achieved; }))) : null;
 }
 
-// 棚に並べる種類ごとの { key, label, best(段階。無ければ null), items(新しい順) }。今は出していない種類のものは、持っているときだけ後ろに足す
+// ★1〜5に要る worth の合計。1日100戦の人でも1種類に10日ほどかかる数にしてある
+export var STAR_STEPS = [5, 20, 50, 100, 200];
+
+// 種類1つ分の★ { stars, left(次の★までの残り), ratio(今の★から次の★までの進み 0〜1) }。5つそろえば left は0
+export function starsOf(items) {
+  var sum = items.reduce(function (n, t) { return n + rankOf(t.achieved).worth; }, 0);
+  var stars = STAR_STEPS.filter(function (n) { return sum >= n; }).length;
+  if (stars === STAR_STEPS.length) return { stars: stars, left: 0, ratio: 1 };
+  var from = stars ? STAR_STEPS[stars - 1] : 0, to = STAR_STEPS[stars];
+  return { stars: stars, left: to - sum, ratio: (sum - from) / (to - from) };
+}
+
+// 段階ごとの個数 { gold, silver, bronze }
+export function countRanks(items) {
+  var out = {};
+  RANKS.forEach(function (r) { out[r.key] = items.filter(function (t) { return rankOf(t.achieved) === r; }).length; });
+  return out;
+}
+
+// 棚に並べる種類ごとの { key, label, best(段階。無ければ null), items(新しい順), counts, star }。今は出していない種類(retired)は、持っているときだけ後ろに足す
 export function trophyShelf(list) {
   var known = {};
   TROPHY_KINDS.forEach(function (k) { known[k.key] = true; });
@@ -40,21 +59,19 @@ export function trophyShelf(list) {
   list.forEach(function (t) { if (!known[t.goal_key]) { known[t.goal_key] = true; extra.push({ key: t.goal_key, label: t.title, retired: true }); } });
   return TROPHY_KINDS.concat(extra).map(function (k) {
     var items = list.filter(function (t) { return t.goal_key === k.key; });
-    return { key: k.key, label: k.label, best: bestOf(items), items: items, retired: !!k.retired };
+    return { key: k.key, label: k.label, best: bestOf(items), items: items, counts: countRanks(items), star: starsOf(items), retired: !!k.retired };
   });
 }
 
-// 今の一番上の段階から次に目指す段階。ゴールドなら null
-export function nextRank(best) {
-  var i = best ? RANKS.indexOf(best) : RANKS.length;
-  return i > 0 ? RANKS[i - 1] : null;
-}
-
-// 獲得を知らせる内容。before はその種類でこれまで一番上の段階(初めてなら null)、count は今回を含む個数
-export function trophyNews(list, t) {
-  var items = list.filter(function (x) { return x.goal_key === t.goal_key && trophyId(x) !== trophyId(t); });
-  var rank = rankOf(t.achieved), before = bestOf(items);
-  return { trophy: t, rank: rank, before: before, promoted: !!before && rank.min > before.min, count: items.length + 1 };
+// 1つの挑戦で続けて獲得した分(got)の知らせ。一番上の段階のものを代表にする。list は got を含まない、これまでの分
+export function trophyNews(list, got) {
+  var before = list.filter(function (x) { return x.goal_key === got[0].goal_key; }), after = before.concat(got);
+  var top = got.reduce(function (a, b) { return b.achieved >= a.achieved ? b : a; });
+  var rank = rankOf(top.achieved), best = bestOf(before), star = starsOf(after);
+  return {
+    trophy: top, rank: rank, before: best, promoted: !!best && rank.min > best.min, count: countRanks(after)[rank.key],
+    others: got.length - 1, star: star, starUp: star.stars > starsOf(before).stars,
+  };
 }
 
 // 挑戦の結果からトロフィーを作る。まだ10戦に届かないか、ブロンズに届かなければ null
@@ -66,7 +83,7 @@ export function trophyFrom(focus, ms, ev) {
   };
 }
 
-// 同じ挑戦かどうか。サーバーの trophyID と同じ項目で比べる
+// 同じ挑戦の同じ周かどうか。サーバーの withTrophy と同じ項目で比べる
 export function trophyId(t) { return JSON.stringify([t.since, t.goal_key, t.ms, t.title]); }
 
 function isTrophy(t) {

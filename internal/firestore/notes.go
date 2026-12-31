@@ -104,7 +104,7 @@ func notesItems(userKey string) (*firestore.CollectionRef, *firestore.Client, er
 func countIn(ctx context.Context, tx *firestore.Transaction, q firestore.Query) (int, error) {
 	res, err := q.NewAggregationQuery().WithCount(countAlias).Transaction(tx).Get(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("count items: %w", err)
+		return 0, fmt.Errorf("count notes: %w", err)
 	}
 	var m map[string]interface{}
 	if err := res.DataTo(&m); err != nil {

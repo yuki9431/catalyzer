@@ -53,6 +53,8 @@ function reanalyzeButton(actions) { return html`<${ReanalyzeButton} actions=${ac
 
 function pullAction(actions) { return actions.pullEnabled ? actions.onReanalyze : null; }
 
+var FOCUS_STORE = { load: loadFocuses, save: saveFocus };
+
 export function Report({ data, userKey, actions }) {
   // 期間・日付指定・対戦形式は試合一覧と共有する1つの状態。連続で更新されても合成されるよう関数形で更新する
   var scopeRef = useState({ period: 'all', customRange: null, mode: 'all' });
@@ -283,7 +285,7 @@ export function Report({ data, userKey, actions }) {
   var count = allMatches ? allMatches.length : null;
   // メモは Report が持つ。書くシートはどの画面からも同じものを開く
   var notes = useNotes(userKey, actions.notes, data);
-  var trophies = useTrophies(userKey, actions.trophies, data, allMatches, loadFocuses);
+  var trophies = useTrophies(userKey, actions.trophies, data, allMatches, FOCUS_STORE);
   function showTrophies() { nav.onNavigate('trophies'); }
   // どの画面でも出す。メモを書いている間は、書き終わるまで待つ
   var popup = !notes.draft && html`<${TrophyPopup} trophies=${trophies} onShowTrophies=${showTrophies} />`;
@@ -299,7 +301,7 @@ export function Report({ data, userKey, actions }) {
       <${PinnedNotes} notes=${notes} myMs=${lastMs} />
       ${modeLabel(mode) && allMatches && allMatches.length && !homeMatches.length
         ? html`<${EmptyMode} scope=${modeLabel(mode)} onReset=${function () { setMode('all'); }} />`
-        : html`<${HomeView} matches=${homeMatches} focusMatches=${allMatches || []} selectedMs=${selectedMs} userKey=${userKey} plan=${homePlan} peerOnly=${peerOnly} onPeerOnly=${setPeerOnly} modeFiltered=${!!modeLabel(mode)} onShowMatches=${showMatches} onShowTrophies=${showTrophies} />`}
+        : html`<${HomeView} matches=${homeMatches} focusMatches=${allMatches || []} selectedMs=${selectedMs} userKey=${userKey} plan=${homePlan} peerOnly=${peerOnly} onPeerOnly=${setPeerOnly} modeFiltered=${!!modeLabel(mode)} onShowMatches=${showMatches} laps=${trophies.laps} />`}
       <${NoteSheet} notes=${notes} choices=${noteChoices} backTo="ホーム" />
       ${popup}
     </${AppShell}>`;
@@ -331,9 +333,9 @@ export function Report({ data, userKey, actions }) {
 
   if (view === 'trophies') {
     var focus = loadFocus(userKey, selectedMs);
-    var result = focus && evaluateGoal(focus.goal, focusTargets(focus, allMatches, selectedMs), TROPHY_MATCHES);
+    var done = focus ? evaluateGoal(focus.goal, focusTargets(focus, allMatches, selectedMs), TROPHY_MATCHES).marks.length : 0;
     var challenge = {
-      current: result && result.marks.length < TROPHY_MATCHES ? focus.title : null, target: selectedMs || '全機体',
+      current: done ? { title: focus.title, done: done } : null, key: focus ? focus.goal.key : null, target: selectedMs || '全機体',
       missionFor: function (key) { return missionFor(key, homeTargets); },
       start: function (m) {
         saveFocus(userKey, selectedMs, Object.assign({ peer: false, since: focusSince(allMatches, new Date()) }, m));

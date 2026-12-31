@@ -372,12 +372,19 @@ export function focusTargets(focus, matches, selectedMs) {
   });
 }
 
-// 終わった挑戦のトロフィー。focuses は機体名('' は全機体)ごとの挑戦中のミッション
-export function earnedTrophies(focuses, matches) {
-  return Object.keys(focuses).map(function (ms) {
-    var f = focuses[ms];
-    return trophyFrom(f, ms, evaluateGoal(f.goal, focusTargets(f, matches, ms), TROPHY_MATCHES));
-  }).filter(Boolean);
+// 終わった周を数え、挑戦を今の周まで進める。{ focus(進めた挑戦。終わった周が無ければ元のまま), trophies(終わった周の分) }。
+// 進めた since を保存するので、後から試合が増えても終わった周の区切りは変わらない
+export function advanceFocus(focus, ms, matches) {
+  var marks = evaluateGoal(focus.goal, focusTargets(focus, matches, ms)).marks;
+  var next = focus, trophies = [];
+  for (var i = 0; i + TROPHY_MATCHES <= marks.length; i += TROPHY_MATCHES) {
+    var lap = marks.slice(i, i + TROPHY_MATCHES);
+    var achieved = lap.filter(function (x) { return x.ok; }).length, until = lap[TROPHY_MATCHES - 1].date;
+    var t = trophyFrom(next, ms, { marks: lap, achieved: achieved });
+    if (t) trophies.push(t);
+    next = Object.assign({}, next, { since: until, laps: (next.laps || 0) + 1, last: { since: next.since, until: until, achieved: achieved } });
+  }
+  return { focus: next, trophies: trophies };
 }
 
 // 保存値などから復元した goal が判定に必要な項目を備えているか
