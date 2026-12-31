@@ -334,7 +334,7 @@ async function runScreen(conn, origin, screen, theme) {
       note = '固定 ' + fx.fixed + 'px 帯 0px';
     }
 
-    await evalJs('Promise.race([new Promise(function(r){setTimeout(r,5000)}),Promise.all([document.fonts.ready].concat(Array.from(document.images).map(function(i){i.loading="eager";return i.complete?1:new Promise(function(r){i.onload=i.onerror=r})})))]).then(function(){window.scrollTo(0,0);return new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r)})})})', true);
+    await evalJs('Promise.race([new Promise(function(r){setTimeout(r,5000)}),Promise.all([document.fonts.ready].concat(Array.from(document.images).map(function(i){i.loading="eager";return i.complete?1:new Promise(function(r){i.onload=i.onerror=r})})))]).then(function(){' + (screen.keepScroll ? '' : 'window.scrollTo(0,0);') + 'return new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r)})})})', true);
 
     var shot = async function () {
       var p = { format: 'png' };
