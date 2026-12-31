@@ -252,3 +252,29 @@ func TestBuildMatchData_GradeByMode(t *testing.T) {
 		}
 	}
 }
+
+func TestReadStaticLists(t *testing.T) {
+	got := readStaticLists("../../data/ms_list.json", "../../data/grade_list.json")
+	if len(got.msNames) == 0 || len(got.msCosts) == 0 || len(got.gradeRanks) == 0 || len(got.grades) == 0 {
+		t.Errorf("空の対応表がある: names=%d costs=%d ranks=%d grades=%d", len(got.msNames), len(got.msCosts), len(got.gradeRanks), len(got.grades))
+	}
+	// 読めなくても止まらず、未登録の階級の検出は行わない(grades が nil)
+	if got := readStaticLists("no-such.json", "no-such.json"); len(got.msNames) != 0 || got.grades != nil {
+		t.Errorf("読めないファイルから対応表ができた: %+v", got)
+	}
+}
+
+func TestBuildMatchData_Region(t *testing.T) {
+	ds := match(time.Date(2026, 7, 4, 21, 0, 0, 0, time.UTC), true)
+	for i, city := range []string{"東京都", "大阪府", "福岡県", ""} {
+		ds[i].PlayerScore.City = city
+	}
+	got := BuildMatchData(ds, nil, nil, time.Time{})
+	if len(got) != 1 {
+		t.Fatalf("got %d matches, want 1", len(got))
+	}
+	m := got[0]
+	if g, want := [4]string{m.Region, m.PartnerRegion, m.Opponent1Region, m.Opponent2Region}, [4]string{"東京都", "大阪府", "福岡県", ""}; g != want {
+		t.Errorf("regions = %q, want %q", g, want)
+	}
+}

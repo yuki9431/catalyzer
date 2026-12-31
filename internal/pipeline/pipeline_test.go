@@ -271,6 +271,45 @@ func TestRunRevokesPasskeyWhenCancelledAfterRegister(t *testing.T) {
 	}
 }
 
+func TestAbortJob(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		before       bool // 中断の前に利用者がキャンセル
+		after        bool // 中断の後に利用者がキャンセル
+		wantStatus   model.JobStatus
+		wantErr      string
+		wantRevoking int
+	}{
+		{"エラーで終わり、パスキーは残す", false, false, model.StatusError, "取得中", 0},
+		{"利用者のキャンセルが先ならキャンセルのまま", true, false, model.StatusCancelled, "", 1},
+		{"利用者のキャンセルが後でもキャンセルにする", false, true, model.StatusCancelled, "", 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fp := &fakePasskeys{result: passkey.Registered}
+			j := NewJob()
+			j.RegisterPasskey = true
+			stubPasskeyRun(t, fp, func(o scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
+				if tt.before {
+					CancelJob(j.ID)
+				}
+				AbortJob(j.ID, "取得中")
+				if tt.after {
+					CancelJob(j.ID)
+				}
+				if o.Context.Err() == nil {
+					t.Error("取得が止まらない")
+				}
+				return nil, nil, scraper.ErrCanceled
+			})
+			Run(j, "u@example.com", "pw")
+			if s := j.Snapshot(); s.Status != tt.wantStatus || s.Error != tt.wantErr || fp.revokeCalls != tt.wantRevoking {
+				t.Errorf("status=%s error=%q revokeCalls=%d", s.Status, s.Error, fp.revokeCalls)
+			}
+		})
+	}
+	AbortJob("存在しない", "取得中")
+}
+
 // スクレイピング成功後(Status は done/error のまま)にキャンセルされても解除する
 func TestRegisterPasskeyRevokesWhenCancelledAfterScrape(t *testing.T) {
 	for _, cancel := range []bool{true, false} {
@@ -323,5 +362,58 @@ func TestRunPassesReloginForSavedJar(t *testing.T) {
 	Run(j, "u@example.com", "pw")
 	if opt.Relogin != nil {
 		t.Error("パスワードログインでは Relogin を渡さない")
+	}
+}
+
+func TestFinishedJobDropsPreliminary(t *testing.T) {
+	finishes := map[model.JobStatus]func(*Job){
+		model.StatusDone:      func(j *Job) { completeJob(j, "結果", false) },
+		model.StatusError:     func(j *Job) { setError(j, "失敗", "detail") },
+		model.StatusCancelled: markCancelled,
+	}
+	for status, finish := range finishes {
+		t.Run(string(status), func(t *testing.T) {
+			j := NewJob()
+			if !setPreliminary(j, "速報") || j.Snapshot().PreliminaryReport != "速報" || j.Snapshot().PreliminaryVersion != 1 {
+				t.Fatalf("実行中は速報を差し替える: %+v", j.Snapshot())
+			}
+			finish(j)
+			if snap := j.Snapshot(); snap.Status != status || snap.PreliminaryReport != "" {
+				t.Errorf("終わったジョブが速報を持ち続けている: status=%s", snap.Status)
+			}
+			// 並行して作っていた速報が、終わった後に届く
+			if setPreliminary(j, "遅れた速報") || j.Snapshot().PreliminaryReport != "" {
+				t.Error("終わった後の速報を書き込んだ")
+			}
+		})
+	}
+}
+
+// 403 の途中保存は公式サイトへの追加の通信が無く、Run を完了まで動かせる
+func TestRunDropsPreliminaryOnCompletion(t *testing.T) {
+	scores := matchWithID(time.Date(2026, 12, 30, 21, 0, 0, 0, time.UTC), true, "m1")
+	j := NewJob()
+	stubPasskeyRun(t, &fakePasskeys{}, func(opt scraper.ScrapingOption) (model.DatedScores, http.CookieJar, error) {
+		opt.OnLoginSuccess()
+		opt.OnBatchReady(scores)
+		for deadline := time.Now().Add(5 * time.Second); j.Snapshot().PreliminaryReport == ""; time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Error("取得中に速報が出ない")
+				break
+			}
+		}
+		return scores, nil, scraper.ErrAccessDenied
+	})
+	Run(j, "u@example.com", "pw")
+
+	snap := j.Snapshot()
+	if snap.Status != model.StatusDone || !snap.LoggedIn || !snap.PartialData {
+		t.Fatalf("途中保存で完了する: status=%s loggedIn=%v partial=%v error=%q", snap.Status, snap.LoggedIn, snap.PartialData, snap.Error)
+	}
+	if !strings.Contains(snap.Report, `"match_id":"m1"`) {
+		t.Errorf("取得した試合が結果に無い: %s", snap.Report)
+	}
+	if snap.PreliminaryReport != "" {
+		t.Error("完了したジョブが速報を持ち続けている")
 	}
 }

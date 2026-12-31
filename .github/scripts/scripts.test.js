@@ -13,6 +13,7 @@ var FAKE = `#!/usr/bin/env bash
 printf '%s\n' "$*" >"$FAKE_ARGS"
 [[ " $* " == *" -refresh=false "* && " $* " == *" -lock=false "* ]] || exit 97
 printf '%s' "$FAKE_OUT"
+printf '%s' "$FAKE_STDERR" >&2
 exit "\${FAKE_EXIT:-0}"
 `;
 
@@ -110,6 +111,55 @@ describe('tofu-plan-summary.sh', () => {
   });
 });
 
+describe('redact-gcp-errors.sh', () => {
+  var ID = 'AVzH-3z_leakedLEAKED0123==';
+  var URL_ = 'https://console.cloud.google.com/iam-admin/troubleshooter;permissions=run.services.get;resource=x;errorId=' + ID;
+
+  it('エラー ID とそれを含む URL を伏せ、権限名は残す', () => {
+    var input = [
+      `Error 403: Permission 'run.services.get' denied on resource (or it may not exist).`,
+      `Troubleshooter: ${URL_}`,
+      `  "error_info_id": "${ID}",`,
+      `{\"m\":\"{\\\"error_info_id\\\": \\\"${ID}\\\"}\"}`,
+      `errorId=${ID}`,
+      `error_info_id: '${ID}'`,
+      'https://cloud.google.com/run/docs/troubleshooting#container-failed-to-start',
+      'https://example.com/docs はそのまま',
+    ].join('\n') + '\n';
+    var r = spawnSync(path.join(DIR, 'redact-gcp-errors.sh'), [], { input, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0);
+    assert.ok(!r.stdout.includes('leaked'), r.stdout);
+    assert.match(r.stdout, /Permission 'run\.services\.get' denied/);
+    assert.match(r.stdout, /https:\/\/example\.com\/docs はそのまま/);
+    assert.match(r.stdout, /docs\/troubleshooting#container-failed-to-start/);
+    assert.strictEqual(r.stdout.split('\n').length, input.split('\n').length);
+  });
+
+  it('tofu の plan の diagnostics にも効く', () => {
+    var r = run({ FAKE_OUT: lines(VERSION, diag('error', `Permission 'storage.buckets.get' denied ${URL_}`)), FAKE_EXIT: '1' });
+    assert.strictEqual(r.code, 1);
+    assert.match(r.log, /\[error\] Permission 'storage\.buckets\.get' denied/);
+    assert.ok(!r.log.includes('leaked'));
+  });
+
+  it('tofu の plan の stderr にも効き、失敗を隠さない', () => {
+    var r = run({ FAKE_OUT: lines(VERSION), FAKE_STDERR: 'Error 403: denied error_info_id: "leaked=="\n', FAKE_EXIT: '1' });
+    assert.strictEqual(r.code, 1);
+    assert.match(r.log, /Error 403: denied/);
+    assert.ok(!r.log.includes('leaked'));
+  });
+
+  it('tofu を直接呼ぶワークフローは init・apply の出力を必ず通し、失敗を隠さない', () => {
+    for (var f of ['infra-ci.yml', 'deploy.yml']) {
+      var src = fs.readFileSync(path.join(DIR, '..', 'workflows', f), 'utf8').replace(/ \\\n\s*/g, ' ');
+      var calls = src.split('\n').filter((l) => /^\s*tofu -chdir/.test(l));
+      assert.ok(calls.length > 0, f);
+      calls.forEach((l) => assert.match(l, /2>&1 \| \.github\/scripts\/redact-gcp-errors\.sh$/, f));
+      src.split(/^ {6}- /m).filter((step) => step.includes('redact-gcp-errors')).forEach((step) => assert.match(step, /set -o pipefail/, f));
+    }
+  });
+});
+
 describe('mask-gcp-ids.sh', () => {
   function mask(env) {
     return spawnSync(path.join(DIR, 'mask-gcp-ids.sh'), [], { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' });
@@ -181,7 +231,7 @@ describe('image-tag.sh', () => {
     later.forEach((over) => { if (typeof over === 'function') return over(root); write(root, over); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'next'); });
     var bin = fs.mkdtempSync(path.join(os.tmpdir(), 'bin-'));
     fs.writeFileSync(path.join(bin, 'gcloud'), '#!/usr/bin/env bash\necho "$*" >>"$FAKE_GCLOUD_ARGS"\n[ -n "$FAKE_ONLY" ] && [[ "$*" == *":$FAKE_ONLY" ]] && exit 0\nprintf "%s" "$FAKE_ERR" >&2\nexit "${FAKE_CODE:-0}"\n', { mode: 0o755 });
-    fs.writeFileSync(path.join(bin, 'tofu'), '#!/usr/bin/env bash\n[ "$TF_VAR_env $*" = "stg -chdir=infra/app show -json" ] || exit 97\nprintf "%s" "$FAKE_STATE"\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'tofu'), '#!/usr/bin/env bash\n[ "$TF_VAR_env $*" = "stg -chdir=infra/app show -json" ] || exit 97\n[ -n "$FAKE_TOFU_ERR" ] && { echo "$FAKE_TOFU_ERR" >&2; exit 1; }\nprintf "%s" "$FAKE_STATE"\n', { mode: 0o755 });
     var log = path.join(bin, 'args');
     var r = spawnSync(path.join(DIR, 'image-tag.sh'), args, {
       cwd: root, encoding: 'utf8',
@@ -243,6 +293,16 @@ describe('image-tag.sh', () => {
     assert.strictEqual(r.out, RUNNING);
   });
 
+  it('gcloud と tofu の失敗のエラー ID を伏せる(#614)', () => {
+    var err = 'Error 403: denied error_info_id: "AVzLEAKED=="';
+    [['resolve', { FAKE_CODE: '1', FAKE_ERR: err }], ['deployed', { FAKE_TOFU_ERR: err }]].forEach(([cmd, fake]) => {
+      var r = tag(SRC, [cmd, 'stg'], fake);
+      assert.strictEqual(r.code, 1, cmd);
+      assert.match(r.err, /Error 403: denied/, cmd);
+      assert.ok(!r.err.includes('LEAKED'), r.err);
+    });
+  });
+
   it('Dockerfile が無ければ失敗する', () => {
     var { Dockerfile, ...rest } = SRC;
     for (var args of [['key'], ['resolve', 'stg']]) {
@@ -265,6 +325,44 @@ describe('image-tag.sh', () => {
       assert.strictEqual(r.code, 1, bad);
       assert.strictEqual(r.out, '');
       assert.ok(!r.err.includes(SECRET));
+    }
+  });
+});
+
+describe('no-deploy-label.sh', () => {
+  // 偽の gh。URL ごとに FAKE_* の値を返し、FAIL に一致する URL は失敗させる
+  function label(env) {
+    var bin = fs.mkdtempSync(path.join(os.tmpdir(), 'bin-'));
+    fs.writeFileSync(path.join(bin, 'gh'), `#!/usr/bin/env bash
+[ -n "\${FAIL:-}" ] && [[ $2 == $FAIL ]] && exit 1
+case $2 in
+  repos/o/r/commits/abc) printf '%s\n' "$SUBJECT" ;;
+  repos/o/r/commits/abc/pulls) printf '%s' "\${PULL:-}" ;;
+  repos/o/r/issues/*/labels) [ "$2" = "repos/o/r/issues/$LABELED/labels" ] && printf 'bug\nno-deploy\n'; exit 0 ;;
+  *) exit 97 ;;
+esac
+`, { mode: 0o755 });
+    var r = spawnSync(path.join(DIR, 'no-deploy-label.sh'), ['o/r', 'abc'], {
+      env: { ...process.env, PATH: bin + ':' + process.env.PATH, LABELED: '529', ...env }, encoding: 'utf8',
+    });
+    fs.rmSync(bin, { recursive: true, force: true });
+    return { code: r.status, out: r.stdout.trim(), err: r.stderr };
+  }
+
+  it('マージ・squash・API の順に PR 番号を引き、その PR のラベルで判定する', () => {
+    assert.strictEqual(label({ SUBJECT: 'Merge pull request #529 from o/fix (#520)' }).out, 'no-deploy=true');
+    assert.strictEqual(label({ SUBJECT: '#520 の直し(#520) (#529)' }).out, 'no-deploy=true');
+    assert.strictEqual(label({ SUBJECT: 'fix: (#520) を直す', PULL: '529' }).out, 'no-deploy=true');
+    assert.strictEqual(label({ SUBJECT: 'Merge pull request #530 from o/fix' }).out, 'no-deploy=false');
+    assert.strictEqual(label({ SUBJECT: '直接の push' }).out, 'no-deploy=false');
+  });
+
+  it('API が失敗したら判定を出さず、エラーを見せて止める', () => {
+    for (var fail of ['*/commits/abc', '*/pulls', '*/labels']) {
+      var r = label({ SUBJECT: fail === '*/pulls' ? 'x' : 'Merge pull request #529 from o/fix', FAIL: fail });
+      assert.strictEqual(r.code, 1, fail);
+      assert.strictEqual(r.out, '', fail);
+      assert.match(r.err, /^::error::/, fail);
     }
   });
 });
@@ -316,7 +414,17 @@ describe('必須チェックのジョブ', () => {
       assert.ok(!/^ {4}paths(-ignore)?:/m.test(src), f);
       for (var name of names) {
         var job = src.split(new RegExp('^ {2}' + name + ':\\n', 'm'))[1].split(/^ {2}\S/m)[0];
-        assert.ok(!/^ {4}(if|needs):/m.test(job), f + ' ' + name);
+        // needs を使うジョブは always() で必ず動かし、前のジョブの成功を自分で確かめる
+        var needs = /^ {4}needs: ([\w-]+)$/m.exec(job);
+        assert.strictEqual(!!needs, /^ {4}needs:/m.test(job), f + ' ' + name + ': needs は1つだけ');
+        if (needs) {
+          assert.match(job, /^ {4}if: \$\{\{ always\(\) \}\}$/m, f + ' ' + name);
+          var last = job.trimEnd().split(/^ {6}- /m).pop().trim();
+          assert.strictEqual(last, 'name: Require all screens\n        env:\n          RESULT: ${{ needs.' + needs[1] + '.result }}\n        run: test "$RESULT" = success');
+          var before = src.split(new RegExp('^ {2}' + needs[1] + ':\\n', 'm'))[1].split(/^ {2}\S/m)[0];
+          assert.ok(!/continue-on-error/.test(before), f + ' ' + needs[1]);
+          assert.ok(!/^ {4}continue-on-error/m.test(job), f + ' ' + name);
+        } else assert.ok(!/^ {4}if:/m.test(job), f + ' ' + name);
       }
     }
   });

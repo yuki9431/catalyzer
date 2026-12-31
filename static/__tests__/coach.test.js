@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeActionPlan, evaluateGoal, focusSince, isValidGoal } from '../analysis/coach.js';
+import { computeActionPlan, evaluateGoal, focusSince, focusTargets, isValidGoal, computePeerPlan, splitByGoal, missionFor, advanceFocus } from '../analysis/coach.js';
+import { TROPHY_KINDS } from '../lib/trophies.js';
 import { goalPattern, testPattern } from '../analysis/patterns.js';
 
 function makeMatch(overrides) {
@@ -31,6 +32,13 @@ function dateAt(i) {
   return '2025-06-' + String(day).padStart(2, '0') + ' 20:0' + min;
 }
 
+// 覚醒中に撃墜された(bad)/覚醒が終わってから撃墜された試合。1機目の覚醒はどちらも使えている
+function burstDeathMatch(i, bad, win, overrides) {
+  return makeMatch(Object.assign({ date: dateAt(i), win: win, actions: [
+    { action: 'exbst-f', action_start_sec: 30, action_end_sec: bad ? 60 : 40 }, { action: 'death', action_start_sec: 60 },
+  ] }, overrides));
+}
+
 function keys(plan) { return plan.actions.map(function (a) { return a.key; }); }
 
 describe('computeActionPlan', function () {
@@ -54,26 +62,21 @@ describe('computeActionPlan', function () {
     assert.deepEqual(plan.actions, []);
   });
 
-  it('flags cost-over deaths for a 3000 cost MS', function () {
+  it('コストオーバーは勝敗がルールで決まるのでミッションに出さない(#525)', function () {
     var ms = [];
-    for (var i = 0; i < 20; i++) {
-      // 6試合は2落ち(負け)、残りは1落ちで勝ち7割
-      var fatal = i < 6;
-      ms.push(makeMatch({ date: dateAt(i), deaths: fatal ? 2 : 1, win: fatal ? false : i % 10 !== 9 }));
-    }
-    var plan = computeActionPlan(ms);
-    var death = plan.actions.find(function (a) { return a.key === 'deaths'; });
-    assert.ok(death, 'deaths action expected');
-    assert.equal(death.title, '被撃墜を1回以内に抑える');
-    assert.match(death.detail, /^2回以上撃墜された試合は20戦中6戦（勝率0%）。/);
-    // 20戦12勝。2回撃墜の6戦がそれ以外(14戦12勝)並みに勝てれば約17.1勝
-    assert.deepEqual([death.total, death.bad_win_rate, death.good_win_rate], [20, 0, 86]);
-    assert.equal(death.win_rate_from, 60);
-    assert.equal(death.win_rate_to, 85.7);
-    // 影響度は全体勝率の見込み上昇 % で、見込み勝率の上がり幅と一致する
-    assert.equal(death.impact, 25.7);
-    assert.equal(death.level, 'high');
-    assert.equal(Math.round((death.win_rate_to - death.win_rate_from) * 10) / 10, death.impact);
+    for (var i = 0; i < 20; i++) ms.push(makeMatch({ date: dateAt(i), deaths: i < 6 ? 2 : 1, win: i >= 6 }));
+    assert.deepEqual(keys(computeActionPlan(ms)), []);
+  });
+
+  it('影響度は全体勝率の見込み上昇 % で、見込み勝率の上がり幅と一致する', function () {
+    // 20戦12勝。覚醒中に撃墜された6戦(全敗)がそれ以外(14戦12勝)並みに勝てれば約17.1勝
+    var ms = [];
+    for (var i = 0; i < 20; i++) ms.push(burstDeathMatch(i, i < 6, i < 6 ? false : i % 10 !== 9));
+    var a = computeActionPlan(ms).actions.find(function (x) { return x.key === 'burst_death'; });
+    assert.ok(a, 'burst_death action expected');
+    assert.match(a.detail, /^覚醒中に撃墜された試合は20戦中6戦（勝率0%）。/);
+    assert.deepEqual([a.total, a.bad_win_rate, a.good_win_rate], [20, 0, 86]);
+    assert.deepEqual([a.win_rate_from, a.win_rate_to, a.impact, a.level], [60, 85.7, 25.7, 'high']);
   });
 
   it('flags first-fall when it loses more than second-fall', function () {
@@ -114,15 +117,6 @@ describe('computeActionPlan', function () {
     var burst = plan.actions.find(function (x) { return x.key === 'burst'; });
     assert.ok(burst, 'burst action expected');
     assert.match(burst.detail, /^覚醒を使う前に撃墜された試合は20戦中10戦/);
-  });
-
-  it('omits the death-count mission when costs are mixed', function () {
-    var ms = [];
-    for (var i = 0; i < 20; i++) {
-      var fatal = i < 6;
-      ms.push(makeMatch({ date: dateAt(i), ms_cost: i % 2 ? 3000 : 2000, deaths: fatal ? 3 : 1, win: !fatal }));
-    }
-    assert.equal(keys(computeActionPlan(ms)).indexOf('deaths'), -1);
   });
 
   it('flags consecutive falls within 15 seconds', function () {
@@ -195,6 +189,22 @@ describe('computeActionPlan', function () {
     assert.deepEqual(plan.after_streak, { streak: 3, total: 25, matches: 6, win_rate: 0, other_win_rate: 53 });
   });
 
+  it('連敗は朝5時区切りの日で数える(0時では切れず、5時で切れる)', function () {
+    function matchesAfter(time) {
+      var ms = [];
+      for (var d = 1; d <= 5; d++) {
+        var day = '2026-06-' + String(d * 2).padStart(2, '0'), next = '2026-06-' + String(d * 2 + 1).padStart(2, '0');
+        ['23:30', '23:40', '23:50'].forEach(function (t) { ms.push(makeMatch({ date: day + ' ' + t, win: false })); });
+        ms.push(makeMatch({ date: next + ' ' + time, win: false }), makeMatch({ date: next + ' 12:00', win: true }), makeMatch({ date: next + ' 12:10', win: true }));
+      }
+      var s = computeActionPlan(ms).after_streak;
+      return s && s.matches;
+    }
+    assert.equal(matchesAfter('00:10'), 5);
+    assert.equal(matchesAfter('04:59'), 5);
+    assert.equal(matchesAfter('05:00'), null);
+  });
+
   it('returns all actions sorted by impact', function () {
     var ms = [];
     for (var i = 0; i < 40; i++) {
@@ -209,7 +219,7 @@ describe('computeActionPlan', function () {
       }));
     }
     var plan = computeActionPlan(ms);
-    assert.deepEqual(keys(plan).slice().sort(), ['deaths', 'dmg_given', 'dmg_taken']);
+    assert.deepEqual(keys(plan).slice().sort(), ['dmg_given', 'dmg_taken']);
     for (var j = 1; j < plan.actions.length; j++) {
       assert.ok(plan.actions[j - 1].impact >= plan.actions[j].impact);
     }
@@ -235,14 +245,14 @@ describe('computeActionPlan', function () {
   });
 
   it('discounts outcome metrics (damage) relative to behavioral ones', function () {
-    // 被ダメ超過と2落ちが同じ試合で起きる場合、同じ勝率差でも耐久管理(deaths)が上位に来る
+    // 被ダメ超過と覚醒中の撃墜が同じ試合で起きる場合、同じ勝率差でも行動の側(burst_death)が上位に来る
     var ms = [];
     for (var i = 0; i < 30; i++) {
       var bad = i % 3 === 0;
-      ms.push(makeMatch({ date: dateAt(i), win: !bad, deaths: bad ? 2 : 1, dmg_taken: bad ? 1200 : 700 }));
+      ms.push(burstDeathMatch(i, bad, !bad, { dmg_taken: bad ? 1200 : 700 }));
     }
     var plan = computeActionPlan(ms);
-    var death = plan.actions.find(function (a) { return a.key === 'deaths'; });
+    var death = plan.actions.find(function (a) { return a.key === 'burst_death'; });
     var taken = plan.actions.find(function (a) { return a.key === 'dmg_taken'; });
     assert.ok(death && taken);
     assert.ok(Math.abs(taken.impact - death.impact / 2) <= 0.1);
@@ -341,25 +351,25 @@ describe('evaluateGoal', function () {
 });
 
 describe('computeActionPlan thresholds', function () {
-  function deathsPlan(badWins, goodWins, goodTotal) {
+  function burstDeathPlan(badWins, goodWins, goodTotal) {
     var ms = [];
-    for (var i = 0; i < 4; i++) ms.push(makeMatch({ date: dateAt(i), deaths: 2, win: i < badWins }));
-    for (var j = 0; j < goodTotal; j++) ms.push(makeMatch({ date: dateAt(4 + j), deaths: 1, win: j < goodWins }));
+    for (var i = 0; i < 4; i++) ms.push(burstDeathMatch(i, true, i < badWins));
+    for (var j = 0; j < goodTotal; j++) ms.push(burstDeathMatch(4 + j, false, j < goodWins));
     return computeActionPlan(ms);
   }
 
   it('adopts a gap of exactly 8pt and rejects a smaller one', function () {
     // bad 4戦2勝(50%) / good 50戦29勝(58%) → 差8pt
-    assert.ok(keys(deathsPlan(2, 29, 50)).indexOf('deaths') >= 0);
+    assert.ok(keys(burstDeathPlan(2, 29, 50)).indexOf('burst_death') >= 0);
     // good 7戦4勝(57.1%) → 差7.1pt
-    assert.equal(keys(deathsPlan(2, 4, 7)).indexOf('deaths'), -1);
+    assert.equal(keys(burstDeathPlan(2, 4, 7)).indexOf('burst_death'), -1);
   });
 
   it('requires at least 4 matches on each side', function () {
     var ms = [];
-    for (var i = 0; i < 3; i++) ms.push(makeMatch({ date: dateAt(i), deaths: 2, win: false }));
-    for (var j = 0; j < 17; j++) ms.push(makeMatch({ date: dateAt(3 + j), deaths: 1, win: true }));
-    assert.equal(keys(computeActionPlan(ms)).indexOf('deaths'), -1);
+    for (var i = 0; i < 3; i++) ms.push(burstDeathMatch(i, true, false));
+    for (var j = 0; j < 17; j++) ms.push(burstDeathMatch(3 + j, false, true));
+    assert.equal(keys(computeActionPlan(ms)).indexOf('burst_death'), -1);
   });
 
   it('uses all matches as the impact denominator even when a mission covers a subset', function () {
@@ -481,12 +491,118 @@ describe('burst-endgame missions', function () {
 });
 
 describe('focusSince', function () {
-  it('最新の試合日時を返す（10戦を超えて貯まった試合も次の10戦に持ち越さない）', function () {
-    var ms = [{ date: '2026/11/01 10:00' }, { date: '2026/11/03 21:30' }, { date: '2026/11/02 12:00' }];
-    assert.equal(focusSince(ms), '2026/11/03 21:30');
+  var NOW = new Date('2026-11-03T21:00:00+09:00');
+  it('挑戦を始めた時刻(JST)を起点にし、まだ取り込んでいない過去の試合を数えない', function () {
+    assert.equal(focusSince([makeMatch({ date: '2026-11-03 19:30' })], NOW), '2026-11-03 21:00');
+    assert.equal(focusSince([], NOW), '2026-11-03 21:00');
+    assert.equal(focusSince(null, NOW), '2026-11-03 21:00');
   });
-  it('試合が無ければ空文字（全試合が対象）', function () {
-    assert.equal(focusSince([]), '');
-    assert.equal(focusSince(null), '');
+  it('端末の時計が遅れていれば、最新の試合を起点にする', function () {
+    assert.equal(focusSince([makeMatch({ date: '2026-11-03 21:30' }), makeMatch({ date: '2026-11-03 20:00' })], NOW), '2026-11-03 21:30');
+  });
+});
+
+describe('同階級以上の試合だけの診断', function () {
+  function act(t) { return { action: t[0], action_start_sec: t[1], action_end_sec: t[2] || 0 }; }
+  function make(peer, n, wins, over) {
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(makeMatch(Object.assign({ date: dateAt(i), win: i < wins, grade: 35, opponent1_grade: peer ? 36 : 20, opponent2_grade: 35 }, over)));
+    return out;
+  }
+  var FIRST = { actions: [act(['death', 30])], partner_actions: [act(['death', 60])] };
+  var SECOND = { actions: [act(['exbst-f', 40, 50]), act(['death', 90])], partner_actions: [act(['death', 60])] };
+  var NONE = { deaths: 0, actions: [act(['exbst-f', 40, 50])], partner_actions: [act(['death', 60])] };
+  function plan(lower) { return computePeerPlan(make(true, 20, 4, FIRST).concat(make(true, 20, 16, SECOND), lower)); }
+  function mark(p, key) { return p.actions.find(function (a) { return a.key === key; }).small_gap_lower; }
+
+  it('goal の分け方は、診断の候補と同じ件数になる', function () {
+    var ms = make(true, 20, 4, FIRST).concat(make(true, 20, 16, SECOND), make(true, 10, 10, NONE));
+    var p = computeActionPlan(ms);
+    assert.ok(p.actions.length >= 2);
+    p.actions.forEach(function (a) {
+      var s = splitByGoal(a.goal, ms);
+      assert.deepEqual([s.bad.length, s.bad.length + s.good.length], [a.unachieved, a.total], a.key);
+    });
+  });
+  it('階級が下の相手との試合で差が小さければ印を付ける。撃墜されなかった試合は比べる側に混ぜない', function () {
+    var p = plan(make(false, 20, 14, FIRST).concat(make(false, 20, 14, SECOND), make(false, 20, 20, NONE)));
+    assert.equal(p.matches, 40);
+    ['fall_order', 'burst'].forEach(function (k) { assert.deepEqual(mark(p, k), { matches: 40, bad_win_rate: 70, good_win_rate: 70 }, k); });
+  });
+  it('階級が下の相手との試合でも差が大きい・逆転している・試合が少ないなら印を付けない', function () {
+    [[4, 16, 20], [18, 6, 20], [10, 11, 20], [5, 5, 9]].forEach(function (c) {
+      var p = plan(make(false, c[2], c[0], FIRST).concat(make(false, c[2], c[1], SECOND)));
+      assert.equal(mark(p, 'fall_order'), undefined, String(c));
+    });
+  });
+  it('間の階級が下の相手との試合を飛ばして連敗と数えない', function () {
+    assert.equal(plan([]).after_streak, null);
+    assert.equal(computePeerPlan([]).insufficient, true);
+  });
+  it('挑戦中の判定は、peer で始めたら同階級以上だけ、古い保存値なら全試合を数える', function () {
+    var ms = make(true, 4, 0).concat(make(false, 4, 0), make(true, 4, 0, { ms: 'ザク' }), [makeMatch({ date: dateAt(3) })]);
+    var count = function (f, sel) { return focusTargets(Object.assign({ since: dateAt(0) }, f), ms, sel).length; };
+    assert.deepEqual([count({ peer: true }), count({ peer: true }, 'ザク'), count({}), count({ peer: false }, 'ザク')], [6, 3, 10, 3]);
+  });
+});
+
+describe('missionFor', function () {
+  var ms = Array.from({ length: 20 }, function (_, i) { return makeMatch({ date: dateAt(i), win: i % 2 === 0, dmg_given: i % 2 ? 900 : 1220, dmg_taken: 1000, ex_dmg: 200, bursts: 2, actions: [{ action: 'exbst-f', action_start_sec: 40, action_end_sec: 50 }] }); });
+  it('棚の全種類で、判定できる goal と名前・達成条件を作る', function () {
+    TROPHY_KINDS.forEach(function (k) {
+      var m = missionFor(k.key, ms);
+      assert.ok(m && isValidGoal(m.goal) && m.title && m.condition, k.key);
+      assert.equal(m.goal.key, k.key);
+    });
+    assert.deepEqual(missionFor('dmg_given', ms).goal, { key: 'dmg_given', line: 1200 });
+  });
+  it('勝ち試合が足りず目標の数値を決められない種類は null', function () {
+    assert.deepEqual(['burst_count', 'ex_dmg', 'dmg_taken', 'dmg_given'].map(function (k) { return missionFor(k, []); }), [null, null, null, null]);
+    assert.equal(missionFor('burst', []).title, '1機目で覚醒する');
+    assert.equal(missionFor('deaths', ms), null, '今は出していない種類');
+  });
+  it('診断と同じ種類なら、名前と goal も同じになる', function () {
+    var plan = computeActionPlan(ms.map(function (m, i) { return Object.assign({}, m, { dmg_given: m.win ? 1220 + i * 20 : 900 }); }));
+    assert.ok(plan.actions.length > 0);
+    plan.actions.forEach(function (a) {
+      var m = missionFor(a.key, ms.map(function (x, i) { return Object.assign({}, x, { dmg_given: x.win ? 1220 + i * 20 : 900 }); }));
+      assert.deepEqual([m.goal, m.title, m.condition], [a.goal, a.title, a.condition]);
+    });
+  });
+});
+
+describe('advanceFocus', function () {
+  function focus(over) { return Object.assign({ goal: { key: 'dmg_given', line: 1000 }, title: '与ダメ1000以上を取る', since: dateAt(0), laps: 0 }, over); }
+  // oks は試合ごとの達成。1戦目は dateAt(1)
+  function played(oks, ms) { return oks.map(function (ok, i) { return makeMatch({ date: dateAt(i + 1), ms: ms || 'ザク', dmg_given: ok ? 1200 : 500 }); }); }
+  function lap(n) { return Array.from({ length: 10 }, function (_, i) { return i < n; }); }
+  it('10戦ごとに周を区切り、6戦以上達成した周だけトロフィーにして、残りを次の周に数える', function () {
+    var ms = played(lap(8).concat(lap(5), lap(10), [true, false]));
+    var f = focus(), r = advanceFocus(f, '', ms);
+    assert.deepEqual(r.trophies.map(function (t) { return [t.since, t.completed, t.achieved]; }), [[dateAt(0), dateAt(10), 8], [dateAt(20), dateAt(30), 10]]);
+    assert.deepEqual([r.focus.since, r.focus.laps], [dateAt(30), 3]);
+    assert.equal(evaluateGoal(r.focus.goal, focusTargets(r.focus, ms, ''), 10).marks.length, 2);
+    assert.equal(f.laps, 0, '元の挑戦は書き換えない');
+  });
+  it('進めた後にもう一度見ても、同じ周を数え直さない', function () {
+    var ms = played(lap(8).concat([true])), f = advanceFocus(focus(), '', ms).focus;
+    var again = advanceFocus(f, '', ms);
+    assert.equal(again.focus, f);
+    assert.deepEqual(again.trophies, []);
+  });
+  it('10戦で終わりだった頃の挑戦は、最初の10戦だけを数えて最新の試合から始め直す', function () {
+    var ms = played(lap(8).concat(lap(10), lap(10), [true])), old = focus();
+    delete old.laps;
+    var r = advanceFocus(old, '', ms);
+    assert.deepEqual(r.trophies.map(function (t) { return t.achieved; }), [8]);
+    assert.deepEqual([r.focus.laps, r.focus.since], [1, dateAt(31)]);
+    var running = advanceFocus(old, '', ms.slice(0, 9));
+    assert.equal(running.focus, old, '途中なら今までどおり数え続ける');
+  });
+  it('機体を選んだ挑戦は、その機体の試合だけを数える', function () {
+    var ms = played(lap(10), 'ザク');
+    assert.equal(advanceFocus(focus(), 'ザク', ms).trophies[0].ms, 'ザク');
+    var g = focus();
+    assert.equal(advanceFocus(g, 'ジム', ms).focus, g);
   });
 });

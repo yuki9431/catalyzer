@@ -1,6 +1,6 @@
 import { html } from '../../htm-preact-standalone.js';
 import { bestWorstHour, burstKpi, enemyKpi, partnerKpi } from '../../analysis/stats.js';
-import { num, pct, wrMark, wrTone } from '../../lib/format.js';
+import { countOf, num, pct, ratio, wrMark, wrTone } from '../../lib/format.js';
 import { Summary } from '../parts.js';
 
 // 非勝率系の tone。大きいほど良い(higher)かどうかで great/terrible を good/bad に写す
@@ -22,10 +22,10 @@ function overview(basic) {
   return {
     hero: { label: '勝率', value: num(basic.win_rate, 1), unit: '%', aside: basic.wins + '勝 ' + basic.losses + '敗' },
     items: [
-      item('平均与ダメージ', num(basic.avg_dmg_given), '目安 1100 以上', tone(basic.avg_dmg_given, 1100, 700, true)),
-      item('平均被ダメージ', num(basic.avg_dmg_taken), '目安 700 以下', tone(basic.avg_dmg_taken, 700, 900, false)),
+      item('平均与ダメ', num(basic.avg_dmg_given), '目安 1100 以上', tone(basic.avg_dmg_given, 1100, 700, true)),
+      item('平均被ダメ', num(basic.avg_dmg_taken), '目安 700 以下', tone(basic.avg_dmg_taken, 700, 900, false)),
       item('与被ダメ比', num(basic.dmg_efficiency, 2), '目安 1.20 以上', tone(basic.dmg_efficiency, 1.2, 0.8, true)),
-      item('平均EXダメージ', num(basic.avg_ex_dmg), '目安 200 以上', tone(basic.avg_ex_dmg, 200, 100, true)),
+      item('平均EXダメ', num(basic.avg_ex_dmg), '目安 200 以上', tone(basic.avg_ex_dmg, 200, 100, true)),
     ],
   };
 }
@@ -33,15 +33,15 @@ function overview(basic) {
 function playstyle(basic, fd) {
   var fo = fd.fall_order, dc = fd.dmg_contribution;
   var ff = fo && fo.first_fall, nf = fo && fo.no_fall;
-  var hero = { label: '先落ち率', value: fo ? num(ff.rate, 1) : '-', unit: fo ? '%' : null };
-  if (fo) hero.aside = ff.count + ' / ' + fo.total + '試合';
+  var hero = { label: '先落ちした試合', value: fo ? String(ff.count) : '-', unit: fo ? '試合' : null };
+  if (fo) hero.aside = fo.total + '試合中';
   if (ff && ff.count > 0) hero.note = '先落ちした試合の勝率 ' + pct(ff.win_rate);
   return {
     hero: hero,
     items: [
       wrItem('0落ち時の勝率', nf && nf.win_rate, nf && nf.count, nf && nf.count + '試合'),
-      item('ダメージ貢献率', dc ? pct(dc.avg_contribution) : '-', 'チーム与ダメに占める割合'),
-      item('勝利時の貢献率', dc ? pct(dc.avg_win_contribution) : '-'),
+      item('ダメージ貢献率', dc ? ratio(dc.avg_contribution) : '-', 'チームの与ダメを1とした自分の分'),
+      item('勝利時の貢献率', dc ? ratio(dc.avg_win_contribution) : '-'),
       item('K/D比', num(basic.kd_ratio, 2), '目安 1.20 以上', tone(basic.kd_ratio, 1.2, 0.8, true)),
     ],
   };
@@ -52,9 +52,9 @@ function burst(basic, fd) {
   return {
     hero: { label: '平均覚醒回数', value: basic.avg_bursts != null ? num(basic.avg_bursts, 2) : '-', unit: basic.avg_bursts != null ? '回' : null, aside: '1試合あたり' },
     items: [
-      item('2回覚醒した割合', pct(bk.rate2), bk.matches2 != null ? bk.matches2 + '試合' : null),
+      item('2回覚醒した試合', countOf(bk.matches2, bk.total)),
       wrItem('2回覚醒時の勝率', bk.winRate2, bk.matches2),
-      item('覚醒しなかった割合', pct(bk.rate0), bk.matches0 != null ? bk.matches0 + '試合' : null),
+      item('覚醒しなかった試合', countOf(bk.matches0, bk.total)),
       wrItem('覚醒しなかった時の勝率', bk.winRate0, bk.matches0),
     ],
   };

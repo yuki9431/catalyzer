@@ -6,6 +6,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -17,6 +18,7 @@ var (
 	encryptionKey []byte
 	keyOnce       sync.Once
 	keyEnabled    bool
+	keyErr        error
 )
 
 func initKey() {
@@ -24,18 +26,25 @@ func initKey() {
 	if keyHex == "" {
 		return
 	}
+	// hex のエラーは不正な文字(鍵の一部)を含むため、内容は出さない
 	key, err := hex.DecodeString(keyHex)
 	if err != nil {
-		log.Printf("[WARN] SESSION_ENCRYPTION_KEY: invalid hex encoding")
+		keyErr = errors.New("SESSION_ENCRYPTION_KEY: invalid hex encoding")
 		return
 	}
 	if len(key) != 32 {
-		log.Printf("[WARN] SESSION_ENCRYPTION_KEY: must be 32 bytes (64 hex chars), got %d bytes", len(key))
+		keyErr = fmt.Errorf("SESSION_ENCRYPTION_KEY: must be 32 bytes (64 hex chars), got %d bytes", len(key))
 		return
 	}
 	encryptionKey = key
 	keyEnabled = true
 	log.Printf("[INFO] Session encryption enabled")
+}
+
+// CheckKey は SESSION_ENCRYPTION_KEY が設定されているのに不正なときエラーを返す。未設定・空(機能無効)は nil
+func CheckKey() error {
+	keyOnce.Do(initKey)
+	return keyErr
 }
 
 // Enabled はセッション暗号化が有効かどうかを返す。

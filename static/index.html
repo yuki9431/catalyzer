@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0e141b">
+  <meta name="color-scheme" content="dark">
   <script src="theme-init.js"></script>
   <title>catalyzer</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -22,7 +23,6 @@
   <link rel="stylesheet" href="styles/topbar.css">
   <link rel="stylesheet" href="styles/report.css">
   <link rel="stylesheet" href="styles/report-table.css">
-  <link rel="stylesheet" href="styles/share.css">
   <link rel="stylesheet" href="styles/period.css">
   <link rel="stylesheet" href="styles/shell.css">
   <link rel="stylesheet" href="styles/filters.css">
@@ -50,15 +50,16 @@
       </div>
       <div class="form-group remember-group">
         <label class="remember-label" data-ui="remember-label">
-          <input type="checkbox" id="remember" name="remember">
+          <input type="checkbox" id="remember" name="remember" checked>
           <span class="remember-check"></span>
           <span>ログイン状態を保持する（30日間）</span>
         </label>
+        <p class="note">ほかの人も使う端末では、チェックを外してください。</p>
         <details class="remember-info" data-ui="remember-info">
           <summary>保持すると何が保存されますか</summary>
           <ul>
             <li>ログイン情報（セッション）を暗号化してサーバーに保存します。パスワードは保存しません。</li>
-            <li>次回からパスワードを入力せずに最新の戦績を取得できます。</li>
+            <li>次回からパスワードを入力せずに最新の戦績を取り込めます。</li>
             <li>30日間開かないと期限が切れ、再ログインが必要です。「その他」のログアウトでいつでも削除できます。</li>
           </ul>
         </details>
@@ -80,14 +81,14 @@
         </details>
       </div>
       <button type="submit" id="analyzeBtn">分析を始める</button>
-      <p class="note">公式サイトから直近30日分の戦績を取得して分析します。初回は全データを取得するため5〜10分ほどかかりますが、2回目以降は前回からの差分のみ取得するため短時間で完了します。</p>
+      <p class="note">ガンダムモバイルから直近30日分の戦績を取り込んで分析します。初回は全部を取り込むため5〜10分ほどかかりますが、2回目からは前の取り込みからの差分だけなので、短い時間で終わります。</p>
     </form>
 
     <div class="status" id="status" style="display:none;">
       <span class="spinner"></span>
       <span id="statusText">準備中...</span>
       <div class="progress-wrap" id="progressWrap" style="display:none;">
-        <div class="progress-bar" id="progressBar" role="progressbar" aria-label="取得の進み具合" aria-valuemin="0" aria-valuemax="100"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="progress-bar" id="progressBar" role="progressbar" aria-label="取り込みの進み具合" aria-valuemin="0" aria-valuemax="100"><div class="progress-fill" id="progressFill"></div></div>
         <div class="progress-label"><span id="progressPct"></span><span id="progressCount"></span></div>
       </div>
       <div id="statusSteps"></div>

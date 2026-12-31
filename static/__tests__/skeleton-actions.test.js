@@ -79,6 +79,12 @@ describe('Skeleton', () => {
     assert.deepStrictEqual(r.bad, []);
   });
 
+  it('全ての <${MoreView} 呼び出しに onGuide が付く(未注入だと使い方の行で TypeError になる)', () => {
+    var r = missingAttr('MoreView', 'onGuide');
+    assert.ok(r.found >= 2);
+    assert.deepStrictEqual(r.bad, []);
+  });
+
   it('全ての <${NotesView} 呼び出しに notes が付く', () => {
     var r = missingAttr('NotesView', 'notes');
     assert.ok(r.found >= 1);

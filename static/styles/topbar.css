@@ -22,6 +22,8 @@
 .controls-reanalyze::before { content: ''; position: absolute; inset: 5px 0; z-index: -1; border: 1px solid var(--line); border-radius: 8px; } /* 枠はチップと同じく上下5px内側に描く */
 .controls-reanalyze:hover { background: none; }
 .controls-reanalyze:hover::before { border-color: var(--accent); background: var(--accent-a10); }
+.controls-reanalyze:disabled { background: none; color: var(--muted); cursor: default; }
+.controls-reanalyze:disabled:hover::before { border-color: var(--line); background: none; }
 @media not all and (max-width: 720px) { .controls-reanalyze { display: inline-flex; } }
 .topbar-trailing { display: none; flex-basis: 100%; justify-content: flex-end; padding: 8px 0 6px; }
 @media not all and (max-width: 720px) { .topbar-trailing { display: flex; } }

@@ -1,0 +1,9 @@
+{
+  "name": "catalyzer-lint",
+  "private": true,
+  "type": "module",
+  "description": "JS の静的検査(CI と手元だけで使い、配信物には入れない)",
+  "devDependencies": {
+    "eslint": "10.17.0"
+  }
+}

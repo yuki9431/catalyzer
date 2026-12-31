@@ -1,4 +1,4 @@
-// --- AI エージェントに渡すレポート(Markdown)。選んだ範囲の集計だけを載せ、プレイヤー名・チーム名は出さない ---
+// --- AI エージェントに渡すレポート(Markdown)。選んだ範囲の集計だけを載せ、固定相方の名前とチーム名のほかは、プレイヤー名・チーム名を出さない ---
 import { computeBasicStats, computeBurstCount, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays, jsWinRate, PERIOD_DAYS } from './stats.js';
 import { computeActionPlan } from './coach.js';
 import { MODE_LABELS } from '../lib/match.js';
@@ -14,14 +14,15 @@ var MAX_FIXED = 10;
 var GLOSSARY = [
   'EXVS2IB(機動戦士ガンダム エクストリームバーサス2 インフィニットブースト)の2対2のチーム対戦の戦績を、catalyzer が集計したもの。',
   '',
-  '- 自機/僚機/敵機: 自分/味方/相手の機体。機体名は公式の表記',
+  '- 自機/僚機/敵機: 自分/相方/相手の機体。機体名はガンダムモバイルの表記',
   '- コスト: 機体の格(3000/2500/2000/1500)。チームで6000を共有し、撃墜されるたびに撃墜された機体のコスト分を失う。0になったチームの負け',
-  '- 与ダメ/被ダメ: 与えた/受けたダメージ。与被ダメ比 = 与ダメ ÷ 被ダメ。EXダメ: 公式の戦績にある EXダメージ',
+  '- 与ダメ/被ダメ: 与えた/受けたダメージ。与被ダメ比 = 与ダメ ÷ 被ダメ。EXダメ: ガンダムモバイルの戦績にある EX の項目の数字',
   '- 覚醒: ゲージを使う一時的な強化。F/S/E の3タイプ',
   '- 先落ち/後落ち: チームで自機が先に/僚機が先に撃墜されたこと(自機だけ撃墜されたら先落ち)',
   '- 順落ち: 自機と僚機が15秒以内に続けて撃墜されること',
   '- OL(オーバーリミット): 撃墜されたら負けるコストになるとそのチームの2機が自動でスタンバイし、被弾・命中で自動発動する強化',
   '- シャッフル/固定: 相方が毎回ランダム/固定の対戦形式。不明は形式の記録より前の試合',
+  '- 「直近N日」と日別の表は、日付を朝5時で区切る(5時より前の試合は前の日に数える)。対象の日付・曜日・時間帯は実際の日時',
   '- 勝率の差は「%」で書く。試合数の少ない行は偶然の偏りが大きい',
 ];
 
@@ -75,13 +76,13 @@ function recent(plan) {
 
 function actions(plan) {
   if (plan.insufficient) return '(ミッションの判定は' + plan.min_matches + '試合以上で行う)';
-  var body = table(['ミッション', '達成できなかった試合', '達成できなかった時の勝率', '達成した時の勝率', '全体の勝率の見込み上昇'], plan.actions.map(function (a) {
+  var body = table(['ミッション', '失敗した試合', '失敗した試合の勝率', '達成した試合の勝率', '全体の勝率の見込み上昇'], plan.actions.map(function (a) {
     return [a.title, a.unachieved + '/' + a.total, pct(a.bad_win_rate), pct(a.good_win_rate), pct(a.impact)];
   }));
   var notes = [];
   if (plan.weak_enemy) notes.push('- 苦手な敵機: ' + plan.weak_enemy.enemy + '(' + plan.weak_enemy.matches + '試合・勝率 ' + pct(plan.weak_enemy.win_rate) + '、それ以外 ' + pct(plan.weak_enemy.other_win_rate) + ')');
   if (plan.after_streak) notes.push('- ' + plan.after_streak.streak + '連敗直後の勝率 ' + pct(plan.after_streak.win_rate) + '(' + plan.after_streak.matches + '試合、それ以外 ' + pct(plan.after_streak.other_win_rate) + ')');
-  return '試合を「ミッションを達成できたか」で二分した勝率。見込み上昇 = 勝率差 × 達成できなかった試合数 ÷ 全試合数(与ダメ・被ダメ・EXダメのミッションは半分に割り引く)。\n\n' + body + (notes.length ? '\n\n' + notes.join('\n') : '');
+  return '試合を「ミッションを達成できたか」で二分した勝率。見込み上昇 = 勝率差 × 失敗した試合数 ÷ 全試合数(与ダメ・被ダメ・EXダメのミッションは半分に割り引く)。\n\n' + body + (notes.length ? '\n\n' + notes.join('\n') : '');
 }
 
 function myMs(ms) {
@@ -103,7 +104,7 @@ function winLoss(ms) {
 function enemies(ms) {
   var e = computeEnemyMatchup(ms, MIN_ROW);
   var rows = e.strong.concat(e.even, e.weak).sort(function (a, b) { return b.matches - a.matches || (a.ms < b.ms ? -1 : 1); }).slice(0, MAX_ENEMY);
-  return '敵機ごとに、その機体が相手チームにいた試合を数える(相手が2機とも同じ機体の試合は2回数える。' + MIN_ROW + '試合以上・試合数の多い順に' + MAX_ENEMY + '機まで)。\n\n' +
+  return '敵機ごとに、その機体が相手チームにいた試合を数える(相手が2機とも同じ機体の試合も1回と数える。' + MIN_ROW + '試合以上・試合数の多い順に' + MAX_ENEMY + '機まで)。\n\n' +
     table(['敵機', '試合', '勝率', '与被ダメ比'], rows.map(function (r) { return [r.ms, r.matches, pct(r.win_rate), n2(r.dmg_efficiency)]; }));
 }
 
@@ -236,7 +237,7 @@ export function buildReportMarkdown(matches, tagPartners, now, scope) {
     '# catalyzer 戦績レポート',
     ['- 出力日時: ' + stamp(now || new Date()),
       '- 対象: ' + scopeLabel(sc) + 'の ' + ms.length + '試合' + (dates.length ? '(' + dates[0] + ' 〜 ' + dates[dates.length - 1] + ')' : ''),
-      '- プレイヤー名・チーム名は含めていない'].join('\n'),
+      '- プレイヤー名・チーム名は、固定相方のものだけを含む'].join('\n'),
     section('このレポートについて', GLOSSARY.join('\n')),
     section('全体', overall(ms)),
     section('対戦形式', modes(ms)),

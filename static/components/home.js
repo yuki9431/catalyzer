@@ -18,13 +18,13 @@ function TodayCompare({ matches, selectedMs }) {
   var c = compareToday(target, new Date());
   if (!c) return html`<p class="today-empty" data-ui="today-empty">まだ試合がありません。</p>`;
   return html`<div data-ui="today-card">
-    <div class="today-label">${c.is_today ? '今日' : '前回'} ${md(c.day)}${selectedMs ? '・' + selectedMs : ''}</div>
+    <div class="today-label">${c.is_today ? '今日' : '最新'} ${md(c.day)}${selectedMs ? '・' + selectedMs : ''}</div>
     <div class="today-title">${c.today.matches}戦 <${WinLoss} s=${c.today} /></div>
     ${!selectedMs && html`<div class="today-ms">${c.by_ms.slice(0, MS_CHIPS).map(function (e) {
       return html`<span class="today-chip">${e.ms} ${e.matches}戦 ${e.wins}勝</span>`;
     })}${c.by_ms.length > MS_CHIPS && html`<span class="today-chip more">ほか${c.by_ms.length - MS_CHIPS}機体</span>`}</div>`}
     ${c.metrics && html`<table class="today-cmp" data-ui="today-compare">
-      <thead><tr><th></th><td class="prev">${c.is_today ? '前回' : 'その前'} ${md(c.prev_day)}</td><td>${c.is_today ? '今日' : md(c.day)}</td><td></td></tr></thead>
+      <thead><tr><th></th><td class="prev">前回 ${md(c.prev_day)}</td><td>${c.is_today ? '今日' : '最新 ' + md(c.day)}</td><td></td></tr></thead>
       <tbody>
         <tr><th>試合数</th><td class="prev">${c.prev.matches}戦</td><td class="now">${c.today.matches}戦</td><td></td></tr>
         ${c.metrics.map(function (x) {
@@ -38,11 +38,11 @@ function TodayCompare({ matches, selectedMs }) {
 
 // ホーム画面: 今日(無ければ最後に遊んだ日)の成績と前回の比較と、勝率アップミッション
 // 挑戦中ミッションは形式で絞らない全試合(focusMatches)で数える。開始時点と枠が形式の切り替えで変わらないように
-export function HomeView({ matches, focusMatches, selectedMs, userKey, plan, modeFiltered, onShowMatches }) {
+export function HomeView({ matches, focusMatches, selectedMs, userKey, plan, peerOnly, onPeerOnly, modeFiltered, onShowMatches, laps }) {
   return html`<div class="tabpane home" data-ui="home">
     <${Panel} title="前回との比較">
       <${TodayCompare} matches=${matches} selectedMs=${selectedMs} />
     <//>
-    <${ActionPlanPanel} plan=${plan} selectedMs=${selectedMs} modeFiltered=${modeFiltered} matches=${focusMatches} userKey=${userKey} onShowMatches=${onShowMatches} />
+    <${ActionPlanPanel} plan=${plan} peerOnly=${peerOnly} onPeerOnly=${onPeerOnly} selectedMs=${selectedMs} modeFiltered=${modeFiltered} matches=${focusMatches} userKey=${userKey} onShowMatches=${onShowMatches} laps=${laps} />
   </div>`;
 }

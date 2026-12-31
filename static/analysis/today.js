@@ -1,24 +1,8 @@
 // --- 今日の成績を前回プレイした日と比べる ---
 import { jsWinRate as winRate, jsAvg as avg, jsDmgEfficiency as dmgEfficiency } from './stats.js';
+import { playDay, currentPlayDay } from '../lib/play-day.js';
 
-// 深夜の試合を前日の続きとして扱うため、日付の切り替えを朝5時にする
-var DAY_START_HOUR = 5;
-
-function pad(n) { return String(n).padStart(2, '0'); }
-function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
-
-// 'YYYY-MM-DD HH:MM' の試合日時が属するプレイ日
-export function playDay(date) {
-  var d = new Date(date.slice(0, 10) + 'T' + (date.slice(11, 16) || '12:00') + ':00');
-  d.setHours(d.getHours() - DAY_START_HOUR);
-  return ymd(d);
-}
-
-export function currentPlayDay(now) {
-  var d = new Date(now.getTime());
-  d.setHours(d.getHours() - DAY_START_HOUR);
-  return ymd(d);
-}
+export { playDay, currentPlayDay };
 
 function dayStats(ms) {
   var wins = ms.filter(function (m) { return m.win; }).length;
@@ -39,10 +23,10 @@ function mean(key) { return function (ms) { return avg(ms.map(function (m) { ret
 // 総合の要約欄と同じ項目に被撃墜を足す
 var METRICS = [
   { key: 'win_rate', label: '勝率', unit: '%', higher: true, digits: 1, calc: winRate },
-  { key: 'dmg_given', label: '平均与ダメージ', higher: true, digits: 0, calc: mean('dmg_given') },
-  { key: 'dmg_taken', label: '平均被ダメージ', higher: false, digits: 0, calc: mean('dmg_taken') },
+  { key: 'dmg_given', label: '平均与ダメ', higher: true, digits: 0, calc: mean('dmg_given') },
+  { key: 'dmg_taken', label: '平均被ダメ', higher: false, digits: 0, calc: mean('dmg_taken') },
   { key: 'dmg_efficiency', label: '与被ダメ比', higher: true, digits: 2, calc: dmgEfficiency },
-  { key: 'ex_dmg', label: '平均EXダメージ', higher: true, digits: 0, calc: mean('ex_dmg') },
+  { key: 'ex_dmg', label: '平均EXダメ', higher: true, digits: 0, calc: mean('ex_dmg') },
   { key: 'deaths', label: '平均被撃墜', higher: false, digits: 1, calc: mean('deaths') },
 ];
 

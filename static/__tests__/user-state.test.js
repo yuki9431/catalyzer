@@ -29,9 +29,12 @@ describe('ユーザーの画面状態の消去', function () {
   });
   it('clearUserState は画面状態のキーを消す', function () {
     var shared = body('clearUserState');
-    ['VIEW_KEY', 'TAB_SEEN_KEY', 'FOCUS_KEY', 'CLASS_RECORD_KEY', 'ANALYSIS_STARTED_KEY', 'ANALYSIS_FINISHED_KEY',
+    ['VIEW_KEY', 'TAB_SEEN_KEY', 'FOCUS_KEY', 'TROPHY_KEY', 'CLASS_RECORD_KEY', 'ANALYSIS_STARTED_KEY', 'ANALYSIS_FINISHED_KEY',
       "'catalyzer_user_key'", "'catalyzer_has_session'", "'catalyzer_cred'"].forEach(function (k) {
       assert.ok(shared.includes(k), k);
     });
+  });
+  it('使い方の案内を見た記録は端末のものなので、ログアウトでも残す', function () {
+    assert.ok(!/GUIDE_SEEN_KEY|catalyzer_guide_seen/.test(body('clearUserState')));
   });
 });

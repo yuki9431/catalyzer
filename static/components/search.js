@@ -15,7 +15,7 @@ import { CompareRadar } from './charts.js';
 import { useThemeName } from './chart-canvas.js';
 import { RangeCalendar, Dropdown, MultiSelect, Autocomplete, Panel } from './ui.js';
 import { Layer, usePopover, Popover } from './popover.js';
-import { Chip, ToggleGroup } from './parts.js';
+import { BackButton, Chip, ToggleGroup } from './parts.js';
 import { MatchNotesPanel, MatchWriteButton, NoteMark } from './notes.js';
 import { hasNoteForMatch } from '../lib/notes.js';
 import { PERIOD_DAYS, OPPONENT_GRADE_BANDS, filterByPlayDays, clampMetric } from '../analysis/stats.js';
@@ -190,7 +190,7 @@ function FilterFields({ filters, options, onField, noteOn }) {
               onSelectEnd=${function (v) { onField('dateTo', v); if (v) setDateOpen(false); }} />`}
           </div>
           <div class="search-field search-field-wide">
-            <label class="search-label">味方タッグ名（複数選択可）</label>
+            <label class="search-label">相方タッグ名（複数選択可）</label>
             <${MsMulti} values=${filters.myTagList} options=${options.myTags}
               onChange=${function (vs) { onField('myTagList', vs); }} />
           </div>
@@ -250,9 +250,9 @@ function FilterFields({ filters, options, onField, noteOn }) {
             <${MultiSelect} values=${filters.enemyGradeList} placeholder="-" options=${GRADE_OPTIONS}
               onChange=${function (vs) { onField('enemyGradeList', vs); }} />
           </div>
-          <${RangeInput} label="与ダメージ" minVal=${filters.dmgGivenMin} maxVal=${filters.dmgGivenMax}
+          <${RangeInput} label="与ダメ" minVal=${filters.dmgGivenMin} maxVal=${filters.dmgGivenMax}
             onMin=${function (v) { onField('dmgGivenMin', v); }} onMax=${function (v) { onField('dmgGivenMax', v); }} />
-          <${RangeInput} label="被ダメージ" minVal=${filters.dmgTakenMin} maxVal=${filters.dmgTakenMax}
+          <${RangeInput} label="被ダメ" minVal=${filters.dmgTakenMin} maxVal=${filters.dmgTakenMax}
             onMin=${function (v) { onField('dmgTakenMin', v); }} onMax=${function (v) { onField('dmgTakenMax', v); }} />
           <${RangeInput} label="撃墜数" minVal=${filters.killsMin} maxVal=${filters.killsMax}
             onMin=${function (v) { onField('killsMin', v); }} onMax=${function (v) { onField('killsMax', v); }} />
@@ -260,7 +260,7 @@ function FilterFields({ filters, options, onField, noteOn }) {
             onMin=${function (v) { onField('deathsMin', v); }} onMax=${function (v) { onField('deathsMax', v); }} />
           <${RangeInput} label="スコア" minVal=${filters.scoreMin} maxVal=${filters.scoreMax}
             onMin=${function (v) { onField('scoreMin', v); }} onMax=${function (v) { onField('scoreMax', v); }} />
-          <${RangeInput} label="EXダメージ" minVal=${filters.exDmgMin} maxVal=${filters.exDmgMax}
+          <${RangeInput} label="EXダメ" minVal=${filters.exDmgMin} maxVal=${filters.exDmgMax}
             onMin=${function (v) { onField('exDmgMin', v); }} onMax=${function (v) { onField('exDmgMax', v); }} />
           <${RangeInput} label="覚醒回数" minVal=${filters.burstsMin} maxVal=${filters.burstsMax}
             onMin=${function (v) { onField('burstsMin', v); }} onMax=${function (v) { onField('burstsMax', v); }} />
@@ -271,9 +271,9 @@ function FilterFields({ filters, options, onField, noteOn }) {
 
 // 絞り込みの全画面シート。条件はその場で一覧に反映し、「結果を見る」で閉じる。
 function FilterSheet({ filters, options, total, onField, onReset, onClose, noteOn }) {
-  var head = html`<button type="button" class="search-link" data-ui="search-filter-clear" onClick=${onReset}>クリア</button>
+  var head = html`<${BackButton} to="試合一覧" ui="search-filter-back" onClick=${onClose} />
     <h2>絞り込み</h2>
-    <button type="button" class="ui-sheet-close" data-ui="sheet-close" onClick=${onClose}>閉じる</button>`;
+    <button type="button" class="search-link" data-ui="search-filter-clear" onClick=${onReset}>クリア</button>`;
   var foot = html`<span class="search-foot-count">${total}試合が該当</span>
     <button type="button" class="search-apply" data-ui="search-filter-apply" onClick=${onClose}>結果を見る</button>`;
   return html`<${Layer} ui="search-filter-sheet" footUi="search-filter-foot" label="絞り込み" head=${head} foot=${foot} onClose=${onClose}>
@@ -409,7 +409,7 @@ function Timeline({ match, msImages, hits }) {
     </div>
     <div class="gantt-axis">
       ${labels.map(function (g) {
-        return html`<span class=${'gantt-tick' + (g.label === 'wide' ? ' gantt-tick-wide' : '')} style=${'left:' + pct(g.sec) + '%'}>${g.sec}</span>`;
+        return html`<span data-ui="gantt-tick" class=${'gantt-tick' + (g.label === 'wide' ? ' gantt-tick-wide' : '')} style=${'left:' + pct(g.sec) + '%'}>${g.sec}</span>`;
       })}
       <span class="gantt-tick gantt-tick-end" data-ui="gantt-end" style="left:100%">${match.game_end_sec > 0 && html`<small>終了</small> `}${tk.end}秒</span>
     </div>
@@ -492,13 +492,12 @@ function MatchDetail({ match, msImages, conds, streak, notes, onClose }) {
     { label: 'スコア', vals: [match.score, match.partner_score, match.opponent1_score, match.opponent2_score], color: null },
     { label: '撃墜', vals: [match.kills, match.partner_kills, match.opponent1_kills, match.opponent2_kills], color: colorKillsInt },
     { label: '被撃墜', vals: [match.deaths, match.partner_deaths, match.opponent1_deaths, match.opponent2_deaths], color: colorDeathsInt },
-    { label: '与ダメージ', vals: [match.dmg_given, match.partner_dmg_given, match.opponent1_dmg_given, match.opponent2_dmg_given], color: colorDmgGiven },
-    { label: '被ダメージ', vals: [match.dmg_taken, match.partner_dmg_taken, match.opponent1_dmg_taken, match.opponent2_dmg_taken], color: colorDmgTaken },
-    { label: 'EXダメージ', vals: [match.ex_dmg, match.partner_ex_dmg, match.opponent1_ex_dmg, match.opponent2_ex_dmg], color: colorExDmg },
+    { label: '与ダメ', vals: [match.dmg_given, match.partner_dmg_given, match.opponent1_dmg_given, match.opponent2_dmg_given], color: colorDmgGiven },
+    { label: '被ダメ', vals: [match.dmg_taken, match.partner_dmg_taken, match.opponent1_dmg_taken, match.opponent2_dmg_taken], color: colorDmgTaken },
+    { label: 'EXダメ', vals: [match.ex_dmg, match.partner_ex_dmg, match.opponent1_ex_dmg, match.opponent2_ex_dmg], color: colorExDmg },
   ];
 
-  var head = html`<button type="button" class="search-back" data-ui="match-detail-back" aria-label="試合一覧に戻る" onClick=${onClose}>
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>試合一覧</button>
+  var head = html`<${BackButton} to="試合一覧" ui="match-detail-back" onClick=${onClose} />
     <span class="search-layer-tail"><span class="search-layer-date">${match.date}</span>${notes && notes.status === 'on' && html`<${MatchWriteButton} notes=${notes} match=${match} />`}</span>`;
   return html`<${Layer} ui="match-detail" label="試合詳細" head=${head} onClose=${onClose}>
     <p class="search-detail-result" data-ui="match-result"><strong class=${match.win ? 'win' : 'lose'}>${match.win ? '勝利' : '敗北'}</strong>${modeLabel(match.mode) && html`<span class="search-detail-mode" data-ui="match-mode">${modeLabel(match.mode)}</span>`}${streakLabel(streak) && html`<span class="search-detail-streak" data-ui="win-streak">${streakLabel(streak)}</span>`}${isTimeUp(match) && html`<span class="badge-timeup" title="制限時間切れ（勝敗はスコアで決定）">タイムアップ</span>`}</p>
@@ -551,7 +550,6 @@ var PAGE_SIZES = [10, 20, 50, 100, 200];
 
 // 並べ替えシート。項目・並び順・1ページの件数を1枚にまとめ、項目を選んでも閉じない。
 function SortSheet({ sortKey, desc, pageSize, onSortKey, onDir, onPageSize }) {
-  // lockScroll 部品はマウント時に body.overflow を書くので、件数に関係なく常時マウントする
   var pop = usePopover({ mode: 'sheet-bottom', lockScroll: true });
   var dirOptions = [{ value: 'desc', label: sortDirLabel(sortKey, true) }, { value: 'asc', label: sortDirLabel(sortKey, false) }];
   return html`<div class="search-sort" ref=${pop.rootRef}>
@@ -664,7 +662,7 @@ export function SearchView({ matches, msImages, initial, onChange, scope, onScop
       </div>
       ${shown > 0 && html`<div class="search-applied-list">
         ${removable.map(function (r) {
-          var ui = r.field === 'goal' ? 'search-goal' : 'search-range';
+          var ui = r.field === 'goal' ? 'search-goal' : r.field === 'peerOnly' ? 'search-peer' : 'search-range';
           return html`<${Chip} ui=${ui} onRemove=${function () { onRemove(r.field); }} removeLabel=${r.label + ' を外す'}>${r.label}</${Chip}>`;
         })}
         ${labels.map(function (l) { return html`<${Chip} ui="search-applied">${l}</${Chip}>`; })}

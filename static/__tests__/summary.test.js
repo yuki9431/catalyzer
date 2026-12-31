@@ -25,7 +25,7 @@ describe('buildSummary', function () {
       day_of_week: { weekday: { matches: 20, win_rate: 55 }, weekend: { matches: 20, win_rate: 65 } },
       daily_trend: { days: [1, 2, 3] },
     });
-    var want = { overview: '勝率', playstyle: '先落ち率', burst: '平均覚醒回数', matchup: '得意な敵機 / 苦手な敵機', time: '最も勝率が高い時間帯' };
+    var want = { overview: '勝率', playstyle: '先落ちした試合', burst: '平均覚醒回数', matchup: '得意な敵機 / 苦手な敵機', time: '最も勝率が高い時間帯' };
     Object.keys(want).forEach(function (tab) {
       var s = buildSummary(tab, data);
       assert.equal(s.hero.label, want[tab], tab);
@@ -35,9 +35,9 @@ describe('buildSummary', function () {
 
   it('overview の指標に目安と tone が付く', function () {
     var s = buildSummary('overview', fd());
-    assert.equal(byLabel(s, '平均与ダメージ').sub, '目安 1100 以上');
-    assert.equal(byLabel(s, '平均与ダメージ').tone, 'good');
-    assert.equal(byLabel(s, '平均被ダメージ').tone, 'bad');
+    assert.equal(byLabel(s, '平均与ダメ').sub, '目安 1100 以上');
+    assert.equal(byLabel(s, '平均与ダメ').tone, 'good');
+    assert.equal(byLabel(s, '平均被ダメ').tone, 'bad');
   });
 
   it('playstyle は先落ち0件で note なし・0落ち0件は - 、K/D の目安を持つ', function () {
@@ -52,6 +52,27 @@ describe('buildSummary', function () {
     var withFall = buildSummary('playstyle', fd({ fall_order: { total: 10, no_fall: stat(5, 50, 80), first_fall: stat(5, 50, 40), second_fall: stat(0, 0, 0), same_time: stat(0, 0, 0) } }));
     assert.match(withFall.hero.note, /先落ちした試合の勝率 40\.0%/);
     assert.equal(byLabel(withFall, '0落ち時の勝率').value, '▲ 80.0%');
+  });
+
+  it('% が付くのは勝率だけ。試合の割合は試合数、ダメージの割合は小数で出す(#457)', function () {
+    var data = fd({
+      fall_order: { total: 40, no_fall: stat(10, 25, 80), first_fall: stat(20, 50, 40), second_fall: stat(10, 25, 60), same_time: stat(0, 0, 0) },
+      dmg_contribution: { avg_contribution: 55.4, avg_win_contribution: 58 },
+      burst_count: { by_count: [{ count: 0, matches: 4, win_rate: 25 }, { count: 2, matches: 36, win_rate: 70 }] },
+      time_of_day: { hours: [] }, day_of_week: { weekday: { matches: 20, win_rate: 55 }, weekend: { matches: 20, win_rate: 65 } },
+    });
+    ['overview', 'playstyle', 'burst', 'matchup', 'time'].forEach(function (tab) {
+      var s = buildSummary(tab, data);
+      s.items.concat([s.hero]).forEach(function (it) {
+        if (/%/.test(String(it.value) + (it.unit || ''))) assert.match(it.label, /勝率/, tab);
+        if (/%/.test((it.sub || '') + (it.aside || ''))) assert.match((it.sub || '') + (it.aside || ''), /勝率/, tab);
+      });
+    });
+    var p = buildSummary('playstyle', data), b = buildSummary('burst', data);
+    assert.deepEqual([p.hero.value, p.hero.unit, p.hero.aside], ['20', '試合', '40試合中']);
+    assert.equal(byLabel(p, 'ダメージ貢献率').value, '0.55');
+    assert.equal(byLabel(b, '2回覚醒した試合').value, '36 / 40試合');
+    assert.equal(byLabel(b, '覚醒しなかった試合').value, '4 / 40試合');
   });
 
   it('matchup は最も勝率が低い敵機の機体名を sub に持つ', function () {

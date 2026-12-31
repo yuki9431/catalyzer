@@ -13,6 +13,7 @@ import (
 	"github.com/yuki9431/catalyzer/internal/autorefresh"
 	"github.com/yuki9431/catalyzer/internal/firestore"
 	"github.com/yuki9431/catalyzer/internal/model"
+	"github.com/yuki9431/catalyzer/internal/pipeline"
 	"github.com/yuki9431/catalyzer/internal/session"
 	"golang.org/x/time/rate"
 )
@@ -85,7 +86,7 @@ type autoRefreshAPI struct {
 	limiter     *rateLimiter
 	store       autoRefreshStore
 	now         func() time.Time
-	loadSession func(token string) (userKey string, encryptedJar []byte, err error)
+	loadSession loadSessionFunc
 }
 
 func newAutoRefreshAPI(cfg autorefresh.Config) *autoRefreshAPI {
@@ -107,6 +108,7 @@ type autoRefreshStatus struct {
 	Status             string     `json:"status"` // off / active / idle / stopped
 	Reason             string     `json:"reason,omitempty"`
 	ActiveUntil        *time.Time `json:"active_until,omitempty"`
+	Refreshing         bool       `json:"refreshing"` // 公式サイトから取得中。この間の再分析は 409 になる
 }
 
 // statusOf は保存状態を画面向けの状態にする。stopped は問題で止まったまま次のアクセスを待っている状態。
@@ -131,6 +133,7 @@ func statusOf(st *model.AutoRefreshState, now time.Time) (status, reason string)
 func (a *autoRefreshAPI) statusBody(st *model.AutoRefreshState) autoRefreshStatus {
 	now := a.now()
 	body := autoRefreshStatus{Available: a.available(), PassphraseRequired: a.cfg.Gate.Required()}
+	body.Refreshing = st != nil && !st.LeaseFree("", now)
 	if !body.Available || st == nil || !st.Enabled {
 		body.Status = "off"
 		return body
@@ -149,33 +152,23 @@ func (a *autoRefreshAPI) revokedByGate(st *model.AutoRefreshState) bool {
 	return st != nil && st.Enabled && a.available() && st.PassphraseFP != a.cfg.Gate.Fingerprint()
 }
 
-// sessionOf は Cookie から本人のセッションを解決する。hasCookie は Cookie の有無。
-func (a *autoRefreshAPI) sessionOf(r *http.Request) (token, userKey string, hasCookie bool) {
-	token = getSessionToken(r)
-	if token == "" {
-		return "", "", false
-	}
-	uk, _, err := a.loadSession(token)
-	if err != nil {
-		log.Printf("[WARN] auto-refresh: セッションの読み込みに失敗: %v", err)
-		return token, "", true
-	}
-	return token, uk, true
-}
-
 // handleAutoRefresh は GET(状態取得)と POST(有効化・無効化)を扱う。
 func (a *autoRefreshAPI) handleAutoRefresh(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	token, userKey, hasCookie := a.sessionOf(r)
+	token, userKey, err := sessionUserKey(r, a.loadSession)
+	if err != nil {
+		sendSessionLoadError(w, r, err)
+		return
+	}
 	if r.Method == http.MethodPost {
-		a.postAutoRefresh(w, r, token, userKey, hasCookie)
+		a.postAutoRefresh(w, r, token, userKey)
 		return
 	}
 	if userKey == "" {
-		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
+		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": noSessionMessage})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), storeTimeout)
@@ -183,7 +176,7 @@ func (a *autoRefreshAPI) handleAutoRefresh(w http.ResponseWriter, r *http.Reques
 	st, err := a.store.Get(ctx, userKey)
 	if err != nil {
 		log.Printf("[ERROR] auto-refresh: 状態の取得に失敗: %v", err)
-		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "自動更新の状態を取得できませんでした"})
+		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "自動更新の状態を読み込めませんでした"})
 		return
 	}
 	if a.revokedByGate(st) {
@@ -205,7 +198,7 @@ type autoRefreshRequest struct {
 	Passphrase string `json:"passphrase"`
 }
 
-func (a *autoRefreshAPI) postAutoRefresh(w http.ResponseWriter, r *http.Request, token, userKey string, hasCookie bool) {
+func (a *autoRefreshAPI) postAutoRefresh(w http.ResponseWriter, r *http.Request, token, userKey string) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1024)
 	var req autoRefreshRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -217,7 +210,7 @@ func (a *autoRefreshAPI) postAutoRefresh(w http.ResponseWriter, r *http.Request,
 
 	if !req.Enabled {
 		if userKey == "" {
-			sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
+			sendJSON(w, http.StatusUnauthorized, map[string]string{"error": noSessionMessage})
 			return
 		}
 		if err := a.store.Disable(ctx, userKey); err != nil {
@@ -234,12 +227,12 @@ func (a *autoRefreshAPI) postAutoRefresh(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	// Cookie が無い=ログイン状態を保持せずにログインしている。保存済み Cookie が無いと自動更新できない
-	if !hasCookie {
+	if token == "" {
 		sendJSON(w, http.StatusConflict, map[string]string{"error": "自動更新にはログイン状態の保持が必要です。「ログイン状態を保持する」を選んでログインし直してください"})
 		return
 	}
 	if userKey == "" {
-		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
+		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": noSessionMessage})
 		return
 	}
 	switch checkPassphrase(a.cfg.Gate, a.limiter, userKey, clientIP(r), req.Passphrase) {
@@ -275,9 +268,8 @@ func (a *autoRefreshAPI) handleTouch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	token, userKey, _ := a.sessionOf(r)
-	if userKey == "" {
-		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
+	token, userKey, ok := requireSession(w, r, a.loadSession)
+	if !ok {
 		return
 	}
 	if !a.available() {
@@ -296,7 +288,7 @@ func (a *autoRefreshAPI) handleTouch(w http.ResponseWriter, r *http.Request) {
 		st = a.revoke(ctx, userKey)
 	}
 	body := a.statusBody(st)
-	sendJSON(w, http.StatusOK, map[string]interface{}{"enabled": body.Enabled, "status": body.Status})
+	sendJSON(w, http.StatusOK, map[string]interface{}{"enabled": body.Enabled, "status": body.Status, "refreshing": body.Refreshing})
 }
 
 // newTickHandler は Scheduler の tick を処理する。対象がいるときだけ Job を起動する。
@@ -381,9 +373,12 @@ var refreshLeases = struct {
 	release func(ctx context.Context, userKey, owner string) error
 }{firestore.AcquireRefreshLease, firestore.ReleaseRefreshLease}
 
-const manualLeaseBusyMessage = "自動更新で最新の試合を取得中です。30秒ほど待ってから再度お試しください。"
+const manualLeaseBusyMessage = "最新の試合を取り込み中です。数分待ってから再度お試しください。"
 
-// acquireManualLease は手動分析の lease を取る。自動更新が取得中なら ok=false。
+// manualLeaseRenewEvery は分析中に lease を延長する間隔。数回失敗しても期限が切れない長さにする(テストで差し替える)
+var manualLeaseRenewEvery = time.Minute
+
+// acquireManualLease は手動分析の lease を取る。他で取得中なら ok=false。
 // Firestore 障害のときは主機能を優先して ok=true(fail-open)。
 func acquireManualLease(userKey string) (owner string, ok bool) {
 	owner = "manual:" + uuid.NewString()
@@ -404,4 +399,50 @@ func releaseManualLease(userKey, owner string) {
 	if err := refreshLeases.release(ctx, userKey, owner); err != nil {
 		log.Printf("[WARN] auto-refresh: 手動分析の lease 解放に失敗: %v", err)
 	}
+}
+
+// keepJobLease は分析 j の間 lease を延長し、他の取得に移ったら j を中断する。返り値で解放する。
+func keepJobLease(j *pipeline.Job, userKey, owner string) (release func()) {
+	return keepManualLease(userKey, owner, func() { pipeline.AbortJob(j.ID, manualLeaseBusyMessage) })
+}
+
+// keepManualLease は分析が終わるまで lease を延長し続ける。返り値で延長を止めて解放する。
+// 他の取得に lease が移っていたら onLost を呼んで延長をやめる。Firestore 障害なら次の回にまた試す。
+func keepManualLease(userKey, owner string, onLost func()) (release func()) {
+	stop, done := make(chan struct{}), make(chan struct{})
+	ticker := time.NewTicker(manualLeaseRenewEvery)
+	go func() {
+		defer close(done)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+			}
+			if !renewManualLease(userKey, owner) {
+				log.Printf("[WARN] auto-refresh: 手動分析の lease が他の取得に移ったため中断 user=%s", userKey)
+				onLost()
+				return
+			}
+		}
+	}()
+	return func() {
+		close(stop)
+		// 延長が解放より後に書かれると lease が残るので、終わるのを待つ
+		<-done
+		releaseManualLease(userKey, owner)
+	}
+}
+
+// renewManualLease は lease の期限を延ばす。他の取得に移っていたときだけ false を返す。
+func renewManualLease(userKey, owner string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	held, err := refreshLeases.acquire(ctx, userKey, owner, time.Now(), autorefresh.ManualLeaseTTL)
+	if err != nil {
+		log.Printf("[WARN] auto-refresh: 手動分析の lease 延長に失敗: %v", err)
+		return true
+	}
+	return held
 }

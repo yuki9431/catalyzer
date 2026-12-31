@@ -20,6 +20,13 @@ describe('preview server', function () {
     assert.equal(d.matches.length, MATCH_COUNT);
     assert.equal(d.schema_version, SCHEMA_VERSION);
   });
+  it('/matches?after= は差分だけを返し、新しい試合は preview_imported の Cookie が付いた後だけ', async function () {
+    var get = async function (cookie) { return (await (await fetch(base + '/matches?after=' + encodeURIComponent('2026-06-15 23:59'), { headers: cookie ? { Cookie: cookie } : {} })).json()).matches; };
+    assert.equal((await get()).length, 0);
+    var got = await get('preview_session=valid; preview_imported=1');
+    assert.equal(got.length, 2);
+    assert.equal(new Set(got.map(function (m) { return m.match_id; })).size, 2);
+  });
   it('rejects path traversal', async function () {
     var status = function (p) {
       return new Promise(function (resolve) {
@@ -78,6 +85,12 @@ describe('preview server', function () {
     var r = await fetch(base + '/reanalyze', { method: 'POST' });
     assert.equal(r.status, 401);
     assert.ok((await r.json()).error.includes('セッション'));
+  });
+  it('/trophies は Cookie があれば fixture の一覧、無ければ空(どちらも 200)', async function () {
+    var withCookie = await fetch(base + '/trophies', { headers: { Cookie: 'preview_session=valid' } });
+    assert.deepEqual([withCookie.status, (await withCookie.json()).trophies.length], [200, 11]);
+    var without = await fetch(base + '/trophies');
+    assert.deepEqual([without.status, (await without.json()).trophies], [200, []]);
   });
   it('/notes は Cookie があれば fixture の件数、無ければ空(どちらも 200)', async function () {
     var q = async function (cookie) { var r = await fetch(base + '/notes', { headers: cookie ? { Cookie: cookie } : {} }); return [r.status, await r.json()]; };

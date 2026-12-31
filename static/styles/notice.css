@@ -5,7 +5,7 @@
 .remember-group { margin-bottom: 16px; }
 .remember-label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 0; color: var(--text); font-size: 0.875rem; cursor: pointer; user-select: none; }
 .remember-label input[type="checkbox"] { position: absolute; opacity: 0; width: 0; height: 0; }
-.remember-check { width: 20px; height: 20px; border: 2px solid var(--line); border-radius: 5px; background: var(--bg); flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+.remember-check { width: 20px; height: 20px; border: 2px solid var(--input-border); border-radius: 5px; background: var(--bg); flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
 .remember-label:hover .remember-check { border-color: var(--accent); }
 .remember-label input:checked + .remember-check { background: var(--accent); border-color: var(--accent); }
 .remember-label input:checked + .remember-check::after { content: ''; display: block; width: 5px; height: 10px; border: solid var(--on-accent); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg) translateY(-1px); }
@@ -19,11 +19,6 @@
 .remember-info[open] > summary::after { transform: rotate(-135deg); }
 .remember-info ul { margin: 0 0 8px; padding-left: 20px; color: var(--text-dim); font-size: 0.875rem; line-height: 1.7; }
 .remember-info li + li { margin-top: 4px; }
-
-/* ===== Modal ===== */
-.modal-backdrop { position: fixed; inset: 0; background: var(--scrim-strong); z-index: 300; display: flex; align-items: center; justify-content: center; overscroll-behavior: contain; }
-.modal-content { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; max-width: 400px; margin: 16px; box-shadow: var(--shadow-modal); }
-.modal-content p { color: var(--text); font-size: 0.875rem; line-height: 1.7; margin-bottom: 10px; }
 
 /* ===== 通知の置き場(#error) ===== */
 .notice-slot { margin: 16px 0; }

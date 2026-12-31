@@ -4,16 +4,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChrome, InfraError } from './cdp.js';
 import { listen } from './server.js';
-import { SCREENS, THEMES } from './screens.js';
+import { SCREENS, THEMES, shotsOf } from './screens.js';
+import { shardOf } from './shard.js';
 import { determinismSource, clockSource } from './page-determinism.js';
+import { GUIDE_SEEN_KEY } from '../../static/lib/guide.js';
+import { GUIDE_TOURS } from '../../static/lib/guide-text.js';
 
 var HERE = path.dirname(fileURLToPath(import.meta.url));
 var ACTUAL = path.resolve(HERE, '../../tmp/ui-check/actual');
 var CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 var TOTAL_TIMEOUT = Number(process.env.UI_CHECK_TIMEOUT_MS) || 300000;
-var WAIT_MS = 10000, NAV_MS = 15000, MAX_PX = 16384;
+var WAIT_MS = 10000, NAV_MS = 15000, MAX_PX = 16384, QUIET_MS = 100;
 var ONLY = process.argv.slice(2);
-var START_URL = { login: '/', 'login-passkey': '/__preview/passkey-login', report: '/__preview/', 'report-passkey': '/__preview/?session=valid&passkey=registered', 'report-session': '/__preview/?session=1', 'report-session-valid': '/__preview/?session=valid', 'report-session-pins0': '/__preview/?session=valid&pins=0', 'report-session-pins3': '/__preview/?session=valid&pins=3', 'report-today-3': '/__preview/?today=3', 'report-today-12': '/__preview/?today=12', 'report-focus': '/__preview/?focus=8', 'report-seen': '/__preview/?seen=50', 'report-legacy': '/__preview/?legacy=1', parts: '/__preview/parts.html' };
+var START_URL = { login: '/', 'login-passkey': '/__preview/passkey-login', report: '/__preview/', 'report-passkey': '/__preview/?session=valid&passkey=registered', 'report-session': '/__preview/?session=1', 'report-session-valid': '/__preview/?session=valid', 'report-session-partial': '/__preview/?session=valid&reanalyze=partial', 'report-session-empty-error': '/__preview/?session=valid&reanalyze=error&empty=1', 'report-session-empty-busy': '/__preview/?session=valid&reanalyze=busy&empty=1', 'report-session-scraping': '/__preview/?session=valid&reanalyze=scraping', 'report-session-empty-refreshing': '/__preview/?session=valid&reanalyze=busy&refreshing=1&empty=db', 'report-refreshing': '/__preview/?session=valid&refreshing=1', 'report-session-pins0': '/__preview/?session=valid&pins=0', 'report-session-pins3': '/__preview/?session=valid&pins=3', 'report-today-3': '/__preview/?today=3', 'report-today-12': '/__preview/?today=12', 'report-focus': '/__preview/?focus=8', 'report-focus-peer': '/__preview/?focus=50&peer=1', 'report-seen': '/__preview/?seen=50', 'report-guide': '/__preview/?session=valid&guide=1', 'report-legacy': '/__preview/?legacy=1', 'report-timeup': '/__preview/?timeup=1', parts: '/__preview/parts.html', 'report-focus-failed': '/__preview/?focus=14&line=14500', 'report-focus-done': '/__preview/?focus=14&session=valid', 'report-focus-many': '/__preview/?focus=50', 'report-focus-gold': '/__preview/?focus=14&line=1', 'report-focus-bronze': '/__preview/?focus=14&line=13500', 'report-session-lost': '/__preview/?session=valid&reanalyze=lost' };
 var INJECT = {};
 (process.env.UI_CHECK_INJECT || '').split('\n').filter(Boolean).forEach(function (s) {
   var i = s.indexOf(':');
@@ -67,6 +70,13 @@ var SMALL_TEXT_EXPR = '(function(){var all=document.body.querySelectorAll("*");f
   'var px=own?parseFloat(cs.fontSize):99;["::before","::after"].forEach(function(p){var s=getComputedStyle(e,p),c=s.content;' +
   'if(c&&c!=="none"&&c!=="normal"&&c!==\'""\')px=Math.min(px,parseFloat(s.fontSize))});' +
   'if(px<14)return e.tagName.toLowerCase()+(typeof e.className==="string"&&e.className?"."+e.className.trim().split(/\\s+/).join("."):"")+" "+px+"px"}return null})()';
+
+// DOM の変化と動きが QUIET_MS の間止まるまで待つ式。落ち着けば true、WAIT_MS を過ぎたら false。canvas の描き直しは見ない
+var QUIET_EXPR = '(function(quiet,max){return new Promise(function(r){var t,o=new MutationObserver(arm),end=setTimeout(function(){done(false)},max);' +
+  'function done(v){o.disconnect();clearTimeout(t);clearTimeout(end);r(v)}' +
+  'function arm(){clearTimeout(t);t=setTimeout(function(){document.getAnimations().some(function(a){return a.playState==="running"})?arm():requestAnimationFrame(function(){done(true)})},quiet)}' +
+  // 大きさやスクロールの変化への反応は次の描画で起きるので、描画を待ってから数え始める
+  'o.observe(document,{childList:true,subtree:true,attributes:true,characterData:true});requestAnimationFrame(function(){requestAnimationFrame(arm)})})})(' + QUIET_MS + ',' + WAIT_MS + ')';
 
 // selector に合致する可視要素の件数と、高さ 44px 未満の要素(文字列先頭20字+高さ)を返す式
 function tapExpr(sel) {
@@ -132,6 +142,8 @@ async function runScreen(conn, origin, screen, theme) {
     var metrics = function (height) { return send('Emulation.setDeviceMetricsOverride', { width: screen.viewport.width, height: height, deviceScaleFactor: 1, mobile: false }); };
     await metrics(screen.viewport.height);
     if (screen.ops.some(function (o) { return o.pull || o.swipe || o.touchTap; })) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    // 分析から始める画面は /__preview/ を通らないので、画面の案内をここで見たことにする
+    if (screen.start === 'login') await send('Page.addScriptToEvaluateOnNewDocument', { source: 'try{localStorage.setItem(' + JSON.stringify(GUIDE_SEEN_KEY) + ',' + JSON.stringify(JSON.stringify(Object.fromEntries(Object.keys(GUIDE_TOURS).map(function (v) { return [v, 1]; })))) + ')}catch(e){}' });
     if (screen.standalone) await send('Page.addScriptToEvaluateOnNewDocument', { source: "Object.defineProperty(Navigator.prototype,'standalone',{configurable:true,get:function(){return true}})" });
     if (screen.clock) {
       if (Number.isNaN(Date.parse(screen.clock))) throw new InfraError('不正な clock: ' + screen.clock);
@@ -139,7 +151,9 @@ async function runScreen(conn, origin, screen, theme) {
     }
     await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Tokyo' });
     await send('Emulation.setLocaleOverride', { locale: 'ja-JP' });
-    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    // 動き続ける演出があるとどの瞬間が写るか決まらないので、動きを減らす設定で撮る画面がある
+    var motion = screen.reducedMotion ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : [];
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }].concat(motion) });
 
     if (!START_URL[screen.start]) throw new InfraError('未知の start: ' + screen.start);
     var loaded = new Promise(function (resolve, reject) {
@@ -157,15 +171,58 @@ async function runScreen(conn, origin, screen, theme) {
       }
     }
 
+    var waitDepth = async function (cond) {
+      for (var end = Date.now() + WAIT_MS; !(await evalJs('((history.state&&history.state.layerDepth)||0)' + cond));) {
+        if (Date.now() > end) return false;
+        await sleep(50);
+      }
+      return true;
+    };
     for (var i = 0; i < screen.ops.length; i++) {
       var op = screen.ops[i], kind = Object.keys(op)[0], a = op[kind];
-      if (!['click', 'type', 'scroll', 'wait', 'reload', 'scrollBy', 'pull', 'swipe', 'touchTap', 'release', 'absentNow', 'waitGone', 'colorScheme'].includes(kind)) throw new InfraError('未知の操作: ' + kind);
+      if (!['click', 'type', 'scroll', 'wait', 'reload', 'scrollBy', 'pull', 'swipe', 'touchTap', 'release', 'absentNow', 'waitGone', 'colorScheme', 'key', 'resume', 'back', 'layerDepth', 'pause'].includes(kind)) throw new InfraError('未知の操作: ' + kind);
       if ((kind === 'scrollBy' || kind === 'pull') && typeof a[0] !== 'number') throw new InfraError(kind + ' の第1引数は数値');
       if (kind === 'waitGone') {
         for (var goneEnd = Date.now() + WAIT_MS; await evalJs(countExpr(a[0], a[1] || null));) {
           if (Date.now() > goneEnd) return fail('消えない要素 ' + a[0] + (a[1] ? ' (' + a[1] + ')' : ''));
           await new Promise(function (r) { setTimeout(r, 50); });
         }
+        continue;
+      }
+      if (kind === 'key') {
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: a[0], code: a[0] });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: a[0], code: a[0] });
+        await evalJs('new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r)})})', true);
+        continue;
+      }
+      if (kind === 'resume') {
+        if (!screen.clock) throw new InfraError('resume には clock が要る');
+        var pulls = function () { return evalJs('performance.getEntriesByType("resource").filter(function(e){return e.name.indexOf("/matches?after=")>=0&&e.responseEnd>0}).length'); };
+        var resEnd = Date.now() + WAIT_MS, before;
+        while (!(before = await pulls())) {
+          if (Date.now() > resEnd) return fail('起動時の取り込みが無い');
+          await sleep(50);
+        }
+        await evalJs('document.cookie="preview_imported=1; path=/";window.__advanceClock(' + a[0] + ')');
+        // 起動時の取り込みの保存・再描画が終わるまでは飛ばされるので、次の取り込みが走るまで送り直す
+        resEnd = Date.now() + WAIT_MS;
+        while ((await pulls()) === before) {
+          if (Date.now() > resEnd) return fail('前面に戻しても取り込みが走らない');
+          await evalJs('document.dispatchEvent(new Event("visibilitychange"))');
+          await sleep(100);
+        }
+        continue;
+      }
+      // 遅れて出る部品が「出ない」ことは、その遅れより長く待たないと確かめられない
+      if (kind === 'pause') { await sleep(a[0]); continue; }
+      if (kind === 'layerDepth') {
+        if (!(await waitDepth('===' + Number(a[0])))) return fail('層の履歴が ' + a[0] + ' 件にならない');
+        continue;
+      }
+      if (kind === 'back') {
+        // 履歴への反映は描画の後なので、積まれるのを待ってから戻る
+        if (!(await waitDepth('>0'))) return fail('戻る操作の前に層の履歴が積まれない');
+        await evalJs('new Promise(function(r){addEventListener("popstate",function(){requestAnimationFrame(function(){requestAnimationFrame(r)})},{once:true});setTimeout(r,' + WAIT_MS + ');history.back()})', true);
         continue;
       }
       if (kind === 'absentNow') {
@@ -236,7 +293,11 @@ async function runScreen(conn, origin, screen, theme) {
         var at = await evalJs('"scrollY "+Math.round(scrollY)+" / 高さ "+(document.documentElement.scrollHeight-innerHeight)');
         return fail('必須要素なし ' + a[0] + ' (' + at + ')');
       }
-      if (kind === 'wait') continue;
+      if (kind === 'wait') {
+        // 閉じる処理(外側クリック・Esc)の登録は描画の後なので、要素が出た直後に操作すると取りこぼす
+        await evalJs('new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(r,0)})})})', true);
+        continue;
+      }
       if (kind === 'scroll') {
         await evalJs('Array.from(document.querySelectorAll(' + JSON.stringify(a[0]) + ')).filter(function(e){return e.getClientRects().length>0})[0].scrollIntoView({block:"center"})');
       } else if (kind === 'click') {
@@ -281,7 +342,7 @@ async function runScreen(conn, origin, screen, theme) {
       note = '固定 ' + fx.fixed + 'px 帯 0px';
     }
 
-    await evalJs('Promise.race([new Promise(function(r){setTimeout(r,5000)}),Promise.all([document.fonts.ready].concat(Array.from(document.images).map(function(i){i.loading="eager";return i.complete?1:new Promise(function(r){i.onload=i.onerror=r})})))]).then(function(){window.scrollTo(0,0);return new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r)})})})', true);
+    await evalJs('Promise.race([new Promise(function(r){setTimeout(r,5000)}),Promise.all([document.fonts.ready].concat(Array.from(document.images).map(function(i){i.loading="eager";return i.complete?1:new Promise(function(r){i.onload=i.onerror=r})})))]).then(function(){' + (screen.keepScroll ? '' : 'window.scrollTo(0,0);') + 'return new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r)})})})', true);
 
     var shot = async function () {
       var p = { format: 'png' };
@@ -291,19 +352,16 @@ async function runScreen(conn, origin, screen, theme) {
       // ビューポートを全高に広げて撮る。固定要素(下部タブバー)が画面途中に写り込むのを防ぐ
       await metrics(h);
       try {
+        // 高さを変えるとグラフなどが描き直される
+        if (!(await evalJs(QUIET_EXPR, true))) throw new Error('画面が落ち着かない');
         p.clip = { x: 0, y: 0, width: screen.viewport.width, height: h, scale: 1 };
         return Buffer.from((await send('Page.captureScreenshot', p)).data, 'base64');
       } finally {
         await metrics(screen.viewport.height);
       }
     };
-    var prev = await shot(), png = null;
-    for (var n = 0; n < 12 && !png; n++) {
-      await sleep(250);
-      var cur = await shot();
-      if (cur.equals(prev)) png = cur; else prev = cur;
-    }
-    if (!png) return fail('画面が安定しない');
+    if (!(await evalJs(QUIET_EXPR, true))) return fail('画面が落ち着かない');
+    var png = await shot();
 
     fs.mkdirSync(ACTUAL, { recursive: true });
     fs.writeFileSync(path.join(ACTUAL, screen.id + '-' + theme + '.png'), png);
@@ -334,8 +392,8 @@ async function main() {
   var known = SCREENS.map(function (s) { return s.id; });
   var unknown = ONLY.concat(Object.keys(INJECT)).filter(function (id) { return !known.includes(id); });
   if (unknown.length) throw new InfraError('存在しない画面 id: ' + unknown.join(', '));
-  var screens = SCREENS.filter(function (s) { return !ONLY.length || ONLY.includes(s.id); });
-  if (!screens.length) throw new InfraError('対象の画面が0件');
+  var shots = shardOf(shotsOf(SCREENS.filter(function (s) { return !ONLY.length || ONLY.includes(s.id); })), process.env.UI_CHECK_SHARD);
+  if (!shots.length) throw new InfraError('対象の画面が0件');
   var userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'catalyzer-ui-check-'));
   var chrome = null, srv = null;
   var cleanup = function () {
@@ -352,25 +410,23 @@ async function main() {
     process.on(sig, function () { cleanup(); process.exit(130); });
   });
   try {
-    if (ONLY.length) screens.forEach(function (s) { THEMES.forEach(function (t) { fs.rmSync(path.join(ACTUAL, s.id + '-' + t + '.png'), { force: true }); }); });
+    if (ONLY.length) shots.forEach(function (x) { fs.rmSync(path.join(ACTUAL, x.screen.id + '-' + x.theme + '.png'), { force: true }); });
     else fs.rmSync(ACTUAL, { recursive: true, force: true });
     srv = await listen(0);
     chrome = await launchChrome(CHROME, userDataDir);
     var origin = 'http://127.0.0.1:' + srv.port;
     var okCount = 0, total = 0;
-    for (var i = 0; i < screens.length; i++) {
-      for (var j = 0; j < THEMES.length; j++) {
-        var r, label = screens[i].id + ' (' + THEMES[j] + ')';
-        total++;
-        try {
-          r = await runScreen(chrome.conn, origin, screens[i], THEMES[j]);
-        } catch (e) {
-          if (e instanceof InfraError) throw e;
-          r = { ok: false, reason: e.message };
-        }
-        console.log(r.ok ? 'OK ' + label + (r.note ? ' ' + r.note : '') : 'FAIL ' + label + ': ' + r.reason);
-        if (r.ok) okCount++;
+    for (var i = 0; i < shots.length; i++) {
+      var r, label = shots[i].screen.id + ' (' + shots[i].theme + ')';
+      total++;
+      try {
+        r = await runScreen(chrome.conn, origin, shots[i].screen, shots[i].theme);
+      } catch (e) {
+        if (e instanceof InfraError) throw e;
+        r = { ok: false, reason: e.message };
       }
+      console.log(r.ok ? 'OK ' + label + (r.note ? ' ' + r.note : '') : 'FAIL ' + label + ': ' + r.reason);
+      if (r.ok) okCount++;
     }
     console.log('ui-check: ' + okCount + '/' + total + ' OK');
     return okCount === total ? 0 : 1;

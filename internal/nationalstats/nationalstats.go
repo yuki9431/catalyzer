@@ -6,9 +6,19 @@ import (
 	"encoding/json"
 	"os"
 	"sort"
+	"time"
 
 	"github.com/yuki9431/catalyzer/internal/model"
 )
+
+var jst = time.FixedZone("JST", 9*60*60)
+
+// IsWeekComplete は、公式の値に1週間分がたまっている時刻かを返す。
+// 公式の値は月曜の午後にリセットされる週の累計とみられ、直後は大きく振れるため、月曜の正午までだけ true(#866)。
+func IsWeekComplete(now time.Time) bool {
+	t := now.In(jst)
+	return t.Weekday() == time.Monday && t.Hour() < 12
+}
 
 // Load は全国統計JSONを読み込む。
 func Load(path string) (_ []model.MSNationalStat, err error) {
@@ -30,7 +40,7 @@ func Load(path string) (_ []model.MSNationalStat, err error) {
 }
 
 // Save は全国統計JSONを書き出す。
-// コスト降順・機体名昇順に固定し、週次更新の差分が値だけに収まるようにする。
+// コスト降順・機体名昇順に固定し、更新の差分が値だけに収まるようにする。
 func Save(stats []model.MSNationalStat, path string) (err error) {
 	sort.Slice(stats, func(i, j int) bool {
 		if stats[i].Cost != stats[j].Cost {

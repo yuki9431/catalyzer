@@ -1,5 +1,5 @@
 // 分析の進み具合を3段階(読み込み/取得/集計)の表示用に整える純粋関数。import を持たない
-var LABELS = { load: '保存済みのデータを読み込み', fetch: '新しい試合を取得', build: '集計してレポートを作成' };
+var LABELS = { load: '保存済みのデータを読み込み', fetch: '新しい試合を取り込み', build: '集計してレポートを作成' };
 var FLOW = { pending: ['now', 'wait', 'wait'], done: ['done', 'done', 'done'] };
 
 function n(v) { return Number(v) > 0 ? Number(v) : 0; }

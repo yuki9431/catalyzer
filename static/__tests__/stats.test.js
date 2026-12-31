@@ -19,6 +19,8 @@ import {
   computeBurstCount,
   computeFallOrder,
   computeConsecutiveFall,
+  computeFallGap,
+  computeScoreRank,
   computeBurstTiming,
   computeBurstType,
   computeBurstCross,
@@ -27,12 +29,15 @@ import {
   computeGameDuration,
   computeFixedPartners,
   computeOpponentGrade,
+  isPeerMatch,
+  computeOpponentRegion,
   opponentGradeBand,
   burstKpi,
   enemyKpi,
   bestWorstHour,
   partnerKpi,
 } from '../analysis/stats.js';
+import { compareToday } from '../analysis/today.js';
 
 function makeMatch(overrides) {
   return Object.assign({
@@ -97,6 +102,15 @@ describe('filterByPlayDays', function () {
     var filtered = filterByPlayDays(matches, 2);
     assert.equal(filtered.length, 3);
     assert.ok(filtered.every(function (m) { return m.date.startsWith('2025-06-15') || m.date.startsWith('2025-06-14'); }));
+  });
+
+  it('0〜5時の試合を前日のプレイ日に数え、ホームの今日と件数が一致する(#517)', function () {
+    var matches = ['2025-06-16 04:59', '2025-06-15 23:00', '2025-06-15 05:00', '2025-06-15 04:59', '2025-06-14 20:00'].map(function (d) { return makeMatch({ date: d }); });
+    var one = filterByPlayDays(matches, 1);
+    assert.deepEqual(one.map(function (m) { return m.date; }), ['2025-06-16 04:59', '2025-06-15 23:00', '2025-06-15 05:00']);
+    assert.equal(compareToday(matches, new Date('2025-06-16T04:00:00+09:00')).today.matches, one.length);
+    assert.equal(filterByPlayDays(matches, 2).length, 5);
+    assert.deepEqual(computeDailyTrend(matches).days.map(function (d) { return [d.date, d.matches]; }), [['06/14', 2], ['06/15', 3]]);
   });
 
   it('returns all when days exceeds unique dates', function () {
@@ -187,6 +201,11 @@ describe('computeDailyTrend', function () {
     assert.deepEqual(days.map(function (d) { return d.sort_key; }), [20250105, 20251231, 20260105]);
   });
 
+  it('日付指定の期間では、深夜の試合も実際の日付に数える(#517)', function () {
+    var matches = ['2025-06-15 01:00', '2025-06-15 20:00'].map(function (d) { return makeMatch({ date: d }); });
+    assert.deepEqual(computeDailyTrend(matches, true).days.map(function (d) { return [d.date, d.dow_name, d.matches]; }), [['06/15', '日', 2]]);
+  });
+
 });
 
 // --- computeBasicStats ---
@@ -245,7 +264,7 @@ describe('computeWinLossPattern', function () {
     ];
     var result = computeWinLossPattern(matches);
     assert.ok(result.metrics.length >= 6);
-    var dmgGiven = result.metrics.find(function (m) { return m.label === '平均与ダメージ'; });
+    var dmgGiven = result.metrics.find(function (m) { return m.label === '平均与ダメ'; });
     assert.ok(dmgGiven);
     assert.ok(dmgGiven.win_avg > dmgGiven.loss_avg);
   });
@@ -324,6 +343,45 @@ describe('computeOpponentGrade', function () {
   });
 });
 
+// --- computeOpponentRegion ---
+
+describe('computeOpponentRegion', function () {
+  function m(win, a, b, names) { return makeMatch({ win: win, opponent1_region: a, opponent2_region: b, opponent1_name: (names || 'xy')[0], opponent2_name: (names || 'xy')[1] }); }
+  function row(name, matches, players, rate) { return { name: name, matches: matches, players: players, win_rate: rate }; }
+  it('地域が違えば両方に、同じなら1回だけ数え、試合数の多い順に並べる', function () {
+    assert.deepEqual(computeOpponentRegion([m(false, '愛知県', '東京都', 'ab'), m(true, '大阪府', '東京都', 'cb'), m(false, '東京都', '東京都', 'de')]).regions, [
+      row('東京都', 3, 3, 33.3), row('大阪府', 1, 1, 100), row('愛知県', 1, 1, 0),
+    ]);
+  });
+  it('都市部と地方に分け、2人とも同じ側なら1回だけ数える', function () {
+    var ms = [m(false, '東京都', '大阪府', 'ab'), m(true, '香川県', '京都府', 'cd'), m(false, '香川県', '沖縄県', 'ce')];
+    assert.deepEqual(computeOpponentRegion(ms).areas, [row('都市部', 2, 3, 50), row('地方', 2, 2, 50)]);
+  });
+  it('都・府・県の無い表記でも分け、都道府県でない値は都市部にも地方にも入れない', function () {
+    var r = computeOpponentRegion([m(true, '京都', '香川', 'ab'), m(true, '-', '福岡市', 'cd'), m(true, '福島区', '東京都港区', 'ef')]);
+    assert.deepEqual(r.areas, [row('都市部', 1, 1, 100), row('地方', 1, 1, 100)]);
+    assert.deepEqual([r.regions.length, r.other], [6, true]);
+  });
+  it('同じ名前の相手は、何試合当たっても1人と数える', function () {
+    var r = computeOpponentRegion([m(false, '香川県', '東京都', 'ab'), m(false, '香川県', '東京都', 'ac')]);
+    assert.deepEqual(r.regions, [row('東京都', 2, 2, 0), row('香川県', 2, 1, 0)]);
+    assert.equal(r.other, false);
+  });
+  it('47都道府県を全て都市部か地方に分ける', function () {
+    var all = '北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県'.split(' ');
+    var r = computeOpponentRegion(all.map(function (p) { return m(true, p, ''); }));
+    assert.deepEqual(r.areas.map(function (a) { return a.matches; }), [9, 38]);
+  });
+  it('片方だけ分かる試合は分かるほうに数え、両方不明な試合だけ unknown に数える', function () {
+    var r = computeOpponentRegion([m(true, '東京都', ''), m(true, undefined, undefined)]);
+    assert.deepEqual([r.regions, r.unknown], [[row('東京都', 1, 1, 100)], 1]);
+  });
+  it('地域の分かる試合が無ければ null', function () {
+    assert.equal(computeOpponentRegion([makeMatch({})]), null);
+    assert.equal(computeOpponentRegion([]), null);
+  });
+});
+
 // --- computeEnemyMatchup ---
 
 describe('computeEnemyMatchup', function () {
@@ -333,6 +391,20 @@ describe('computeEnemyMatchup', function () {
     for (var i = 0; i < 5; i++) matches.push(makeMatch({ win: false, opponent1_ms: '強い敵', opponent2_ms: 'ザコ' }));
     var result = computeEnemyMatchup(matches, 3);
     assert.ok(result.strong.length > 0 || result.weak.length > 0 || result.even.length > 0);
+  });
+
+  it('相手2機が同じ機体の試合を1回だけ数える(#714)', function () {
+    var matches = makeMatches(5, { win: true, opponent1_ms: '同機', opponent2_ms: '同機' })
+      .concat(makeMatches(5, { win: false, opponent1_ms: '同機', opponent2_ms: '別機' }));
+    var r = computeEnemyMatchup(matches, 3).even.find(function (e) { return e.ms === '同機'; });
+    assert.deepEqual([r.matches, r.win_rate], [10, 50]);
+  });
+
+  it('7勝3敗は70%', function () {
+    var matches = makeMatches(7, { win: true, opponent1_ms: '敵', opponent2_ms: '' })
+      .concat(makeMatches(3, { win: false, opponent1_ms: '敵', opponent2_ms: '' }));
+    var r = computeEnemyMatchup(matches, 3).strong[0];
+    assert.deepEqual([r.matches, r.win_rate], [10, 70]);
   });
 
   it('respects minMatches', function () {
@@ -421,6 +493,14 @@ describe('computeDmgContribution', function () {
     ];
     var result = computeDmgContribution(matches, 3);
     assert.ok(result.by_cost.length >= 2);
+  });
+});
+
+describe('同階級以上の試合', function () {
+  function g(me, a, b) { return makeMatch({ grade: me, opponent1_grade: a, opponent2_grade: b }); }
+  it('相手2人の平均が自分以上なら同階級以上。1人でも不明なら null', function () {
+    assert.deepEqual([g(35, 40, 30), g(35, 36, 33), g(41, 41, 40), g(41, 41, 41), g(30, 41, 41)].map(isPeerMatch), [true, false, false, true, true]);
+    assert.deepEqual([g(0, 41, 41), g(35, undefined, 41), g(35, 41, 0), makeMatch({})].map(isPeerMatch), [null, null, null, null]);
   });
 });
 
@@ -627,6 +707,48 @@ describe('computeFallOrder', function () {
     var result = computeFallOrder([makeMatch({ actions: [], partner_actions: [] })]);
     assert.equal(result, null);
   });
+});
+
+// --- computeFallGap / computeScoreRank ---
+
+describe('computeFallGap(#419)', function () {
+  function deaths(secs) { return secs.map(function (t) { return { action: 'death', action_start_sec: t }; }); }
+  function fall(my, partner, extra) { return makeMatch(Object.assign({ actions: deaths(my), partner_actions: deaths(partner) }, extra)); }
+  function counts(ms) { return computeFallGap(ms).bands.map(function (b) { return b.matches; }); }
+
+  it('境界ちょうどは短い側の区間に入り、小数の誤差に左右されない', function () {
+    assert.deepEqual(counts([[60, 65], [60, 65.01], [60, 70], [60.23, 75.23], [60, 75.01], [60, 90], [60, 90.01]].map(function (p) { return fall([p[0]], [p[1]]); })), [1, 2, 1, 2, 1]);
+  });
+  it('1試合は最も近い組で1回だけ数え、勝率を区間ごとに出す', function () {
+    var r = computeFallGap([fall([60, 100], [103, 200]), fall([60], [62], { win: false })]);
+    assert.deepEqual([r.total, r.bands[0].matches, r.bands[0].win_rate], [2, 2, 50]);
+    assert.equal(r.bands[1].win_rate, null);
+  });
+  it('試合を終わらせた撃墜と、片方しか落ちていない試合は数えない', function () {
+    var end = { win: false, game_end_sec: 151 };
+    assert.equal(computeFallGap([fall([150], [140], end), fall([60], []), fall([], [])]), null);
+    assert.deepEqual(counts([fall([60, 150], [80, 145], end)]), [0, 0, 0, 1, 0]);
+    assert.deepEqual(counts([fall([80, 145], [60, 150], end)]), [0, 0, 0, 1, 0], '僚機の撃墜で終わった試合');
+  });
+  it('15秒以内の合計は、順落ち(試合継続)の件数と一致する', function () {
+    var end = { win: false, game_end_sec: 151 };
+    var ms = [fall([60], [75]), fall([60], [75.01]), fall([60, 150], [65, 145], end), fall([145], [60, 150], end), fall([10], [])];
+    assert.equal(counts(ms).slice(0, 3).reduce(function (a, b) { return a + b; }), computeConsecutiveFall(ms).mid_fall.count);
+  });
+});
+
+describe('computeScoreRank(#395)', function () {
+  it('順位ごとの試合数と勝率を自分と相方で出し、順位の無い試合は数えない', function () {
+    var r = computeScoreRank([
+      makeMatch({ score_ranking: 1, partner_score_ranking: 2 }),
+      makeMatch({ score_ranking: 1, partner_score_ranking: 4, win: false }),
+      makeMatch({ score_ranking: 0 }), makeMatch({}),
+    ]);
+    assert.equal(r.mine.total, 2);
+    assert.deepEqual(r.mine.ranks.map(function (x) { return [x.matches, x.win_rate]; }), [[2, 50], [0, null], [0, null], [0, null]]);
+    assert.deepEqual(r.partner.ranks.map(function (x) { return x.matches; }), [0, 1, 0, 1]);
+  });
+  it('順位が1件も無ければ null', function () { assert.equal(computeScoreRank([makeMatch({})]), null); });
 });
 
 // --- computeConsecutiveFall ---
@@ -958,15 +1080,14 @@ describe('computeFixedPartners', function () {
 
 describe('burstKpi', function () {
   it('returns nulls for null / empty input', function () {
-    var empty = { rate2: null, winRate2: null, matches2: null, rate0: null, winRate0: null, matches0: null };
+    var empty = { total: null, winRate2: null, matches2: null, winRate0: null, matches0: null };
     assert.deepEqual(burstKpi(null), empty);
     assert.deepEqual(burstKpi({ by_count: [] }), empty);
     assert.deepEqual(burstKpi({}), empty);
   });
 
-  it('computes 2覚醒以上/未覚醒 の割合と加重勝率', function () {
-    // count>=2: 2回(4試合,勝率50) + 3回(1試合,勝率100) → 5/10=50%, 加重勝率=(2+1)/5=60%
-    // count==0: 2試合,勝率0 → 2/10=20%, 勝率0
+  it('2覚醒以上・未覚醒の試合数と加重勝率を返す', function () {
+    // count>=2: 2回(4試合,勝率50) + 3回(1試合,勝率100) → 加重勝率=(2+1)/5=60%
     var burstCount = {
       by_count: [
         { count: 0, matches: 2, win_rate: 0 },
@@ -976,17 +1097,18 @@ describe('burstKpi', function () {
       ],
     };
     var r = burstKpi(burstCount);
-    assert.equal(r.rate2, 50);
+    assert.equal(r.total, 10);
+    assert.equal(r.matches2, 5);
     assert.equal(r.winRate2, 60);
-    assert.equal(r.rate0, 20);
+    assert.equal(r.matches0, 2);
     assert.equal(r.winRate0, 0);
   });
 
-  it('winRate は該当試合が無ければ null（割合は 0）', function () {
+  it('winRate は該当試合が無ければ null', function () {
     var r = burstKpi({ by_count: [{ count: 1, matches: 5, win_rate: 40 }] });
-    assert.equal(r.rate2, 0);
+    assert.equal(r.matches2, 0);
     assert.equal(r.winRate2, null);
-    assert.equal(r.rate0, 0);
+    assert.equal(r.matches0, 0);
     assert.equal(r.winRate0, null);
   });
 
@@ -1006,7 +1128,7 @@ describe('burstKpi', function () {
   it('computeBurstCount の実出力を受け取れる', function () {
     var matches = makeMatches(3, { bursts: 2, win: true, actions: [{ event: 'x' }] });
     var r = burstKpi(computeBurstCount(matches));
-    assert.equal(r.rate2, 100);
+    assert.equal(r.matches2, 3);
     assert.equal(r.winRate2, 100);
   });
 });
@@ -1281,7 +1403,7 @@ describe('アドバイス文言', function () {
     var result = computeFallOrder(falls(3, 30, 60, false).concat(falls(2, 60, 30, true)));
     assert.deepEqual(result.tips, [
       '**後落ち**の試合の勝率は先落ちの試合より **100%** 高い',
-      '自機が撃墜された試合のうち、先落ちは **60%**',
+      '自機が撃墜された5試合のうち、先落ちは **3試合**',
     ]);
   });
 

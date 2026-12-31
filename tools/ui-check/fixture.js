@@ -65,6 +65,16 @@ function grades(m, i) {
   m.opponent2_grade = o[1];
 }
 
+// 地域も乱数を消費せず試合番号で決める。13試合に1つは相手の地域なし
+var REGIONS = ['東京都', '大阪府', '神奈川県', '愛知県', '福岡県', '北海道', '埼玉県', '千葉県', '兵庫県', '広島県', '宮城県', '沖縄県'];
+function regions(m, i) {
+  m.region = '東京都';
+  m.partner_region = REGIONS[i % 5];
+  if (i % 13 === 12) return;
+  m.opponent1_region = REGIONS[i % 3];
+  m.opponent2_region = REGIONS[i % REGIONS.length];
+}
+
 // 新しい2日分だけ公式の連勝数を持たせる。それより前は取得前の試合として画面側の推定に任せる
 function officialStreaks(matches) {
   var from = DAYS[DAYS.length - 2];
@@ -120,10 +130,18 @@ export function generateMatches() {
     var oppFire = end - 10 - Math.floor(i / 9) % 2 * 20;
     overlimit(m.opponent1_actions, Math.floor(i / 3) % 3, end, oppFire, oppFire - 25);
     grades(m, i);
+    regions(m, i);
     matches.push(m);
   }
   officialStreaks(matches);
   return matches;
+}
+
+// 自動更新で後から取り込まれる試合。generateMatches より新しい日時で、モックは画面が前面に戻った後だけ返す
+export function importedMatches() {
+  return generateMatches().slice(0, 2).map(function (m, i) {
+    return Object.assign(m, { date: '2026-06-16 21:' + (i ? '20' : '10'), match_id: 'imported-' + i });
+  });
 }
 
 export function msList() {
@@ -151,6 +169,17 @@ export function classRecord() {
       { label: '最大連勝数', value: 9, unit: '連勝' },
     ],
   };
+}
+
+// 周回で集めた架空のトロフィー。「覚醒の回数を増やす」はゴールド7・シルバー1で★2、「1機目で覚醒する」はシルバー2・ブロンズ1で★1
+export function trophies() {
+  function laps(title, key, ms, month, achieved) {
+    return achieved.map(function (n, i) {
+      var day = function (d) { return '2026-' + month + '-' + String(d).padStart(2, '0'); };
+      return { title: title, goal_key: key, ms: ms, since: day(i * 2 + 1) + ' 20:00', completed: day(i * 2 + 2) + ' 21:00', achieved: n };
+    });
+  }
+  return laps('覚醒を3回以上使う', 'burst_count', '', '04', [8, 10, 10, 10, 10, 10, 10, 10]).concat(laps('1機目で覚醒する', 'burst', 'ガルーダ零', '05', [6, 8, 9]));
 }
 
 // 架空のメモ6件(先頭 pins 件がピン留め。既定1件)。敵機は先頭の試合の相手(ストームレイダー・ヴァルキュリア)と、相性タブの苦手な敵機(ガルーダ零)。僚機は1件だけで、先頭の試合の僚機(ガルーダ零)。日時は固定

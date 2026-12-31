@@ -106,7 +106,7 @@ func newTestNotesAPI(store *fakeNotesStore) (*notesAPI, *time.Time) {
 			case notesTokenEmpty:
 				return "", nil, nil
 			}
-			return "", nil, errors.New("unknown session")
+			return "", nil, nil
 		},
 		limiter: newRateLimiter(rate.Every(2*time.Second), 30),
 		now:     func() time.Time { return clock },
@@ -405,6 +405,25 @@ func TestNotesCRUD(t *testing.T) {
 	})
 	if rec := serveNotes(a, notesReq(http.MethodGet, "/notes", notesTokenA, "")); strings.Contains(rec.Body.String(), "null") {
 		t.Errorf("null を含む: %s", rec.Body.String())
+	}
+}
+
+func TestNotesDraft(t *testing.T) {
+	a, _ := newTestNotesAPI(newFakeNotesStore())
+	rec := serveNotes(a, notesReq(http.MethodPost, "/notes", notesTokenA, `{"text":"途中","pinned":true,"draft":true}`))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST = %d %s", rec.Code, rec.Body.String())
+	}
+	created := decodeNote(t, rec)
+	if !created.Draft || created.Pinned {
+		t.Fatalf("下書きはピン留めを外して残す: %+v", created)
+	}
+	if got := listNotes(t, a, notesTokenA); len(got) != 1 || !got[0].Draft {
+		t.Fatalf("GET で下書きと分からない: %+v", got)
+	}
+	rec = serveNotes(a, notesReq(http.MethodPut, "/notes/"+created.ID, notesTokenA, `{"text":"完成","pinned":true}`))
+	if got := decodeNote(t, rec); got.Draft || !got.Pinned {
+		t.Errorf("保存すると下書きでなくなり、ピン留めできる: %+v", got)
 	}
 }
 

@@ -46,6 +46,7 @@ ul.ui-rows { padding: 0; margin: 0; list-style: none; border: none; border-radiu
 .ui-row-body, .ui-row-btn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 10px 0; border: none; border-radius: 0; background: none; color: var(--text); font-size: 0.9375rem; font-weight: normal; text-align: left; transition: none; }
 .ui-row-btn { cursor: pointer; text-decoration: none; }
 .ui-row-btn:hover { background: var(--accent-a10); }
+.ui-row-btn:disabled { background: none; color: var(--muted); cursor: default; }
 a.ui-row-btn, a.ui-row-btn:hover { color: var(--text); text-decoration: none; }
 .ui-row-btn::after { content: ''; flex-shrink: 0; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-top: 2px solid var(--muted); transform: rotate(45deg); }
 .ui-row-btn[aria-expanded="true"]::after { transform: rotate(135deg); }
@@ -64,6 +65,7 @@ a.ui-row-btn, a.ui-row-btn:hover { color: var(--text); text-decoration: none; }
 .ui-row-bar-bad { background: var(--terrible); }
 .ui-row-bar-marker { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
 
+[role="dialog"][tabindex="-1"]:focus { outline: none; }
 .ui-sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .ui-sheet-head h3 { margin: 0; color: var(--text); font-size: 1rem; }
 .ui-sheet-close { width: auto; min-height: 44px; padding: 0 4px; border: none; background: none; color: var(--accent); font-size: 0.875rem; font-weight: normal; cursor: pointer; transition: none; }

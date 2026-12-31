@@ -1,6 +1,9 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert';
-import { TAB_ITEMS, TAB_ICONS, VIEW_KEY, readView, tabOf, tabDot } from '../components/shell.js';
+import fs from 'node:fs';
+import { html, render } from '../htm-preact-standalone.js';
+import { MoreView, TAB_ITEMS, TAB_ICONS, VIEW_KEY, readView, tabOf, tabDot } from '../components/shell.js';
+import { fakeDocument, texts } from './helpers/fake-dom.js';
 
 function stubStorage(impl) {
   Object.defineProperty(globalThis, 'localStorage', { value: impl, configurable: true });
@@ -27,6 +30,7 @@ describe('shell', () => {
 
   it('tabOf は総合戦歴をその他に寄せ、他とプロトタイプ名はそのまま返す', () => {
     assert.strictEqual(tabOf('classrecord'), 'more');
+    assert.strictEqual(tabOf('guide'), 'more');
     assert.strictEqual(tabOf('notes'), 'notes');
     assert.strictEqual(tabOf('valueOf'), 'valueOf');
   });
@@ -55,14 +59,29 @@ describe('shell', () => {
   });
 });
 
-describe('shell ソース', () => {
-  it('MoreView の hasShare は真偽値化され、数値 0 を描画しない', async () => {
-    const { readFileSync } = await import('node:fs');
-    const src = readFileSync(new URL('../components/shell.js', import.meta.url), 'utf8');
-    assert.match(src, /var hasShare = !!\(shareData && shareData\.length\);/);
-    assert.doesNotMatch(src, /\.length\s*&&\s*html`/);
-  });
+describe('MoreView', () => {
+  afterEach(() => { delete globalThis.document; delete globalThis.window; });
 
+  function draw() {
+    globalThis.document = fakeDocument();
+    globalThis.window = {};
+    const root = document.createElement('div');
+    const none = () => {};
+    render(html`<${MoreView} autoRefresh=${{ load: () => new Promise(none), lastImportedAt: () => 0 }}
+      onLogout=${none} onRebuildCache=${none} onReanalyze=${none} onClassRecord=${none} />`, root);
+    const out = texts(root);
+    render(null, root);
+    return out;
+  }
+
+  it('レポート出力が渡されなくても描ける', () => {
+    const out = draw();
+    assert.ok(out.includes('ログアウト'), JSON.stringify(out));
+    assert.ok(!out.includes('レポート出力'));
+  });
+});
+
+describe('shell ソース', () => {
   it('useCollapsingBar はスクロールロック中(シート表示中)に状態を更新しない', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../components/shell.js', import.meta.url), 'utf8');
@@ -70,10 +89,10 @@ describe('shell ソース', () => {
     assert.ok(/scrollLocked\(\)\) return;/.test(apply));
   });
 
-  it('MoreView は総合戦歴の行だけを持ち(更新の点なし)、メモは持たない', async () => {
+  it('MoreView は総合戦歴とトロフィーの行を持ち(更新の点なし)、メモは持たない', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../components/shell.js', import.meta.url), 'utf8');
-    assert.match(src, /autoRefresh, passkey, onClassRecord \}\)/);
+    assert.match(src, /autoRefresh, refreshWatch, passkey, onClassRecord, onTrophies, onGuide \}\)/);
     assert.ok(!src.includes('classRecordDot'));
     assert.ok(!src.includes("from './notes.js'"));
     assert.ok(!/notesRow|more-notes/.test(src));
@@ -86,5 +105,13 @@ describe('shell ソース', () => {
     used.forEach((n) => {
       assert.ok(new RegExp('import \\{[^}]*\\b' + n + '\\b[^}]*\\}').test(src) || new RegExp('function ' + n + '\\b').test(src), n);
     });
+  });
+});
+
+describe('その他画面の再分析', () => {
+  it('どちらの画面からも、起動時と同じホームへ移ってから始める', () => {
+    const src = fs.readFileSync(new URL('../components/report/report.js', import.meta.url), 'utf8');
+    const to = [...src.matchAll(/onNavigate\('(\w+)'\); actions\.onReanalyze\(\)/g)].map((m) => m[1]);
+    assert.deepStrictEqual(to, ['home', 'home']);
   });
 });

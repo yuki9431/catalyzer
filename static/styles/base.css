@@ -9,6 +9,9 @@ body {
 .container { max-width: 1080px; margin: 0 auto; padding: var(--gutter); padding-left: max(var(--gutter), env(safe-area-inset-left)); padding-right: max(var(--gutter), env(safe-area-inset-right)); padding-bottom: max(var(--gutter), env(safe-area-inset-bottom)); }
 h1 { text-align: center; color: var(--accent); margin: 40px 0 10px; font-size: 1.8125rem; }
 h1.brand { margin: max(48px, calc(env(safe-area-inset-top) + 16px)) 0 32px; line-height: 0; }
+/* アプリの中のロゴは OS でなく選んだテーマに合わせる */
+img[src="logo.svg"] { content: url("../logo.svg#dark"); }
+:root[data-theme="light"] img[src="logo.svg"] { content: url("../logo.svg#light"); }
 h1.brand img { display: block; width: min(360px, 78%); height: auto; margin: 0 auto; }
 .login-form { background: var(--panel); border-radius: 12px; padding: 30px; margin: 0 auto 30px; max-width: 480px; }
 .login-lead { text-align: center; color: var(--text); font-size: 1.0625rem; font-weight: 600; margin-bottom: 24px; }

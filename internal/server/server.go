@@ -43,8 +43,9 @@ func analyzeFlags(req analyzeRequest, encryption bool) (remember, registerPasske
 	return remember, remember && req.Passkey
 }
 
-// applyAnalyzeFlags は要求の remember・passkey をジョブに反映する
-func applyAnalyzeFlags(j *pipeline.Job, req analyzeRequest, encryption bool) {
+// applyAnalyzeFlags は要求の remember・passkey と、ブラウザに残っていたセッションをジョブに反映する
+func applyAnalyzeFlags(j *pipeline.Job, req analyzeRequest, prevToken string, encryption bool) {
+	j.PrevSessionToken = prevToken
 	remember, registerPasskey := analyzeFlags(req, encryption)
 	if remember {
 		j.Remember = true
@@ -125,12 +126,12 @@ func StartServer() {
 
 		var req analyzeRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid request body"})
+			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "入力を読み取れませんでした。メールアドレスとパスワードが長すぎないか確かめてください"})
 			return
 		}
 
 		if req.Username == "" || req.Password == "" {
-			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Username and password are required"})
+			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "メールアドレスとパスワードを入力してください"})
 			return
 		}
 
@@ -142,7 +143,7 @@ func StartServer() {
 
 		// 入力長の制限（メールアドレス: RFC 5321準拠254文字、パスワード: 128文字）
 		if len(req.Username) > 254 || len(req.Password) > 128 {
-			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "Username or password is too long"})
+			sendJSON(w, http.StatusBadRequest, map[string]string{"error": "メールアドレスかパスワードが長すぎます"})
 			return
 		}
 
@@ -150,16 +151,18 @@ func StartServer() {
 		select {
 		case requestLimiter <- struct{}{}:
 		default:
-			sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Server is busy, please try again later"})
+			sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "混み合っています。時間をおいて再度お試しください"})
 			return
 		}
 
 		// ジョブ作成。403 ブロックと lease はログイン成功後に判定する(パスワード無しで登録の有無を返さない)
 		j := pipeline.NewJob()
-		j.AfterLogin = analyzeGate
+		j.AfterLogin = func(userKey string) (func(), string) {
+			return analyzeGate(j, userKey)
+		}
 
 		// remember=true かつセッション暗号化が有効な場合、セッショントークンを生成
-		applyAnalyzeFlags(j, req, session.Enabled())
+		applyAnalyzeFlags(j, req, getSessionToken(r), session.Enabled())
 
 		// バックグラウンドで実行
 		go func() {
@@ -172,15 +175,7 @@ func StartServer() {
 
 	// GET /status/{id} → ジョブ状態を返す
 	http.HandleFunc("/status/", func(w http.ResponseWriter, r *http.Request) {
-		id := r.URL.Path[len("/status/"):]
-
-		j, ok := pipeline.GetJob(id)
-		if !ok {
-			sendJSON(w, http.StatusNotFound, map[string]string{"error": "Job not found"})
-			return
-		}
-
-		sendJSON(w, http.StatusOK, statusResponse(j.Snapshot()))
+		handleStatus(w, r, r.URL.Path[len("/status/"):])
 	})
 
 	// POST /cancel/{id} → 実行中のジョブ（スクレイピング）を中断する（ログアウト時などに使用）
@@ -205,12 +200,12 @@ func StartServer() {
 
 	// GET /tag-partners → セッション本人のタッグ相方情報
 	http.HandleFunc("/tag-partners", func(w http.ResponseWriter, r *http.Request) {
-		handleTagPartners(w, r)
+		handleTagPartners(w, r, firestore.LoadSession)
 	})
 
 	// GET /matches?after=... → セッション本人の試合データ配信（IndexedDBキャッシュ用）
 	http.HandleFunc("/matches", func(w http.ResponseWriter, r *http.Request) {
-		handleMatches(w, r)
+		handleMatches(w, r, firestore.LoadSession)
 	})
 
 	// GET /schema-version → 現行MatchDataスキーマバージョン（Firestore未アクセス）
@@ -272,7 +267,7 @@ func StartServer() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		handleReanalyze(w, r, rl, geo)
+		handleReanalyze(w, r, rl, geo, firestore.LoadSession)
 	})
 
 	// 自動更新（GET/POST /auto-refresh, POST /auto-refresh/touch, POST /internal/auto-refresh/tick）
@@ -280,6 +275,9 @@ func StartServer() {
 
 	// メモ（GET/POST /notes, PUT/DELETE /notes/{id}）
 	registerNotes(http.DefaultServeMux)
+
+	// ミッションのトロフィー（GET/POST /trophies）
+	registerTrophies(http.DefaultServeMux)
 
 	// 静的ファイル（フロントエンド）
 	// .webmanifest はGo組み込みのMIMEテーブルに無く、実行環境(alpine)に
@@ -300,8 +298,8 @@ func StartServer() {
 // blocked403Message は 403 ブロック中の /analyze・/reanalyze の応答。分析中の 403 と同じ文言にする(#483)
 const blocked403Message = pipeline.AccessDeniedMessage
 
-// analyzeGate は /analyze のログイン成功後に、403 ブロック中か・自動更新が取得中かを判定し lease を取る
-func analyzeGate(userKey string) (release func(), clientErr string) {
+// analyzeGate は /analyze のログイン成功後に、403 ブロック中か・他で取得中かを判定し lease を取る
+func analyzeGate(j *pipeline.Job, userKey string) (release func(), clientErr string) {
 	if forbidden403.IsBlocked(userKey) {
 		return nil, blocked403Message
 	}
@@ -309,7 +307,24 @@ func analyzeGate(userKey string) (release func(), clientErr string) {
 	if !ok {
 		return nil, manualLeaseBusyMessage
 	}
-	return func() { releaseManualLease(userKey, owner) }, ""
+	return keepJobLease(j, userKey, owner), ""
+}
+
+// jobLostMessage は分析の途中でサーバーが入れ替わり、ジョブが消えたときの文言。フロントは「セッション」を含むと失効とみなすので使わない
+const jobLostMessage = "サーバーの再起動などで分析が中断しました。もう一度お試しください。"
+
+func handleStatus(w http.ResponseWriter, r *http.Request, id string) {
+	j, ok := pipeline.GetJob(id)
+	if !ok {
+		sendJSON(w, http.StatusNotFound, map[string]string{"error": jobLostMessage})
+		return
+	}
+	snap := j.Snapshot()
+	// 別の人がログインできたら、前の人のセッションで設定やログアウトが動かないようにする(#826)。別のタブが付けた新しい Cookie は消さない
+	if snap.LoggedIn && j.PrevSessionToken != "" && getSessionToken(r) == j.PrevSessionToken {
+		clearSessionCookie(w)
+	}
+	sendJSON(w, http.StatusOK, statusResponse(snap))
 }
 
 // statusResponse は GET /status/{id} の応答を組み立てる
@@ -331,6 +346,10 @@ func statusResponse(snap model.JobSnapshot) map[string]interface{} {
 	if snap.Error != "" {
 		resp["error"] = snap.Error
 	}
+	// 待てば済む状況。フロントは失敗扱いにせず、ログイン画面に戻さない(#510)
+	if snap.Error == manualLeaseBusyMessage {
+		resp["busy"] = true
+	}
 	if snap.LoggedIn {
 		resp["logged_in"] = true
 	}
@@ -344,7 +363,7 @@ func statusResponse(snap model.JobSnapshot) map[string]interface{} {
 func handleResult(w http.ResponseWriter, r *http.Request, id string) {
 	j, ok := pipeline.GetJob(id)
 	if !ok {
-		sendJSON(w, http.StatusNotFound, map[string]string{"error": "Job not found"})
+		sendJSON(w, http.StatusNotFound, map[string]string{"error": jobLostMessage})
 		return
 	}
 
@@ -395,17 +414,16 @@ func handleResult(w http.ResponseWriter, r *http.Request, id string) {
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-func handleTagPartners(w http.ResponseWriter, r *http.Request) {
-	userKey := sessionUserKey(r)
-	if userKey == "" {
-		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
+func handleTagPartners(w http.ResponseWriter, r *http.Request, load loadSessionFunc) {
+	_, userKey, ok := requireSession(w, r, load)
+	if !ok {
 		return
 	}
 
 	partners, err := loadTagPartnersJSON(userKey)
 	if err != nil {
 		log.Printf("[ERROR] Failed to load tag partners: %v", err)
-		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "タッグ相方情報の取得に失敗しました"})
+		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "相方の情報を読み込めませんでした"})
 		return
 	}
 	sendJSON(w, http.StatusOK, map[string]interface{}{
@@ -431,24 +449,50 @@ func loadTagPartnersJSON(userKey string) ([]partnerJSON, error) {
 	return result, nil
 }
 
-// sessionUserKey はセッション Cookie から本人のユーザーキーを返す。特定できなければ空
-func sessionUserKey(r *http.Request) string {
-	token := getSessionToken(r)
+// loadSessionFunc はトークンからセッションを読む。無い・失効は空の userKey、読み込みの失敗は err(テストで差し替える)
+type loadSessionFunc func(token string) (userKey string, encryptedJar []byte, err error)
+
+// sessionUserKey は Cookie のセッションから本人を引く。Cookie が無ければ token も空、読み込みの失敗は err
+func sessionUserKey(r *http.Request, load loadSessionFunc) (token, userKey string, err error) {
+	token = getSessionToken(r)
 	if token == "" {
-		return ""
+		return "", "", nil
 	}
-	userKey, _, err := firestore.LoadSession(token)
+	userKey, _, err = load(token)
 	if err != nil {
-		log.Printf("[WARN] Failed to load session: %v", err)
-		return ""
+		return token, "", fmt.Errorf("load session: %w", err)
 	}
-	return userKey
+	return token, userKey, nil
 }
 
-func handleMatches(w http.ResponseWriter, r *http.Request) {
-	userKey := sessionUserKey(r)
+const (
+	noSessionMessage   = "ログイン状態が保持されていません"
+	sessionLoadMessage = "ログイン状態を確認できませんでした。時間をおいて再度お試しください"
+)
+
+// sendSessionLoadError は一時エラーを 503 で返す。クライアントは 401 を失効とみなしてログアウトするため区別する(#663)
+func sendSessionLoadError(w http.ResponseWriter, r *http.Request, err error) {
+	log.Printf("[WARN] %q: %v", r.URL.Path, err) // Path は改行を含みうるので %q
+	sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": sessionLoadMessage})
+}
+
+// requireSession は本人のセッションを求め、無ければ 401、読み込みの失敗は 503 を応答して ok=false を返す
+func requireSession(w http.ResponseWriter, r *http.Request, load loadSessionFunc) (token, userKey string, ok bool) {
+	token, userKey, err := sessionUserKey(r, load)
+	if err != nil {
+		sendSessionLoadError(w, r, err)
+		return "", "", false
+	}
 	if userKey == "" {
-		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "ログイン状態が保持されていません"})
+		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": noSessionMessage})
+		return "", "", false
+	}
+	return token, userKey, true
+}
+
+func handleMatches(w http.ResponseWriter, r *http.Request, load loadSessionFunc) {
+	_, userKey, ok := requireSession(w, r, load)
+	if !ok {
 		return
 	}
 
@@ -466,7 +510,7 @@ func handleMatches(w http.ResponseWriter, r *http.Request) {
 	matches, err := pipeline.GetMatchData(userKey, after)
 	if err != nil {
 		log.Printf("[ERROR] Failed to get match data: %v", err)
-		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "試合データの取得に失敗しました"})
+		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "試合データを読み込めませんでした"})
 		return
 	}
 
@@ -581,7 +625,7 @@ func getSessionToken(r *http.Request) string {
 
 // sessionDeps は GET /session が使うセッションの読み書きと復号（テストで差し替える）
 type sessionDeps struct {
-	load    func(token string) (userKey string, encryptedJar []byte, err error)
+	load    loadSessionFunc
 	delete  func(token string) error
 	extend  func(token string) error
 	decrypt func(ciphertext []byte) ([]byte, error)
@@ -604,8 +648,7 @@ func handleSessionCheck(w http.ResponseWriter, r *http.Request, store sessionDep
 
 	userKey, encJar, err := store.load(token)
 	if err != nil {
-		log.Printf("[WARN] Failed to load session: %v", err)
-		sendJSON(w, http.StatusOK, map[string]interface{}{"valid": false})
+		sendSessionLoadError(w, r, err)
 		return
 	}
 	if userKey == "" || encJar == nil {
@@ -661,7 +704,7 @@ func handleSessionDelete(w http.ResponseWriter, r *http.Request, pk *passkeyAPI)
 }
 
 // handleReanalyze は保存済みセッションを使って再分析を実行する
-func handleReanalyze(w http.ResponseWriter, r *http.Request, rl *rateLimiter, geo *geoGuard) {
+func handleReanalyze(w http.ResponseWriter, r *http.Request, rl *rateLimiter, geo *geoGuard, load loadSessionFunc) {
 	// 国別アクセス制限（許可国以外を拒否）
 	if !geo.allowed(r) {
 		sendJSON(w, http.StatusForbidden, map[string]string{"error": geoBlockedMessage})
@@ -684,11 +727,9 @@ func handleReanalyze(w http.ResponseWriter, r *http.Request, rl *rateLimiter, ge
 	}
 
 	// Firestoreからセッションを読み込み
-	userKey, encJar, err := firestore.LoadSession(token)
+	userKey, encJar, err := load(token)
 	if err != nil {
-		log.Printf("[WARN] Failed to load session for reanalyze: %v", err)
-		clearSessionCookie(w)
-		sendJSON(w, http.StatusUnauthorized, map[string]string{"error": "セッションの読み込みに失敗しました。再度ログインしてください。"})
+		sendSessionLoadError(w, r, err)
 		return
 	}
 	if userKey == "" || encJar == nil {
@@ -734,7 +775,7 @@ func handleReanalyze(w http.ResponseWriter, r *http.Request, rl *rateLimiter, ge
 	case requestLimiter <- struct{}{}:
 	default:
 		releaseManualLease(userKey, leaseOwner)
-		sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Server is busy, please try again later"})
+		sendJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "混み合っています。時間をおいて再度お試しください"})
 		return
 	}
 
@@ -744,9 +785,10 @@ func handleReanalyze(w http.ResponseWriter, r *http.Request, rl *rateLimiter, ge
 	j.SessionToken = token
 	j.Remember = true
 
+	release := keepJobLease(j, userKey, leaseOwner)
 	go func() {
 		defer func() { <-requestLimiter }()
-		defer releaseManualLease(userKey, leaseOwner)
+		defer release()
 		pipeline.Run(j, "", "", forbidden403.Block)
 	}()
 

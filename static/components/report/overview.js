@@ -27,19 +27,19 @@ function BasicLensSection({ basic, pattern, lens }) {
   }
   var seriesByLens = {
     all: { label: '全体', color: cssVar('--accent-2'), bg: cssVar('--accent-2-a20'), data: vec(basic.avg_dmg_given, basic.avg_kills, basic.avg_bursts, basic.avg_dmg_taken, basic.avg_deaths, basic.avg_ex_dmg) },
-    win: { label: '勝利時', color: cssVar('--great'), bg: cssVar('--great-a20'), data: vec(wmVal('平均与ダメージ'), wmVal('平均撃墜'), wmVal('平均覚醒回数'), wmVal('平均被ダメージ'), wmVal('平均被撃墜'), wmVal('平均EXダメージ')) },
-    loss: { label: '敗北時', color: cssVar('--terrible'), bg: cssVar('--terrible-a18'), data: vec(wmVal('平均与ダメージ'), wmVal('平均撃墜'), wmVal('平均覚醒回数'), wmVal('平均被ダメージ'), wmVal('平均被撃墜'), wmVal('平均EXダメージ')) },
+    win: { label: '勝利時', color: cssVar('--great'), bg: cssVar('--great-a20'), data: vec(wmVal('平均与ダメ'), wmVal('平均撃墜'), wmVal('平均覚醒回数'), wmVal('平均被ダメ'), wmVal('平均被撃墜'), wmVal('平均EXダメ')) },
+    loss: { label: '敗北時', color: cssVar('--terrible'), bg: cssVar('--terrible-a18'), data: vec(wmVal('平均与ダメ'), wmVal('平均撃墜'), wmVal('平均覚醒回数'), wmVal('平均被ダメ'), wmVal('平均被撃墜'), wmVal('平均EXダメ')) },
   };
 
   // [ラベル, 全体値, 色関数]。勝敗時はwin_loss_patternの同名metricから値を引く
   var specs = [
-    ['平均与ダメージ', basic.avg_dmg_given, colorDmgGiven],
-    ['平均被ダメージ', basic.avg_dmg_taken, colorDmgTaken],
+    ['平均与ダメ', basic.avg_dmg_given, colorDmgGiven],
+    ['平均被ダメ', basic.avg_dmg_taken, colorDmgTaken],
     ['与被ダメ比', basic.dmg_efficiency, function (n) { return colorDE(n, 3); }],
     ['平均撃墜', basic.avg_kills, colorKills],
     ['平均被撃墜', basic.avg_deaths, colorDeaths],
     ['K/D比', basic.kd_ratio, colorKD],
-    ['平均EXダメージ', basic.avg_ex_dmg, colorExDmg],
+    ['平均EXダメ', basic.avg_ex_dmg, colorExDmg],
     ['平均覚醒回数', basic.avg_bursts, colorBursts],
   ];
   function valFor(label, allVal) {

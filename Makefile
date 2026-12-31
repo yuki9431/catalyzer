@@ -1,7 +1,7 @@
 IMAGE_NAME := exvs-analyzer
 PORT ?= 8080
 
-.PHONY: build run restart stop test test-js ui-preview ui-check extract-grades update-geoip-apnic \
+.PHONY: build run restart stop test test-js lint-js ui-preview ui-check extract-grades update-geoip-apnic \
 	tofu-shared-plan tofu-shared-apply tofu-app-plan tofu-app-apply
 
 ## Docker イメージをビルド（キャッシュなし）
@@ -30,6 +30,11 @@ test:
 ## JS テストを実行（フロントエンド・ui-check・CI スクリプト。CI スクリプトのテストは bash と jq が要る）
 test-js:
 	node --test 'static/__tests__/*.test.js' 'tools/ui-check/*.test.js' '.github/scripts/*.test.js'
+
+## JS の未定義参照(import 漏れ・打ち間違い)を検査
+lint-js:
+	npm ci --prefix tools/lint --ignore-scripts --no-audit --no-fund
+	tools/lint/node_modules/.bin/eslint -c tools/lint/eslint.config.js .
 
 ## サンプルデータのUIプレビューを起動（http://127.0.0.1:8090/__preview/）
 ui-preview:

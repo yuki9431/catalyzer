@@ -1,4 +1,5 @@
 import { TIMEUP_SEC, isTimeUp, modeLabel } from '../lib/match.js';
+import { playDay } from '../lib/play-day.js';
 
 // --- 分析関数 ---
 // 試合データの配列を受け取り、各種統計・分析結果を返す純粋な計算関数群。
@@ -77,18 +78,19 @@ export function filterByMode(matches, mode) {
   return matches.filter(function (m) { return m.mode === mode; });
 }
 
+// 直近 days プレイ日の試合。日付の区切りはホームの「今日」と同じ朝5時(#517)
 export function filterByPlayDays(matches, days) {
   if (!matches.length) return [];
   var dateSet = {};
   for (var i = 0; i < matches.length; i++) {
-    dateSet[matches[i].date.substring(0, 10)] = true;
+    dateSet[playDay(matches[i].date)] = true;
   }
   var playDates = Object.keys(dateSet).sort().reverse();
   var targetDates = {};
   for (var i = 0; i < Math.min(days, playDates.length); i++) {
     targetDates[playDates[i]] = true;
   }
-  return matches.filter(function (m) { return targetDates[m.date.substring(0, 10)]; });
+  return matches.filter(function (m) { return targetDates[playDay(m.date)]; });
 }
 
 export function computeTimeOfDay(matches) {
@@ -121,14 +123,16 @@ export function computeTimeOfDay(matches) {
   return { hours: hours, tips: tips };
 }
 
+// 'YYYY-MM-DD…' の曜日(月=0)。端末のタイムゾーンを使わない
+function dowOf(date) { return (new Date(date.substring(0, 10) + 'T00:00:00Z').getUTCDay() + 6) % 7; }
+
 export function computeDayOfWeek(matches) {
   var DOW_NAMES = ['月', '火', '水', '木', '金', '土', '日'];
   var daily = {};
   var weekdayData = [], weekendData = [];
   for (var i = 0; i < matches.length; i++) {
     var m = matches[i];
-    var d = new Date(m.date.replace(' ', 'T'));
-    var dow = (d.getDay() + 6) % 7;
+    var dow = dowOf(m.date);
     if (!daily[dow]) daily[dow] = [];
     daily[dow].push(m);
     if (dow < 5) weekdayData.push(m); else weekendData.push(m);
@@ -156,13 +160,14 @@ export function computeDayOfWeek(matches) {
   };
 }
 
-export function computeDailyTrend(matches) {
+// calendarDay は日付指定の期間用。実際の日付で絞った試合を朝5時で区切ると、範囲外の日が出る
+export function computeDailyTrend(matches, calendarDay) {
   var DOW_NAMES = ['月', '火', '水', '木', '金', '土', '日'];
-  // 年をまたいでも同じ月日を合算しないよう YYYY-MM-DD で集計し、表示だけ MM/DD にする
+  // 年をまたいでも同じ月日を合算しないよう YYYY-MM-DD で集計し、表示だけ MM/DD にする。日の区切りは期間と同じ朝5時
   var daily = {};
   for (var i = 0; i < matches.length; i++) {
     var m = matches[i];
-    var dayKey = m.date.substring(0, 10);
+    var dayKey = calendarDay ? m.date.slice(0, 10) : playDay(m.date);
     if (!daily[dayKey]) daily[dayKey] = [];
     daily[dayKey].push(m);
   }
@@ -171,8 +176,7 @@ export function computeDailyTrend(matches) {
   var results = sortedKeys.map(function (dayKey) {
     var ms = daily[dayKey];
     var wr = jsWinRate(ms);
-    var d = new Date(ms[0].date.replace(' ', 'T'));
-    var dow = (d.getDay() + 6) % 7;
+    var dow = dowOf(dayKey);
     return { date: label(dayKey), sort_key: Number(dayKey.replace(/-/g, '')), dow_name: DOW_NAMES[dow], matches: ms.length, win_rate: round1(wr), dmg_efficiency: round3(jsDmgEfficiency(ms)), mark: wr >= 70 ? 'good' : wr <= 40 ? 'bad' : '' };
   });
   var tips = [];
@@ -229,13 +233,13 @@ export function computeWinLossPattern(matches) {
     });
   }
 
-  addMetric('平均与ダメージ', avgOf('dmg_given', wins), avgOf('dmg_given', losses), 1);
-  addMetric('平均被ダメージ', avgOf('dmg_taken', wins), avgOf('dmg_taken', losses), 1);
+  addMetric('平均与ダメ', avgOf('dmg_given', wins), avgOf('dmg_given', losses), 1);
+  addMetric('平均被ダメ', avgOf('dmg_taken', wins), avgOf('dmg_taken', losses), 1);
   addMetric('与被ダメ比', wins.length ? jsDmgEfficiency(wins) : 0, losses.length ? jsDmgEfficiency(losses) : 0, 3);
   addMetric('平均撃墜', avgOf('kills', wins), avgOf('kills', losses), 2);
   addMetric('平均被撃墜', avgOf('deaths', wins), avgOf('deaths', losses), 2);
   addMetric('K/D比', wins.length ? kdOf(wins) : 0, losses.length ? kdOf(losses) : 0, 2);
-  addMetric('平均EXダメージ', avgOf('ex_dmg', wins), avgOf('ex_dmg', losses), 1);
+  addMetric('平均EXダメ', avgOf('ex_dmg', wins), avgOf('ex_dmg', losses), 1);
   addMetric('平均覚醒回数', jsAvgBursts(wins), jsAvgBursts(losses), 2);
 
   // コスト帯別
@@ -261,7 +265,7 @@ export function computeWinLossPattern(matches) {
     var fatalLosses = cLosses.filter(function (d) { return d.deaths >= fatal; });
 
     var costMetrics = [];
-    [['与ダメージ', 'dmg_given'], ['被ダメージ', 'dmg_taken'], ['撃墜', 'kills'], ['被撃墜', 'deaths']].forEach(function (pair) {
+    [['与ダメ', 'dmg_given'], ['被ダメ', 'dmg_taken'], ['撃墜', 'kills'], ['被撃墜', 'deaths']].forEach(function (pair) {
       var mLabel = pair[0], key = pair[1];
       var wV = jsAvg(cWins.map(function (d) { return d[key]; }));
       var lV = jsAvg(cLosses.map(function (d) { return d[key]; }));
@@ -287,16 +291,23 @@ export function computeWinLossPattern(matches) {
   return { metrics: metrics, tips: [], cost_patterns: costPatterns };
 }
 
-export function computeEnemyMatchup(matches, minMatches) {
-  if (minMatches === undefined) minMatches = 3;
-  var enemyStats = {};
-  matches.forEach(function (d) {
-    [d.opponent1_ms, d.opponent2_ms].forEach(function (ems) {
+// 敵機ごとに試合をまとめる。相手2機が同じ機体でも1試合は1回だけ数える
+export function groupByEnemy(matches) {
+  var byEnemy = {};
+  matches.forEach(function (m) {
+    var second = m.opponent2_ms === m.opponent1_ms ? '' : m.opponent2_ms;
+    [m.opponent1_ms, second].forEach(function (ems) {
       if (!ems) return;
-      if (!enemyStats[ems]) enemyStats[ems] = [];
-      enemyStats[ems].push(d);
+      if (!byEnemy[ems]) byEnemy[ems] = [];
+      byEnemy[ems].push(m);
     });
   });
+  return byEnemy;
+}
+
+export function computeEnemyMatchup(matches, minMatches) {
+  if (minMatches === undefined) minMatches = 3;
+  var enemyStats = groupByEnemy(matches);
 
   var results = [];
   Object.keys(enemyStats).forEach(function (ms) {
@@ -366,6 +377,14 @@ export function opponentGradeBand(m) {
   return gradeBand(OPPONENT_GRADE_BANDS, Math.floor((m.opponent1_grade + m.opponent2_grade) / 2));
 }
 
+// 同階級以上の試合か。相手2人の階級の平均が自分以上なら true、下なら false、階級が1つでも不明なら null
+export function isPeerMatch(m) {
+  if (!m.grade || !m.opponent1_grade || !m.opponent2_grade) return null;
+  return (m.opponent1_grade + m.opponent2_grade) / 2 >= m.grade;
+}
+
+export var PEER_FEW = 30;   // 同階級以上の試合がこれ未満なら少ないと示す
+
 function gradeRows(matches) {
   return OPPONENT_GRADE_BANDS.map(function (b) {
     var ms = matches.filter(function (m) { return opponentGradeBand(m) === b.key; });
@@ -386,6 +405,50 @@ export function computeOpponentGrade(matches) {
     partners.push({ key: b.key, label: b.label, matches: ms.length });
   });
   return { by_partner: byPartner, partners: partners, unknown: matches.length - known.length };
+}
+
+// 都道府県。公式サイトの表記に「都・府・県」が付くかは未確認なので、どちらでも照合する
+var URBAN_PREFS = '東京 神奈川 埼玉 千葉 愛知 京都 大阪 兵庫 福岡'.split(' ');
+var RURAL_PREFS = '北海道 青森 岩手 宮城 秋田 山形 福島 茨城 栃木 群馬 新潟 富山 石川 福井 山梨 長野 岐阜 静岡 三重 滋賀 奈良 和歌山 鳥取 島根 岡山 広島 山口 徳島 香川 愛媛 高知 佐賀 長崎 熊本 大分 宮崎 鹿児島 沖縄'.split(' ');
+
+// 都道府県でない値は null(都市部にも地方にも数えない)
+function regionArea(region) {
+  function hit(p) { return region === p || (region.length === p.length + 1 && region.indexOf(p) === 0 && '都府県'.indexOf(region[p.length]) >= 0); }
+  return URBAN_PREFS.some(hit) ? '都市部' : RURAL_PREFS.some(hit) ? '地方' : null;
+}
+
+// 相手の地域別の自分の勝率(試合数の多い順)。相手2人の地域が違う試合は両方に、同じなら1回数える。players は相手の名前の数。どちらの地域も不明な試合は unknown に数えるだけ
+export function computeOpponentRegion(matches) {
+  var byRegion = new Map(), byArea = new Map(), unknown = 0;
+  function add(map, key, m, seen, name) {
+    var r = map.get(key);
+    if (!r) map.set(key, r = { matches: 0, wins: 0, names: new Set() });
+    if (name) r.names.add(name);
+    if (seen.has(key)) return;
+    seen.add(key);
+    r.matches++;
+    if (m.win) r.wins++;
+  }
+  function rows(map) {
+    return Array.from(map, function (e) { return { name: e[0], matches: e[1].matches, players: e[1].names.size, win_rate: round1(e[1].wins / e[1].matches * 100) }; });
+  }
+  matches.forEach(function (m) {
+    var opponents = [[m.opponent1_region, m.opponent1_name], [m.opponent2_region, m.opponent2_name]].filter(function (o) { return o[0]; });
+    if (!opponents.length) unknown++;
+    var regions = new Set(), areas = new Set();
+    opponents.forEach(function (o) {
+      var area = regionArea(o[0]);
+      add(byRegion, o[0], m, regions, o[1]);
+      if (area) add(byArea, area, m, areas, o[1]);
+    });
+  });
+  if (!byRegion.size) return null;
+  return {
+    areas: rows(byArea).sort(function (a) { return a.name === '都市部' ? -1 : 1; }),
+    regions: rows(byRegion).sort(function (a, b) { return b.matches - a.matches || (a.name < b.name ? -1 : 1); }),
+    unknown: unknown,
+    other: Array.from(byRegion.keys()).some(function (name) { return !regionArea(name); }),
+  };
 }
 
 export function computePartner(matches, minMatches) {
@@ -723,10 +786,10 @@ export function computeBurstCount(matches) {
 }
 
 // タブ別KPI用の派生指標。computeBurstCount の結果から
-// 「2回以上覚醒」「未覚醒(0回)」の割合と加重勝率を算出する。
+// 「2回以上覚醒」「未覚醒(0回)」の試合数・全体の試合数・加重勝率を算出する。
 // データ無し（null や空）のときは各値 null を返す。
 export function burstKpi(burstCount) {
-  var empty = { rate2: null, winRate2: null, matches2: null, rate0: null, winRate0: null, matches0: null };
+  var empty = { total: null, winRate2: null, matches2: null, winRate0: null, matches0: null };
   if (!burstCount || !burstCount.by_count || !burstCount.by_count.length) return empty;
   var byCount = burstCount.by_count;
   var total = 0;
@@ -742,7 +805,6 @@ export function burstKpi(burstCount) {
       wins += b.win_rate / 100 * b.matches;
     });
     return {
-      rate: round1(m / total * 100),
       winRate: m ? round1(wins / m * 100) : null,
       matches: m,
     };
@@ -751,8 +813,8 @@ export function burstKpi(burstCount) {
   var two = group(function (c) { return c >= 2; });
   var zero = group(function (c) { return c === 0; });
   return {
-    rate2: two.rate, winRate2: two.winRate, matches2: two.matches,
-    rate0: zero.rate, winRate0: zero.winRate, matches0: zero.matches,
+    total: total, winRate2: two.winRate, matches2: two.matches,
+    winRate0: zero.winRate, matches0: zero.matches,
   };
 }
 
@@ -841,7 +903,7 @@ export function computeFallOrder(matches) {
   var fallTotal = firstFall.length + secondFall.length + sameTime.length;
   if (firstFall.length && fallTotal > 0) {
     var firstRate = firstFall.length / fallTotal * 100;
-    if (firstRate >= 60) tips.push('自機が撃墜された試合のうち、先落ちは **' + Math.round(firstRate) + '%**');
+    if (firstRate >= 60) tips.push('自機が撃墜された' + fallTotal + '試合のうち、先落ちは **' + firstFall.length + '試合**');
   }
   if (noFall.length && firstFall.length) {
     var d2 = noFallWr - firstWr;
@@ -917,6 +979,45 @@ export function computeConsecutiveFall(matches) {
     finish_fall: buildStats(finishFall),
     no_fall: buildStats(noFall),
   };
+}
+
+// 自機と僚機の被撃墜の間隔(秒)の区間。max は「以下」。最後は残り全部
+var FALL_GAP_BANDS = [{ max: 5, label: '5秒以内' }, { max: 10, label: '5〜10秒' }, { max: 15, label: '10〜15秒' }, { max: 30, label: '15〜30秒' }, { max: Infinity, label: '30秒超' }];
+
+// 自機と僚機の被撃墜のうち最も近い組の間隔別の勝率。試合を終わらせた撃墜は必ず負けになるので組に入れない(#419)
+export function computeFallGap(matches) {
+  var groups = FALL_GAP_BANDS.map(function () { return []; });
+  matches.forEach(function (d) {
+    var my = jsGetDeathEvents(d.actions), partner = jsGetDeathEvents(d.partner_actions);
+    var finishing = findFinishingDeath(d, my.concat(partner));
+    var min = null;
+    my.forEach(function (m) {
+      partner.forEach(function (p) {
+        if (m === finishing || p === finishing) return;
+        var gap = Math.round(Math.abs(m.action_start_sec - p.action_start_sec) * 100) / 100;
+        if (min === null || gap < min) min = gap;
+      });
+    });
+    if (min !== null) groups[FALL_GAP_BANDS.findIndex(function (b) { return min <= b.max; })].push(d);
+  });
+  var total = groups.reduce(function (n, g) { return n + g.length; }, 0);
+  if (!total) return null;
+  return { total: total, bands: FALL_GAP_BANDS.map(function (b, i) {
+    return { label: b.label, matches: groups[i].length, win_rate: groups[i].length ? round1(jsWinRate(groups[i])) : null };
+  }) };
+}
+
+// 試合内のスコア順位(1〜4位)ごとの試合数と勝率。順位の無い旧データは数えない(#395)
+export function computeScoreRank(matches) {
+  function side(key) {
+    var known = matches.filter(function (m) { return m[key] >= 1 && m[key] <= 4; });
+    return { total: known.length, ranks: [1, 2, 3, 4].map(function (r) {
+      var ms = known.filter(function (m) { return m[key] === r; });
+      return { rank: r, matches: ms.length, win_rate: ms.length ? round1(jsWinRate(ms)) : null };
+    }) };
+  }
+  var mine = side('score_ranking'), partner = side('partner_score_ranking');
+  return mine.total || partner.total ? { mine: mine, partner: partner } : null;
 }
 
 // 覚醒発動時の被撃墜数で分類する。1機目に覚醒できた試合ほど勝率が高い傾向がある。
@@ -1236,13 +1337,13 @@ export function computeFixedPartners(matches, tagPartners) {
     function makeWlMetrics(gKey, tKey, kKey, dKey, exKey, actKey) {
       var metrics = [];
       function add(label, wv, lv, nd) { metrics.push({ label: label, win_avg: rnd(wv, nd), loss_avg: rnd(lv, nd) }); }
-      add('平均与ダメージ', avgOf(gKey, winData), avgOf(gKey, lossData), 1);
-      add('平均被ダメージ', avgOf(tKey, winData), avgOf(tKey, lossData), 1);
+      add('平均与ダメ', avgOf(gKey, winData), avgOf(gKey, lossData), 1);
+      add('平均被ダメ', avgOf(tKey, winData), avgOf(tKey, lossData), 1);
       add('与被ダメ比', effOf(gKey, tKey, winData), effOf(gKey, tKey, lossData), 3);
       add('平均撃墜', avgOf(kKey, winData), avgOf(kKey, lossData), 2);
       add('平均被撃墜', avgOf(dKey, winData), avgOf(dKey, lossData), 2);
       add('K/D比', kdOf(kKey, dKey, winData), kdOf(kKey, dKey, lossData), 2);
-      add('平均EXダメージ', avgOf(exKey, winData), avgOf(exKey, lossData), 1);
+      add('平均EXダメ', avgOf(exKey, winData), avgOf(exKey, lossData), 1);
       add('平均覚醒回数', burstsOf(actKey, winData), burstsOf(actKey, lossData), 2);
       return { metrics: metrics };
     }
@@ -1278,50 +1379,6 @@ export function computeFixedPartners(matches, tagPartners) {
     results.push(entry);
   });
   return { partners: results };
-}
-
-export function computeShareData(matches) {
-  if (!matches.length) return [];
-  var msGroups = {};
-  matches.forEach(function (m) {
-    if (!msGroups[m.ms]) msGroups[m.ms] = [];
-    msGroups[m.ms].push(m);
-  });
-  var topMs = Object.keys(msGroups).sort(function (a, b) { return msGroups[b].length - msGroups[a].length; })[0];
-  if (!topMs) return [];
-
-  var items = [];
-  items.push({ type: 'top_ms', ms: topMs, count: msGroups[topMs].length });
-
-  var topData = msGroups[topMs];
-  var enemyStats = {};
-  topData.forEach(function (d) {
-    [d.opponent1_ms, d.opponent2_ms].forEach(function (ems) {
-      if (!ems) return;
-      if (!enemyStats[ems]) enemyStats[ems] = [];
-      enemyStats[ems].push(d);
-    });
-  });
-
-  var bestEnemy = null, worstEnemy = null;
-  Object.keys(enemyStats).forEach(function (ems) {
-    var ms = enemyStats[ems];
-    if (ms.length < 3) return;
-    var wr = jsWinRate(ms);
-    if (!bestEnemy || wr > bestEnemy.wr) bestEnemy = { enemy: ems, wr: wr, count: ms.length };
-    if (!worstEnemy || wr < worstEnemy.wr) worstEnemy = { enemy: ems, wr: wr, count: ms.length };
-  });
-  if (bestEnemy && bestEnemy.wr >= 60) {
-    items.push({ type: 'strong_enemy', enemy: bestEnemy.enemy, wr: Math.round(bestEnemy.wr), count: bestEnemy.count });
-  }
-  if (worstEnemy && worstEnemy.wr <= 40) {
-    items.push({ type: 'weak_enemy', enemy: worstEnemy.enemy, wr: Math.round(worstEnemy.wr), count: worstEnemy.count });
-  }
-
-  if (topData.length >= 3) {
-    items.push({ type: 'dmg_efficiency', ms: topMs, value: round3(jsDmgEfficiency(topData)) });
-  }
-  return items;
 }
 
 export function computeMsSummary(matches) {

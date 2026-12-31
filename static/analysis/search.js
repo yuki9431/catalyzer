@@ -5,17 +5,17 @@
 import { modeLabel } from '../lib/match.js';
 import { hasNoteForMatch } from '../lib/notes.js';
 import { foldSearch } from '../lib/text.js';
-import { PERIOD_DAYS, OPPONENT_GRADE_BANDS, gradeBand, opponentGradeBand } from './stats.js';
+import { PERIOD_DAYS, OPPONENT_GRADE_BANDS, gradeBand, isPeerMatch, opponentGradeBand } from './stats.js';
 import { findPattern, goalPattern, testPattern, patternLabel } from './patterns.js';
 
 // 並べ替えの選択肢。key はソート対象のフィールド。並び順（昇順/降順）はUI側のトグルで制御する。
 export var SORT_OPTIONS = [
   { key: 'date', label: '日付' },
-  { key: 'dmg_given', label: '与ダメージ' },
-  { key: 'dmg_taken', label: '被ダメージ' },
+  { key: 'dmg_given', label: '与ダメ' },
+  { key: 'dmg_taken', label: '被ダメ' },
   { key: 'kills', label: '撃墜数' },
   { key: 'deaths', label: '被撃墜数' },
-  { key: 'ex_dmg', label: 'EXダメージ' },
+  { key: 'ex_dmg', label: 'EXダメ' },
   { key: 'score', label: 'スコア' },
 ];
 
@@ -31,7 +31,7 @@ export function emptyFilters() {
     enemyMsMode: 'or',       // 'and'=相手編成に全部いる / 'or'=どれかいる
     playerName: '',          // 相方・敵プレイヤー名の部分一致（曖昧検索）
     playerNameScope: 'both',  // 'both' | 'ally'(相方のみ) | 'enemy'(相手のみ)
-    myTagList: [],           // 味方タッグ名（複数選択・OR）
+    myTagList: [],           // 相方タッグ名（複数選択・OR）
     enemyTagName: '',        // 敵陣タッグ名の部分一致（曖昧検索）
     result: 'all',           // 'all' | 'win' | 'loss'
     mode: 'all',             // 'all' | 'shuffle' | 'fixed'（形式不明の試合は 'all' のときだけ出る）
@@ -56,6 +56,7 @@ export function emptyFilters() {
     patternMode: 'and',      // 'and'=選んだ展開にすべて当てはまる / 'or'=どれかに当てはまる
     goal: null,              // ホームのミッションから渡る負け筋 {key, line?, avoid?}
     focusRange: null,        // 挑戦中カードから渡る範囲 {after, until}（until ''=上限なし）
+    peerOnly: false,         // 同階級以上の試合だけ（ホームの「同階級以上」のミッションから渡る）
     noteEnemies: false,      // メモがある試合だけ
   };
 }
@@ -88,15 +89,16 @@ export function removableFilterLabels(filters) {
   var out = [];
   var g = goalPattern(f.goal);
   if (g) out.push({ field: 'goal', label: '負け筋: ' + patternLabel(g) });
+  if (f.peerOnly === true) out.push({ field: 'peerOnly', label: '同階級以上の試合だけ' });
   if (validRange(f.focusRange)) out.push({ field: 'focusRange', label: '挑戦中のミッションの試合' });
   return out;
 }
 
-// ×で条件を外す。負け筋を外したら挑戦中の範囲も外す（範囲だけ残ると ✗ 以外の試合まで出る）
+// ×で条件を外す。負け筋か同階級以上を外したら挑戦中の範囲も外す（範囲だけ残ると、挑戦に数えない試合まで出る）
 export function removeFilter(filters, field) {
   var next = Object.assign({}, filters);
   next[field] = null;
-  if (field === 'goal') next.focusRange = null;
+  if (field === 'goal' || field === 'peerOnly') next.focusRange = null;
   return next;
 }
 
@@ -110,7 +112,7 @@ export function hasActiveFilters(filters) {
   var f = filters || {};
   if (activeConditions(f).length || validRange(f.focusRange)) return true;
   if (f.result && f.result !== 'all') return true;
-  if (modeLabel(f.mode) || f.noteEnemies === true) return true;
+  if (modeLabel(f.mode) || f.noteEnemies === true || f.peerOnly === true) return true;
   var listKeys = ['myMsList', 'partnerMsList', 'enemyMsList', 'myTagList', 'myCostList', 'partnerCostList', 'enemyCostPairList',
     'myProficiencyList', 'myGradeList', 'enemyGradeList', 'scoreRankList',
     'partnerProficiencyList', 'partnerGradeList', 'partnerScoreRankList'];
@@ -287,6 +289,7 @@ export function filterMatches(matches, filters, notes) {
   var patternMode = f.patternMode === 'or' ? 'or' : 'and';
   var range = validRange(f.focusRange) ? f.focusRange : null;
   var noteEnemies = f.noteEnemies === true;
+  var peerOnly = f.peerOnly === true;
 
   return (matches || []).filter(function (m) {
     var day = (m.date || '').substring(0, 10);
@@ -326,6 +329,7 @@ export function filterMatches(matches, filters, notes) {
     if (!inRange(m.score, scMin, scMax)) return false;
     if (!inRange(m.ex_dmg, exMin, exMax)) return false;
     if (!inRange(m.bursts, buMin, buMax)) return false;
+    if (peerOnly && isPeerMatch(m) !== true) return false;
     if (noteEnemies && !hasNoteForMatch(notes || [], m)) return false;
     if (range && !(m.date > range.after && (range.until === '' || m.date <= range.until))) return false;
     if (goal && testPattern(goal, m) !== true) return false;
@@ -367,8 +371,8 @@ function listLabel(list) {
 }
 
 var RANGE_LABELS = [
-  ['dmgGiven', '与ダメージ'], ['dmgTaken', '被ダメージ'], ['kills', '撃墜数'], ['deaths', '被撃墜数'],
-  ['score', 'スコア'], ['exDmg', 'EXダメージ'], ['bursts', '覚醒回数'],
+  ['dmgGiven', '与ダメ'], ['dmgTaken', '被ダメ'], ['kills', '撃墜数'], ['deaths', '被撃墜数'],
+  ['score', 'スコア'], ['exDmg', 'EXダメ'], ['bursts', '覚醒回数'],
 ];
 
 // 時刻を指定した日付指定か。日単位で表示すると件数とずれて見えるので、タグとシートは時刻まで出す
@@ -408,7 +412,7 @@ export function appliedFilterLabels(filters) {
   else if (f.dateFrom && f.dateTo) out.push('日付: ' + f.dateFrom + '〜' + f.dateTo);
   else if (f.dateFrom) out.push('日付: ' + f.dateFrom + '以降');
   else if (f.dateTo) out.push('日付: ' + f.dateTo + '以前');
-  if (list('myTagList').length) out.push('味方タッグ: ' + listLabel(list('myTagList')));
+  if (list('myTagList').length) out.push('相方タッグ: ' + listLabel(list('myTagList')));
   var enemyTag = String(f.enemyTagName || '').trim();
   if (enemyTag) out.push('相手タッグ: ' + enemyTag);
   if (list('myCostList').length) out.push('自機コスト: ' + listLabel(list('myCostList')));
@@ -444,7 +448,7 @@ export function sortDirLabel(key, desc) {
   return desc ? '大きい順' : '小さい順';
 }
 
-// 並べ替えトリガー用の文言（例: 与ダメージが大きい順）。未知 key は先頭（日付）。
+// 並べ替えトリガー用の文言（例: 与ダメが大きい順）。未知 key は先頭（日付）。
 export function sortLabel(key, desc) {
   var opt = SORT_OPTIONS.filter(function (o) { return o.key === key; })[0] || SORT_OPTIONS[0];
   return opt.label + 'が' + sortDirLabel(opt.key, desc);

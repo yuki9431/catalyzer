@@ -9,7 +9,7 @@
 ## 分析機能
 
 ### 総合
-- 勝率・与被ダメ比・K/D比・EXダメージなどをタブごとの要約と行リストで見られるレポート
+- 勝率・与被ダメ比・K/D比・EXダメなどをタブごとの要約と行リストで見られるレポート
 - 勝利時/敗北時の傾向比較（レーダーチャート）
 - 機体別の勝率比較（全国平均と比較）
 - 各分析の要点（時間帯・曜日・シーズン・覚醒・先落ち/後落ちなどの数値比較）
@@ -27,8 +27,9 @@
 - OLスタンバイの順番と勝率（自分と相手の両方がOLスタンバイになった試合を、相手より先/後に分けた勝率）
 
 ### 相性
-- 敵機体との相性・相方機体との相性
+- 敵機との相性・僚機との相性
 - 相手の階級別勝率（相手2人の階級の平均で7段に分け、相方の階級で絞り込み）
+- 相手の地域別勝率（都市部と地方の比較。開くと地域ごとの試合数・プレイヤー数・勝率）
 - 固定相方（タッグ相方ごとの詳細分析。レーダーチャート比較、使用機体内訳）
 - 編成別勝率・コスト編成別勝率
 
@@ -38,7 +39,7 @@
 
 ### その他
 - 期間指定（プリセット＋カスタム日時指定）
-- SNS共有（X, Bluesky, LINE）
+- 使い方ガイド（おすすめの使い方と、分析ごとの見方・使う場面。画面を初めて開いたときに、見る場所を照らす案内も出す）
 
 ## プロジェクト構成
 
@@ -73,6 +74,7 @@
 │   ├── firestore/
 │   │   ├── client.go              # Firestoreクライアント初期化
 │   │   ├── notes.go               # メモの読み書き
+│   │   ├── trophies.go            # ミッションのトロフィーの読み書き
 │   │   ├── scores.go              # 戦績（matches）の読み書き
 │   │   ├── tag_partners.go        # 固定相方データの読み書き
 │   │   └── users.go               # ユーザーデータの読み書き
@@ -86,7 +88,8 @@
 │       ├── geoblock.go            # 国別アクセス制限（日本のみ許可）
 │       ├── basicauth.go           # Basic認証ミドルウェア
 │       ├── block403.go            # 403時の一時ブロック管理
-│       └── notes.go               # メモAPI
+│       ├── notes.go               # メモAPI
+│       └── trophies.go            # ミッションのトロフィーAPI
 ├── static/
 │   ├── index.html                 # フロントエンドHTML骨格
 │   ├── styles/                    # CSS（tokens.css に色・文字・余白の定義とライト配色、parts.css に共通部品、他は画面ごと。全16ファイル）
@@ -98,7 +101,7 @@
 │   │   ├── coach.js               # 勝率アップミッションの診断
 │   │   ├── today.js               # 今日(無ければ最後に遊んだ日)と前回プレイした日の比較
 │   │   ├── report-export.js       # AIエージェントに渡すレポート（期間・機体で絞った集計の Markdown。固定相方以外の名前は出さない）
-│   │   └── classrecord.js         # 通算戦績の整形（カバー率・通算K/D）
+│   │   └── classrecord.js         # 通算戦績の整形（通算K/D）
 │   ├── components/
 │   │   ├── ui.js                  # 汎用UIコンポーネント（Tips/Table等）
 │   │   ├── classrecord.js         # モバイル総合戦歴ビュー（その他から開く）
@@ -107,21 +110,29 @@
 │   │   ├── chart-canvas.js        # ChartCanvas・軸/凡例/色ヘルパ
 │   │   ├── popover.js             # 共通ポップオーバー（開閉・外側クリック・Esc）と全画面の層 Layer
 │   │   ├── notes.js               # メモ（取得・書くシート・試合詳細・相性タブの一覧・メモタブ・ホームのピン留め）
+│   │   ├── guide.js               # 使い方ガイド（画面ごとの案内と説明）
+│   │   ├── trophies.js            # ミッションのトロフィー（獲得の知らせ・集める棚・棚からの挑戦）
 │   │   ├── shell.js               # AppShell（絞り込み行を隠す上部バー・本文・下部タブバー・ホーム画面アプリの引っ張り再分析）と下部タブ5種（ホーム・レポート・試合一覧・メモ・その他）、その他画面（再分析・自動更新とパスキーの設定・総合戦歴への入口を含む）
-│   │   ├── parts.js               # 共通部品（Chip/ToggleGroup/Summary/RowList/Notice。Notice は操作ボタン付き）
+│   │   ├── parts.js               # 共通部品（Chip/ToggleGroup/Summary/RowList/Notice/BackButton。Notice は操作ボタン付き）
 │   │   └── report/                # レポート画面（report.js・controls.js・各タブ Pane）
 │   ├── lib/
 │   │   ├── db.js                  # IndexedDBキャッシュ
 │   │   ├── autorefresh.js         # 自動更新の純粋ロジック（差分の起点・取り込み可否・定期取得の開始停止・状態の文言）
-│   │   ├── format.js              # 書式・色分け・共有テキスト生成
+│   │   ├── format.js              # 書式・色分け
 │   │   ├── topbar.js              # 上部バーの純粋ロジック（引っ張り再分析・絞り込み行の隠す/出す）
 │   │   ├── runlock.js             # 分析の多重起動ロック
+│   │   ├── play-day.js            # プレイ日（朝5時区切り・JST）の計算
 │   │   ├── scope.js               # 期間・対戦形式を全画面で共有するための変換
 │   │   ├── tabseen.js             # 下部タブの更新の点（最後に見たときの値との比較）
+│   │   ├── layer-history.js       # 全画面の層とブラウザの履歴を揃える（戻る操作で層を閉じる）
 │   │   ├── launch.js              # 起動経路の判定（再読み込み・ホーム画面アプリ・再分析の抑止）
+│   │   ├── request.js             # 分析の API 呼び出しと失敗の文言
 │   │   ├── progress.js            # 分析の進み具合の段階判定（読み込み/取得/集計）
 │   │   ├── userkey.js             # ユーザーキーの導出（サーバーの model.UserKey と同じ）
 │   │   ├── notes.js               # メモの純粋ロジック（抽出・下書き・検証・ピン留め・機体の選択肢）
+│   │   ├── guide.js               # 画面ごとの案内を見たかの記録
+│   │   ├── guide-text.js          # 使い方ガイドの文章
+│   │   ├── trophies.js            # トロフィーの純粋ロジック（段階・種類ごとの棚・端末への保存）
 │   │   ├── passkey.js             # パスキーの純粋ロジック（登録・解除結果の通知文言・設定行）
 │   │   ├── text.js                # 文字列検索の照合用の正規化（全角半角・大小文字・ひらがなカタカナを区別しない）
 │   │   └── theme.js               # canvas/Chart.js 用に CSS 定義を読む themeReader
@@ -139,16 +150,23 @@
 │   │   ├── popover.test.js        # popover.js テスト
 │   │   ├── chart-canvas.test.js   # chart-canvas.js テスト
 │   │   ├── skeleton-actions.test.js # Skeleton/AppShell/MoreView への props 渡し忘れ検査
-│   │   ├── shell.test.js          # タブ定義と画面状態の読み出し
+│   │   ├── helpers/fake-dom.js    # 描画結果を調べるテスト用の DOM のまね
+│   │   ├── shell.test.js          # タブ定義と画面状態の読み出し・MoreView の描画結果
 │   │   ├── autorefresh.test.js    # autorefresh.js テスト
 │   │   ├── topbar.test.js         # topbar.js テスト
 │   │   ├── runlock.test.js        # runlock.js テスト
 │   │   ├── app-wiring.test.js     # app.js の配線（再構築のロック・定期取得の touch なし）の静的検査
+│   │   ├── calendar.test.js       # ui.js のカレンダーが開く月（タイムゾーン違い）のテスト
 │   │   ├── scope.test.js          # scope.js テスト
+│   │   ├── layer-history.test.js  # layer-history.js テスト
 │   │   ├── launch.test.js         # launch.js テスト
+│   │   ├── request.test.js        # request.js テスト
 │   │   ├── progress.test.js       # progress.js テスト
 │   │   ├── userkey.test.js        # userkey.js テスト
 │   │   ├── notes.test.js          # lib/notes.js テスト
+│   │   ├── guide.test.js          # 使い方ガイドのテスト
+│   │   ├── wording.test.js        # 画面の言葉が docs/wording.md の決まりに沿うかの静的検査
+│   │   ├── trophies.test.js       # lib/trophies.js テスト
 │   │   ├── passkey.test.js        # lib/passkey.js テスト
 │   │   ├── text.test.js           # lib/text.js テスト
 │   │   ├── report-export.test.js  # レポート出力（report-export.js）の見出し・名前の不在・サイズのテスト
@@ -160,7 +178,8 @@
 │   ├── favicon.svg                # ファビコン（SVG）
 │   ├── htm-preact-standalone.js   # htm + Preactライブラリ
 │   └── chart.umd.min.js          # Chart.jsライブラリ
-├── tools/ui-check/                # UIプレビュー（サンプルデータ）と画面確認スクリプト（ダーク・ライト両テーマで撮影。依存ゼロ・要Chrome）
+├── tools/ui-check/                # UIプレビュー（サンプルデータ）と画面確認スクリプト（全画面をライト、代表の画面をダークでも撮影。依存ゼロ・要Chrome）
+├── tools/lint/                    # JSの未定義参照の検査（ESLint の no-undef だけ。CI と手元だけで使う）
 ├── data/
 │   ├── ms_list.json               # 機体名・コストマッピング
 │   └── grade_list.json            # 階級画像URL→階級名・グレードマッピング
@@ -175,16 +194,20 @@
 │       ├── run.tf                 # Cloud Run・ドメインマッピング・自動更新の Job と Scheduler
 │       └── prod.tfvars, stg.tfvars # env
 ├── docs/
-│   ├── code-map.md                # ファイルごとの役割と制約・エンドポイント一覧
+│   ├── code-map.md                # ファイルごとの役割と制約・分析の流れ・エンドポイント一覧
 │   ├── ci.md                      # CI/CD・UI oracle・コンテナイメージ
+│   ├── wording.md                 # 画面の言葉の決まり
 │   ├── tech-notes.md              # スクレイピング・自動更新・セッションの詳細
 │   └── design/                    # 設計書
+├── .claude/skills/verify/         # 変更を起動して確かめる手順（Claude Code の skill）
 ├── .github/
 │   ├── scripts/
 │   │   ├── tofu-plan-summary.sh   # tofu planの要約（PRコメント用。識別子を出さない）
 │   │   ├── mask-gcp-ids.sh        # ジョブログのプロジェクトID・番号をマスク
+│   │   ├── redact-gcp-errors.sh   # GCPのエラーIDとそのURLを出力から伏せる
 │   │   ├── image-tag.sh           # イメージのタグをソースとstateから求める
 │   │   ├── changed.sh             # PRが指定パスを変えたかの判定（必須チェック用）
+│   │   ├── no-deploy-label.sh     # マージされたPRの no-deploy ラベルの判定
 │   │   ├── scripts.test.js        # 上記スクリプトのテスト
 │   │   └── claude-md-size.test.js # CLAUDE.md の文字数の上限を検査
 │   └── workflows/
@@ -192,6 +215,7 @@
 │       ├── build.yml              # ビルド&デプロイ（developマージ→stg、mainマージ→prod）
 │       ├── deploy.yml             # デプロイ（tofu apply）
 │       ├── infra-ci.yml           # インフラCI（tofu fmt・tofu plan）
+│       ├── ui-check.yml           # 画面確認（全画面の撮影と検査）
 │       ├── renovate.yml           # Renovate（毎時。自前の GitHub App で実行）
 │       └── update-mslist.yml      # MSリスト自動更新
 ├── renovate.json5                 # Renovate設定（依存更新。公開7日後にPR、minor/patchは自動マージ）

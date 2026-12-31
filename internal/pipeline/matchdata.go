@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"sync"
 	"time"
 
 	fs "github.com/yuki9431/catalyzer/internal/firestore"
@@ -22,7 +23,7 @@ type ActionJSON struct {
 // MatchDataSchemaVersion はMatchDataの構造バージョン。
 // MatchDataにフィールドを追加/変更しクライアントの全件キャッシュ再構築が
 // 必要になったら +1 する（フロントは /schema-version 経由で自動追従する）。
-const MatchDataSchemaVersion = 3
+const MatchDataSchemaVersion = 4
 
 // MatchData はフロントエンド向けの試合データ（プレイヤー視点）
 type MatchData struct {
@@ -94,6 +95,11 @@ type MatchData struct {
 	PartnerGrade   int `json:"partner_grade,omitempty"`
 	Opponent1Grade int `json:"opponent1_grade,omitempty"`
 	Opponent2Grade int `json:"opponent2_grade,omitempty"`
+	// 公式サイトに表示される地域。空なら省略
+	Region          string `json:"region,omitempty"`
+	PartnerRegion   string `json:"partner_region,omitempty"`
+	Opponent1Region string `json:"opponent1_region,omitempty"`
+	Opponent2Region string `json:"opponent2_region,omitempty"`
 }
 
 // countBursts はタイムラインから指定グループの覚醒回数を数える。
@@ -147,14 +153,32 @@ func modeGrade(ranks map[string]int, p model.PlayerScore, mode string) int {
 	return 0
 }
 
-// loadGradeRanks は階級画像URL→通し番号のマップを読む。読めなければ階級なしで続ける
-func loadGradeRanks() map[string]int {
-	list, err := gradelist.LoadGradeList(DefaultGradeListPath)
+// staticLists は機体・階級のリストから作る対応表。読めなかったものは空のまま(機体名・コスト・階級なしで続ける)
+type staticLists struct {
+	msNames    map[string]string              // 画像URL→機体名
+	msCosts    map[string]int                 // 画像URL→コスト
+	gradeRanks map[string]int                 // 階級画像URL→通し番号
+	grades     map[string]gradelist.GradeInfo // 未登録の階級URLの検出用。読めなければ nil
+}
+
+// loadStaticLists はプロセスで1回だけ読む。どちらのファイルもイメージに焼き込まれ、実行中に変わらない
+var loadStaticLists = sync.OnceValue(func() staticLists {
+	return readStaticLists(DefaultMSListPath, DefaultGradeListPath)
+})
+
+func readStaticLists(msPath, gradePath string) staticLists {
+	msList, err := mslist.LoadMSList(msPath)
+	if err != nil {
+		log.Printf("[WARN] MS list not found, MS names will be empty: %v", err)
+	}
+	lists := staticLists{msNames: mslist.BuildMSNameMap(msList), msCosts: mslist.BuildMSCostMap(msList)}
+	gradeList, err := gradelist.LoadGradeList(gradePath)
 	if err != nil {
 		log.Printf("[WARN] Grade list not found: %v", err)
-		return nil
+		return lists
 	}
-	return gradelist.BuildRankMap(list)
+	lists.gradeRanks, lists.grades = gradelist.BuildRankMap(gradeList), gradelist.BuildGradeMap(gradeList)
+	return lists
 }
 
 // BuildMatchData はDatedScoresをフロントエンド向けの試合データに変換する。
@@ -280,6 +304,10 @@ func BuildMatchData(ds model.DatedScores, costsMap, gradeRanks map[string]int, a
 			PartnerGrade:         modeGrade(gradeRanks, partner, entries[0].MatchMode),
 			Opponent1Grade:       modeGrade(gradeRanks, opp1, entries[0].MatchMode),
 			Opponent2Grade:       modeGrade(gradeRanks, opp2, entries[0].MatchMode),
+			Region:               me.City,
+			PartnerRegion:        partner.City,
+			Opponent1Region:      opp1.City,
+			Opponent2Region:      opp2.City,
 		})
 	}
 
@@ -301,13 +329,7 @@ func GetMatchData(userKey string, after time.Time) ([]MatchData, error) {
 		return nil, fmt.Errorf("load scores: %w", err)
 	}
 
-	msList, err := mslist.LoadMSList(DefaultMSListPath)
-	if err != nil {
-		msList = nil
-	}
-	msMap := mslist.BuildMSNameMap(msList)
-	mslist.FillMsNames(scores, msMap)
-
-	costsMap := mslist.BuildMSCostMap(msList)
-	return BuildMatchData(scores, costsMap, loadGradeRanks(), after), nil
+	lists := loadStaticLists()
+	mslist.FillMsNames(scores, lists.msNames)
+	return BuildMatchData(scores, lists.msCosts, lists.gradeRanks, after), nil
 }

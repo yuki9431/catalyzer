@@ -23,8 +23,8 @@ import (
 const (
 	// ActiveWindow は最終アクセスからの自動更新の継続時間
 	ActiveWindow = 10 * time.Minute
-	// ManualLeaseTTL は手動分析が取る lease の期限。完了時に解放するので、初回の全件取得より長くとる
-	ManualLeaseTTL = 60 * time.Minute
+	// ManualLeaseTTL は手動分析が取る lease の期限。強制終了すると解放されずこの間残るので、短くして分析中は延長する(#871)
+	ManualLeaseTTL = 5 * time.Minute
 
 	// MaxFailures は error が連続したときに自動更新を止める回数
 	MaxFailures = 3
@@ -174,8 +174,11 @@ func sealJar(jar http.CookieJar) ([]byte, error) {
 // RunJob は有効なユーザー全員の新しい試合を取り込む。Firestore は初期化済みであること。
 // owner が空なら CLOUD_RUN_EXECUTION、それも空なら uuid を使う。
 func RunJob(ctx context.Context, owner string, msMap map[string]string) error {
+	if err := session.CheckKey(); err != nil {
+		return err
+	}
 	if !session.Enabled() {
-		return errors.New("SESSION_ENCRYPTION_KEY が未設定または不正です")
+		return errors.New("SESSION_ENCRYPTION_KEY が未設定です")
 	}
 	if owner == "" {
 		owner = os.Getenv("CLOUD_RUN_EXECUTION")
