@@ -139,7 +139,9 @@ async function runScreen(conn, origin, screen, theme) {
     }
     await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Tokyo' });
     await send('Emulation.setLocaleOverride', { locale: 'ja-JP' });
-    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    // 動き続ける演出があると撮影が安定しないので、動きを減らす設定で撮る画面がある
+    var motion = screen.reducedMotion ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : [];
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }].concat(motion) });
 
     if (!START_URL[screen.start]) throw new InfraError('未知の start: ' + screen.start);
     var loaded = new Promise(function (resolve, reject) {
