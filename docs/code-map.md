@@ -76,6 +76,7 @@ POST /analyze → ジョブ作成（pending）
 - `static/lib/topbar.js` — 上部バーの純粋ロジック（引っ張り再分析 `pullStep`・絞り込み行の隠す/出す `nextBar`）。import を持たない
 - `static/lib/scope.js` — 期間・対戦形式を全画面で共有するための変換（レポートの状態⇔試合一覧の条件 `searchScope`/`applyScope`、片側だけの日付指定 `inCustomRange`）。import を持たない
 - `static/lib/runlock.js` — 分析の多重起動ロック `createRunLock`（release で実行中でも切り離せる）
+- `static/lib/request.js` — 分析の API 呼び出し `requestJSON` と、失敗を画面に出す日本語の文言にする `apiError`・`failureMessage`（ブラウザやコードの例外文は出さない）。DOM と import を持たない
 - `static/lib/progress.js` — 分析の進み具合を3段階（読み込み/取得/集計）の表示用に整える純粋関数 `progressView`。import を持たない
 - `static/lib/tabseen.js` — 下部タブの更新の点の純粋ロジック（`tabBadges`・`markSeen`。タブごとに最後に見たときの試合数等と比べる）。import を持たない
 - `static/lib/launch.js` — 起動経路の判定（`navigationType`・`isStandalone`・再読み込みでの再分析の抑止 `shouldReanalyzeOnReload`）。DOM・storage を持たない

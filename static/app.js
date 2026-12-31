@@ -8,6 +8,7 @@ import { TAB_SEEN_KEY } from './lib/tabseen.js';
 import { diffAfterParam, shouldPull, createPeriodicPull, createRefreshWatch } from './lib/autorefresh.js';
 import { Notice } from './components/parts.js';
 import { progressView } from './lib/progress.js';
+import { apiError, failureMessage, requestJSON, userError } from './lib/request.js';
 import { createRunLock } from './lib/runlock.js';
 import { navigationType, isStandalone, shouldReanalyzeOnReload } from './lib/launch.js';
 import { userKeyOf } from './lib/userkey.js';
@@ -100,13 +101,6 @@ function hideNotice() {
   delete el.dataset.source;
 }
 
-// POST の応答エラー。409(自動更新で取得中)は失敗ではなく案内として info で出す
-function apiError(res, data) {
-  var e = new Error(data.error);
-  e.tone = res.status === 409 ? 'info' : 'error';
-  return e;
-}
-
 // セッション失効の通知から入力欄へ誘導する
 var LOGIN_ACTION = { label: 'ログイン', onClick: function () {
   var u = document.getElementById('username');
@@ -124,7 +118,7 @@ function showPartialNotice() {
 
 // ジョブのエラー。busy(自動更新で取得中)は 409 と同じく案内として info で出す
 function jobError(s) {
-  var e = new Error(s.error || '分析に失敗しました');
+  var e = userError(s.error || '分析に失敗しました');
   e.tone = s.busy ? 'info' : 'error';
   e.expired = !!s.error && s.error.indexOf('セッション') >= 0;
   return e;
@@ -167,8 +161,7 @@ function clearProgress() {
 // 速報レポートの取り込み。ログアウト等で中断されたら false
 async function takePrelim(jobId, s, st, loggedOut) {
   if (!(s.logged_in && s.has_preliminary_report && s.preliminary_version > st.version)) return true;
-  var res = await fetch('/result/' + jobId);
-  var data = await res.json();
+  var data = (await requestJSON('/result/' + jobId)).data;
   // fetch中にログアウトした場合、古いレポート描画やIndexedDB再作成を防ぐ
   if (activeJobId !== jobId) return false;
   if (!(data.matches && data.preliminary)) return true;
@@ -212,10 +205,10 @@ async function waitForResult(jobId, st, loggedOut, onStatus) {
     // ログアウト等でジョブが中断/切り替わった場合はポーリングを停止する
     if (activeJobId !== jobId) return null;
 
-    var statusRes = await fetch('/status/' + jobId);
-    var statusData = await statusRes.json();
+    var statusReq = await requestJSON('/status/' + jobId);
+    var statusData = statusReq.data;
     if (loggedOut()) return null;
-    if (statusData.error && statusData.status !== 'error') throw new Error(statusData.error);
+    if (statusData.error && statusData.status !== 'error') throw apiError(statusReq.res, statusData);
     if (onStatus) onStatus(statusData);
 
     document.getElementById('statusText').textContent = statusData.message || STATUS_MESSAGES[statusData.status] || statusData.status;
@@ -225,11 +218,11 @@ async function waitForResult(jobId, st, loggedOut, onStatus) {
     if (statusData.status === 'cancelled') return null;
     if (statusData.status === 'error') throw jobError(statusData);
     if (statusData.status === 'done') {
-      var resultRes = await fetch('/result/' + jobId);
-      var resultData = await resultRes.json();
+      var resultReq = await requestJSON('/result/' + jobId);
+      var resultData = resultReq.data;
       // fetch中にログアウトした場合、古いレポート描画やIndexedDB再作成を防ぐ
       if (activeJobId !== jobId) return null;
-      if (resultData.error) throw new Error(resultData.error);
+      if (resultData.error) throw apiError(resultReq.res, resultData);
       if (resultData.user_key && resultData.matches) {
         await saveMatchesToDB(resultData.user_key, resultData.matches, resultData.schema_version, loggedOut);
         if (loggedOut()) return null;
@@ -270,8 +263,8 @@ async function reanalyzeWithSession(auto) {
   var busyNotice = false;
 
   try {
-    var res = await fetch('/reanalyze', { method: 'POST' });
-    var data = await res.json();
+    var req = await requestJSON('/reanalyze', { method: 'POST' });
+    var res = req.res, data = req.data;
     if (loggedOut()) return cancelJob(data.id);
 
     if (data.error) {
@@ -309,7 +302,7 @@ async function reanalyzeWithSession(auto) {
     // 自動更新で取得中なら待てば済むので、ログイン画面は出さない(#510)
     if (noReport && !e.expired) { if (e.tone === 'info') clearReport(); else showLoginForm(); }
     var watch = e.tone === 'info' && !noReport;
-    showNotice(e.tone || 'error', e.message, e.expired ? LOGIN_ACTION : noReport ? REANALYZE_ACTION : null, watch ? 'refreshing' : null);
+    showNotice(e.tone || 'error', failureMessage(e), e.expired ? LOGIN_ACTION : noReport || e.retry ? REANALYZE_ACTION : null, watch ? 'refreshing' : null);
     // 分析の途中で他の取得に譲ったときも、409 と同じく終わりを見張って案内を消す(#871)
     if (watch) refreshWatch.start();
   } finally {
@@ -653,13 +646,12 @@ async function analyze() {
     var rememberEl = document.getElementById('remember');
     var remember = rememberEl ? rememberEl.checked : false;
 
-    var res = await fetch('/analyze', {
+    var req = await requestJSON('/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: username, password: password, remember: remember, passkey: passkeyChecked() }),
     });
-
-    var data = await res.json();
+    var res = req.res, data = req.data;
     if (loggedOut()) return cancelJob(data.id);
     if (data.error) {
       throw apiError(res, data);
@@ -693,7 +685,7 @@ async function analyze() {
     if (loggedOut()) return;
     var busy = e.tone === 'info';
     // 入力した人の分析をやり直す。reAnalyze は前の人のセッションが残っているとそちらで動く
-    showNotice(e.tone || 'error', e.message, busy ? { label: '再分析', onClick: function () { if (!analysisBusy()) analysis.run(analyze); } } : null);
+    showNotice(e.tone || 'error', failureMessage(e), busy ? { label: '再分析', onClick: function () { if (!analysisBusy()) analysis.run(analyze); } } : null);
     // 自動更新で取得中なら待てば済むので、ログイン画面に戻さず、出ているレポートも残す(#510)
     if (!st.rendered && !(busy && usedCache)) {
       render(null, reportEl);

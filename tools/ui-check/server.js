@@ -31,7 +31,7 @@ var AUTO_REFRESH_PASSPHRASE = 'preview-pass';
 var AUTO_REFRESH_OFF = { available: true, passphrase_required: true, enabled: false, status: 'off' };
 
 // 分析のモック。username でジョブ id を選び、id で status/result を返す(preview-prelim-error だけ status の回数で速報→失敗に進む)
-var JOB_BY_USER = { 'prelim@example.com': 'preview-prelim', 'partial@example.com': 'preview-partial', 'error@example.com': 'preview-error', 'prelim-error@example.com': 'preview-prelim-error', 'busy@example.com': 'preview-busy' };
+var JOB_BY_USER = { 'prelim@example.com': 'preview-prelim', 'partial@example.com': 'preview-partial', 'error@example.com': 'preview-error', 'prelim-error@example.com': 'preview-prelim-error', 'busy@example.com': 'preview-busy', 'lost@example.com': 'preview-lost' };
 var JOB_STATUS = {
   'preview-job': { status: 'scraping', progress: 37, progress_total: 120 },
   'preview-prelim': { status: 'scraping', progress: 37, progress_total: 120, logged_in: true, has_preliminary_report: true, preliminary_version: 1 },
@@ -135,9 +135,12 @@ export function createServer() {
     if (get && p === '/session') return json(res, 200, { valid: /(?:^|;\s*)preview_session=valid(?:;|$)/.test(req.headers.cookie || '') });
     if (p === '/session' && req.method === 'DELETE') return json(res, 200, {});
     if (p === '/analyze' && req.method === 'POST') {
-      return readJson(req, function (b) { prelimErrorPolls = 0; json(res, 202, { id: JOB_BY_USER[b.username] || 'preview-job' }); });
+      return readJson(req, function (b) {
+        if (b.username === 'offline@example.com') return req.socket.destroy(); // 通信の失敗
+        prelimErrorPolls = 0; json(res, 202, { id: JOB_BY_USER[b.username] || 'preview-job' }); });
     }
     if (get && p === '/status/preview-prelim-error') return json(res, 200, prelimErrorPolls++ === 0 ? JOB_STATUS['preview-prelim'] : JOB_STATUS['preview-error']);
+    if (get && p === '/status/preview-lost') return json(res, 404, { error: 'サーバーの再起動などで分析が中断しました。もう一度お試しください。' });
     if (get && p.startsWith('/status/')) return json(res, 200, JOB_STATUS[p.slice('/status/'.length)] || JOB_STATUS['preview-job']);
     if (p.startsWith('/cancel/') && req.method === 'POST') return json(res, 200, {});
     if (get && p.startsWith('/result/')) {
@@ -148,8 +151,8 @@ export function createServer() {
       return json(res, 200, result);
     }
     if (p === '/reanalyze' && req.method === 'POST') {
-      // Cookie でジョブを選ぶ(?reanalyze=partial|error|busy|scraping)。無ければ失効
-      var re = /(?:^|;\s*)preview_reanalyze=(partial|error|busy|scraping)(?:;|$)/.exec(req.headers.cookie || '');
+      // Cookie でジョブを選ぶ(?reanalyze=partial|error|busy|scraping|lost)。無ければ失効
+      var re = /(?:^|;\s*)preview_reanalyze=(partial|error|busy|scraping|lost)(?:;|$)/.exec(req.headers.cookie || '');
       if (re) return json(res, 202, { id: 'preview-' + re[1] });
       return json(res, 401, { error: 'セッションが見つかりません。再度ログインしてください。' });
     }

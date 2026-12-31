@@ -47,8 +47,8 @@ describe('ログアウト後に終わった分析(#503・#512)', function () {
     saves.forEach(function (c) { assert.match(c, /, (?:loggedOut|stale)\);$/, c); });
   });
   it('応答を待つ間にログアウトしたら、進捗・ログイン画面・再試行の抑止に触らない', function () {
-    assert.match(body('waitForResult'), /await statusRes\.json\(\);\n\s+if \(loggedOut\(\)\) return null;/);
-    assert.match(body('waitForResult'), /await resultRes\.json\(\);\n[^\n]*\n\s+if \(activeJobId !== jobId\) return null;/);
+    assert.match(body('waitForResult'), /await requestJSON\('\/status\/' \+ jobId\);\n[^\n]*\n\s+if \(loggedOut\(\)\) return null;/);
+    assert.match(body('waitForResult'), /await requestJSON\('\/result\/' \+ jobId\);\n[^\n]*\n[^\n]*\n\s+if \(activeJobId !== jobId\) return null;/);
     assert.match(body('waitForResult'), /await saveMatchesToDB\([^\n]*\);\n\s+if \(loggedOut\(\)\) return null;/);
     assert.match(body('waitForResult'), /if \(statusData\.status === 'cancelled'\) return null;/);
     ['analyze', 'reanalyzeWithSession'].forEach(function (name) {
@@ -176,5 +176,17 @@ describe('再分析のセッション切れ', function () {
     var c = body('reanalyzeWithSession').split('} catch (e) {').pop();
     assert.match(c, /if \(loggedOut\(\)\) return;\n\s+if \(e\.expired\) returnToLogin\(\);/);
     assert.match(c, /e\.expired \? LOGIN_ACTION/);
+  });
+});
+
+describe('分析の失敗を英語のまま出さない(#875)', function () {
+  it('分析の通信は requestJSON を通し、例外の文言は failureMessage で出す', function () {
+    ['analyze', 'reanalyzeWithSession', 'waitForResult', 'takePrelim'].forEach(function (name) {
+      assert.match(body(name), /await requestJSON\(/, name);
+      assert.doesNotMatch(body(name), /await fetch\(|\be\.message/, name);
+    });
+    ['analyze', 'reanalyzeWithSession'].forEach(function (name) {
+      assert.match(body(name), /showNotice\(e\.tone \|\| 'error', failureMessage\(e\)/, name);
+    });
   });
 });

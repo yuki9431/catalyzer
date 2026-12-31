@@ -80,6 +80,13 @@ var SCREEN_DEFS = [
     required: [['#error [data-ui="notice"][role="alert"]', 'データの取得に失敗しました'], ['[data-ui="report-scope"]', '全期間・60試合']], absent: [['[data-ui="skeleton"]']] },
   { id: 'analyze-error', viewport: M, full: true, start: 'login', ops: analyzeOps('error@example.com'),
     required: [['#error [data-ui="notice"][role="alert"]', 'データの取得に失敗しました'], ['#loginForm']], absent: [['#error [data-ui="notice-action"]']] },
+  // 通信の失敗と、サーバーの再起動でジョブが消えたときは、英語の例外文ではなく次の操作を案内する(#875)
+  { id: 'analyze-offline', viewport: M, full: false, start: 'login', ops: analyzeOps('offline@example.com').concat([{ wait: ['#error [data-ui="notice"]'] }]), expectConsole: ['net::ERR_'],
+    required: [['#error [data-ui="notice"][role="alert"]', '通信に失敗しました。通信環境を確かめて'], ['#loginForm']], absent: [['[data-ui="skeleton"]']] },
+  { id: 'analyze-lost', viewport: M, full: false, start: 'login', ops: analyzeOps('lost@example.com').concat([{ wait: ['#error [data-ui="notice"]'] }]), expectConsole: ['status of 404'],
+    required: [['#error [data-ui="notice"][role="alert"]', '分析が中断しました'], ['#loginForm']], absent: [['[data-ui="skeleton"]']] },
+  { id: 'reanalyze-lost', viewport: M, full: false, start: 'report-session-lost', ops: [REPORT_TAB, { wait: ['[data-ui="report-scope"]'] }, goTab('その他'), { click: ['[data-ui="more"] button', '再分析'] }, { wait: ['#error [data-ui="notice"]'] }], expectConsole: ['status of 404'],
+    required: [['#error [data-ui="notice"][role="alert"]', '分析が中断しました'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm']], tap: ['#error [data-ui="notice-action"]'] },
   // 自動更新で取得中なら、ログイン画面に戻さず案内と再分析だけを出す
   { id: 'analyze-busy', viewport: M, full: false, start: 'login', ops: analyzeOps('busy@example.com').concat([{ wait: ['#error [data-ui="notice"]'] }]),
     required: [['#error [data-ui="notice"][role="status"]', '最新の試合を取得中です。数分待ってから'], ['#error [data-ui="notice-action"]', '再分析']], absent: [['#loginForm'], ['[data-ui="skeleton"]']], tap: ['#error [data-ui="notice-action"]'] },
