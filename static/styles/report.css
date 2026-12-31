@@ -33,6 +33,8 @@ button.action-link:hover { background: var(--accent-a10); }
 .focus-card { border: 1px solid var(--accent); border-radius: 10px; padding: 12px 14px; background: var(--accent-a06); }
 .focus-card.done { border-color: var(--good); background: var(--good-a08); }
 .focus-label { font-size: 0.875rem; color: var(--muted); }
+.focus-prev { display: inline-flex; align-items: center; gap: 8px; }
+.focus-prev .trophy-cup { width: 24px; }
 .focus-head { display: flex; justify-content: space-between; gap: 12px; }
 .focus-lap { font-size: 0.875rem; }
 .focus-title { font-weight: 800; font-size: 1.0625rem; margin: 2px 0 8px; }

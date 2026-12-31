@@ -59,8 +59,6 @@ export function Stars({ star }) {
   return html`<span class="trophy-stars" role="img" aria-label=${'★' + star.stars}>${STAR_STEPS.map(function (_, i) { return html`<i class=${i < star.stars ? 'on' : ''}>★</i>`; })}</span>`;
 }
 
-export var RANK_RULE = TROPHY_MATCHES + '戦中、' + RANKS.slice().reverse().map(function (r) { return r.min + '戦達成で' + r.label; }).join('、');
-
 // 段階が上がるほど派手にする。ブロンズは紙吹雪なし
 var CONFETTI = { gold: 110, silver: 60 };
 var CONFETTI_COLORS = ['m', 'l', 'a', 'b'];
@@ -161,6 +159,7 @@ function ShelfDetail({ item, challenge }) {
 }
 
 var RANK_SHORT = { gold: '金', silver: '銀', bronze: '銅' };
+var RANKS_UP = RANKS.slice().reverse();
 
 export function TrophiesView({ trophies, challenge }) {
   var openRef = useState(null);
@@ -174,7 +173,7 @@ export function TrophiesView({ trophies, challenge }) {
       <ul class="trophy-counts" data-ui="trophy-counts">${RANKS.map(function (r) {
         return html`<li><span>${r.label}</span><strong class=${r.key}>${shelf.reduce(function (n, k) { return n + k.counts[r.key]; }, 0)}</strong></li>`;
       })}</ul>
-      <p class="more-lead">${RANK_RULE}。${RANKS.map(function (r) { return r.label + 'は' + r.worth; }).join('、')}として★がたまります。</p>
+      <p class="more-lead">${TROPHY_MATCHES}戦中の達成数: ${RANKS_UP.map(function (r) { return RANK_SHORT[r.key] + ' ' + r.min; }).join('・')}<br />★のたまり方: ${RANKS_UP.map(function (r) { return RANK_SHORT[r.key] + ' ' + r.worth; }).join('・')}</p>
       ${NOTICE[trophies.status] && html`<${Notice}>${NOTICE[trophies.status]}</${Notice}>`}
       <ul class="trophy-shelf" data-ui="trophy-shelf">${shelf.map(function (k) {
         var isOpen = open === k.key;

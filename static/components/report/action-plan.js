@@ -4,6 +4,7 @@ import { evaluateGoal, focusSince, focusTargets, isValidGoal } from '../../analy
 import { pct } from '../../lib/format.js';
 import { TROPHY_MATCHES as FOCUS_SLOTS, rankOf } from '../../lib/trophies.js';
 import { ToggleGroup } from '../parts.js';
+import { TrophyIcon } from '../trophies.js';
 import { Panel } from '../ui.js';
 
 // 「勝率アップミッション」: 勝率への影響が大きい順にミッションを示し、影響度「小」は「もっと見る」に畳む
@@ -52,6 +53,14 @@ function MatchesLink({ ui, label, count, onClick }) {
   return html`<button type="button" class="action-link" data-ui=${ui} onClick=${onClick}><span>${label}</span><span class="action-link-count">${count}戦 ›</span></button>`;
 }
 
+// 前の周の結果。達成できなかった試合があれば、押すとその試合の一覧を開く
+function PrevLap({ achieved, onReview }) {
+  var rank = rankOf(achieved), missed = FOCUS_SLOTS - achieved;
+  var text = html`<span class="focus-prev">前の10戦: ${achieved}戦達成${rank && html`<${TrophyIcon} rank=${rank} /><span class="visually-hidden">${rank.label}を獲得</span>`}</span>`;
+  if (!missed) return html`<div class="focus-condition" data-ui="focus-prev">${text}</div>`;
+  return html`<button type="button" class="action-link" data-ui="focus-prev" onClick=${onReview}>${text}<span class="action-link-count">未達成 ${missed}戦 ›</span></button>`;
+}
+
 // 10戦を1周として、終わると自動で次の周に進む(useTrophies)。前の周の結果は focus.last に残る
 function FocusCard({ focus, matches, selectedMs, onClear, onShowMatches }) {
   var ev = evaluateGoal(focus.goal, focusTargets(focus, matches, selectedMs), FOCUS_SLOTS);
@@ -60,7 +69,6 @@ function FocusCard({ focus, matches, selectedMs, onClear, onShowMatches }) {
   var slots = [];
   for (var j = 0; j < FOCUS_SLOTS; j++) slots.push(marks[j] || null);
   var missed = marks.length - ev.achieved;
-  var prevRank = prev && rankOf(prev.achieved), prevMissed = prev ? FOCUS_SLOTS - prev.achieved : 0;
   function review(range) { onShowMatches({ goal: focus.goal, peer: focus.peer, focusRange: range }); }
   return html`<div class=${'focus-card' + (end && end.ok ? ' done' : '')}>
     <div class="focus-head"><span class="focus-label">挑戦中のミッション</span><strong class="focus-lap" data-ui="focus-lap">${(focus.laps || 0) + 1}周目</strong></div>
@@ -76,9 +84,8 @@ function FocusCard({ focus, matches, selectedMs, onClear, onShowMatches }) {
       if (!x) return html`<span class="focus-mark empty">${k + 1}</span>`;
       return html`<span class=${'focus-mark' + (x.ok ? ' ok' : '')} title=${x.date}>${x.ok ? '✓' : '✗'}</span>`;
     })}</div>
-    ${missed > 0 && html`<${MatchesLink} ui="focus-review" label="✗ の試合を見返す" count=${missed} onClick=${function () { review({ after: focus.since, until: '' }); }} />`}
-    ${prev && html`<div class="focus-condition" data-ui="focus-prev">前の10戦: ${prev.achieved}戦達成${prevRank ? '・' + prevRank.label : ''}</div>`}
-    ${prevMissed > 0 && html`<${MatchesLink} ui="focus-prev-review" label="前の10戦の ✗ を見返す" count=${prevMissed} onClick=${function () { review({ after: prev.since, until: prev.until }); }} />`}
+    ${missed > 0 && html`<${MatchesLink} ui="focus-review" label="達成できなかった試合を見る" count=${missed} onClick=${function () { review({ after: focus.since, until: '' }); }} />`}
+    ${prev && html`<${PrevLap} achieved=${prev.achieved} onReview=${function () { review({ after: prev.since, until: prev.until }); }} />`}
     <div class="focus-actions">
       <button class="focus-btn ghost" onClick=${onClear}>ミッションを選び直す</button>
     </div>
