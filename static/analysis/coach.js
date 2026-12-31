@@ -6,6 +6,7 @@ import { playDay } from '../lib/play-day.js';
 var MIN_MATCHES = 10;     // これ未満は診断しない
 var MIN_SIDE = 4;         // 二分した各側の最低試合数
 var MIN_GAP = 8;          // 採用する最低勝率差（%）
+var SAME_GAP = 5, SAME_SIDE = 10; // 「差が出ない」と言う基準。差があると言う基準(MIN_GAP・MIN_SIDE)より厳しくする
 var MIN_ENEMY = 5;        // 苦手機体として扱う最低対戦数
 var RECENT_N = 20;        // 直近比較の試合数（上限）
 var TILT_STREAK = 3;      // この回数連敗した直後の試合を「連敗直後」とみなす
@@ -325,7 +326,6 @@ export function splitByGoal(goal, ms) {
 
 // 同階級以上の試合だけの診断。階級が下の相手との試合では勝率差が小さい癖に small_gap_lower の印を付ける。
 // 間の階級が下の相手との試合を飛ばすと連敗にならないので、連敗直後の勝率は出さない
-var SAME_GAP = 5, SAME_SIDE = 10; // 「差が出ない」と言う基準。差があると言う基準(MIN_GAP・MIN_SIDE)より厳しくする
 export function computePeerPlan(matches) {
   var plan = computeActionPlan(matches.filter(function (m) { return isPeerMatch(m) === true; }));
   if (!plan.actions) return plan;
