@@ -325,3 +325,24 @@ func TestRunPassesReloginForSavedJar(t *testing.T) {
 		t.Error("パスワードログインでは Relogin を渡さない")
 	}
 }
+
+func TestCompleteJobDropsPreliminary(t *testing.T) {
+	j := NewJob()
+	if !setPreliminary(j, "速報") || j.Snapshot().PreliminaryReport != "速報" || j.Snapshot().PreliminaryVersion != 1 {
+		t.Fatalf("実行中は速報を差し替える: %+v", j.Snapshot())
+	}
+
+	completeJob(j, j.PreliminaryReport, true)
+	snap := j.Snapshot()
+	if snap.Status != model.StatusDone || snap.Report != "速報" || !snap.PartialData {
+		t.Errorf("完了の結果: status=%s report=%q partial=%v", snap.Status, snap.Report, snap.PartialData)
+	}
+	if snap.PreliminaryReport != "" {
+		t.Error("完了したジョブが速報を持ち続けている")
+	}
+
+	// 完了と並行して作っていた速報が、後から届く
+	if setPreliminary(j, "遅れた速報") || j.Snapshot().PreliminaryReport != "" {
+		t.Error("完了後の速報を書き込んだ")
+	}
+}

@@ -241,11 +241,7 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 			merged := mergeScores(existingScores, batchScores)
 
 			matches := buildMatchesJSON(merged, lists.msCosts, lists.gradeRanks)
-			if matches != "" {
-				jobsMu.Lock()
-				j.PreliminaryReport = matches
-				j.PreliminaryVersion++
-				jobsMu.Unlock()
+			if matches != "" && setPreliminary(j, matches) {
 				log.Printf("[INFO] Job %s: incremental preliminary matches ready (%d scores)", j.ID, len(merged))
 			}
 		}()
@@ -264,11 +260,10 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 			}
 			jobsMu.Lock()
 			j.LoggedIn = true
-			if prelimMatches != "" {
-				j.PreliminaryReport = prelimMatches
-				j.PreliminaryVersion++
-			}
 			jobsMu.Unlock()
+			if prelimMatches != "" {
+				setPreliminary(j, prelimMatches)
+			}
 			log.Printf("[INFO] Job %s: login succeeded", j.ID)
 		},
 		SavedJar: jar,
@@ -335,16 +330,8 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 			log.Printf("[INFO] Found %d tag partners (no new data path)", len(tagPartners))
 			fs.SaveTagPartners(j.UserKey, tagPartners)
 		}
-		matchesJSON := buildMatchesJSON(existingScores, lists.msCosts, lists.gradeRanks)
-		if matchesJSON == "" {
-			matchesJSON = j.PreliminaryReport
-		}
-
-		jobsMu.Lock()
-		j.Status = model.StatusDone
-		j.Report = matchesJSON
-		j.completedAt = time.Now()
-		jobsMu.Unlock()
+		// 速報は保存済みの全試合から作ってあり、新しい試合が無ければ完了用と同じ内容になる
+		completeJob(j, j.PreliminaryReport, false)
 		log.Printf("[INFO] Job %s completed (no new data)", j.ID)
 		return
 	}
@@ -379,12 +366,7 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 		return
 	}
 
-	jobsMu.Lock()
-	j.Status = model.StatusDone
-	j.Report = matchesJSON
-	j.PartialData = is403WithPartialData
-	j.completedAt = time.Now()
-	jobsMu.Unlock()
+	completeJob(j, matchesJSON, is403WithPartialData)
 	if is403WithPartialData {
 		log.Printf("[INFO] Job %s completed with partial data (403 during scraping)", j.ID)
 	} else {
@@ -440,6 +422,29 @@ func buildMatchesJSON(scores model.DatedScores, costsMap, gradeRanks map[string]
 		return ""
 	}
 	return string(data)
+}
+
+// setPreliminary は速報を差し替える。終わったジョブには書かず false を返す(速報の作成は完了と並行して走る)
+func setPreliminary(j *Job, matches string) bool {
+	jobsMu.Lock()
+	defer jobsMu.Unlock()
+	if !j.completedAt.IsZero() {
+		return false
+	}
+	j.PreliminaryReport = matches
+	j.PreliminaryVersion++
+	return true
+}
+
+// completeJob はジョブを完了にする。完了後は使わない速報を手放し、ジョブが消えるまで結果を二重に持たない
+func completeJob(j *Job, report string, partial bool) {
+	jobsMu.Lock()
+	defer jobsMu.Unlock()
+	j.Status = model.StatusDone
+	j.Report = report
+	j.PreliminaryReport = ""
+	j.PartialData = partial
+	j.completedAt = time.Now()
 }
 
 func updateStatus(j *Job, s model.JobStatus) {
