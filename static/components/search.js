@@ -190,7 +190,7 @@ function FilterFields({ filters, options, onField, noteOn }) {
               onSelectEnd=${function (v) { onField('dateTo', v); if (v) setDateOpen(false); }} />`}
           </div>
           <div class="search-field search-field-wide">
-            <label class="search-label">味方タッグ名（複数選択可）</label>
+            <label class="search-label">相方タッグ名（複数選択可）</label>
             <${MsMulti} values=${filters.myTagList} options=${options.myTags}
               onChange=${function (vs) { onField('myTagList', vs); }} />
           </div>
@@ -250,9 +250,9 @@ function FilterFields({ filters, options, onField, noteOn }) {
             <${MultiSelect} values=${filters.enemyGradeList} placeholder="-" options=${GRADE_OPTIONS}
               onChange=${function (vs) { onField('enemyGradeList', vs); }} />
           </div>
-          <${RangeInput} label="与ダメージ" minVal=${filters.dmgGivenMin} maxVal=${filters.dmgGivenMax}
+          <${RangeInput} label="与ダメ" minVal=${filters.dmgGivenMin} maxVal=${filters.dmgGivenMax}
             onMin=${function (v) { onField('dmgGivenMin', v); }} onMax=${function (v) { onField('dmgGivenMax', v); }} />
-          <${RangeInput} label="被ダメージ" minVal=${filters.dmgTakenMin} maxVal=${filters.dmgTakenMax}
+          <${RangeInput} label="被ダメ" minVal=${filters.dmgTakenMin} maxVal=${filters.dmgTakenMax}
             onMin=${function (v) { onField('dmgTakenMin', v); }} onMax=${function (v) { onField('dmgTakenMax', v); }} />
           <${RangeInput} label="撃墜数" minVal=${filters.killsMin} maxVal=${filters.killsMax}
             onMin=${function (v) { onField('killsMin', v); }} onMax=${function (v) { onField('killsMax', v); }} />
@@ -260,7 +260,7 @@ function FilterFields({ filters, options, onField, noteOn }) {
             onMin=${function (v) { onField('deathsMin', v); }} onMax=${function (v) { onField('deathsMax', v); }} />
           <${RangeInput} label="スコア" minVal=${filters.scoreMin} maxVal=${filters.scoreMax}
             onMin=${function (v) { onField('scoreMin', v); }} onMax=${function (v) { onField('scoreMax', v); }} />
-          <${RangeInput} label="EXダメージ" minVal=${filters.exDmgMin} maxVal=${filters.exDmgMax}
+          <${RangeInput} label="EXダメ" minVal=${filters.exDmgMin} maxVal=${filters.exDmgMax}
             onMin=${function (v) { onField('exDmgMin', v); }} onMax=${function (v) { onField('exDmgMax', v); }} />
           <${RangeInput} label="覚醒回数" minVal=${filters.burstsMin} maxVal=${filters.burstsMax}
             onMin=${function (v) { onField('burstsMin', v); }} onMax=${function (v) { onField('burstsMax', v); }} />
@@ -492,9 +492,9 @@ function MatchDetail({ match, msImages, conds, streak, notes, onClose }) {
     { label: 'スコア', vals: [match.score, match.partner_score, match.opponent1_score, match.opponent2_score], color: null },
     { label: '撃墜', vals: [match.kills, match.partner_kills, match.opponent1_kills, match.opponent2_kills], color: colorKillsInt },
     { label: '被撃墜', vals: [match.deaths, match.partner_deaths, match.opponent1_deaths, match.opponent2_deaths], color: colorDeathsInt },
-    { label: '与ダメージ', vals: [match.dmg_given, match.partner_dmg_given, match.opponent1_dmg_given, match.opponent2_dmg_given], color: colorDmgGiven },
-    { label: '被ダメージ', vals: [match.dmg_taken, match.partner_dmg_taken, match.opponent1_dmg_taken, match.opponent2_dmg_taken], color: colorDmgTaken },
-    { label: 'EXダメージ', vals: [match.ex_dmg, match.partner_ex_dmg, match.opponent1_ex_dmg, match.opponent2_ex_dmg], color: colorExDmg },
+    { label: '与ダメ', vals: [match.dmg_given, match.partner_dmg_given, match.opponent1_dmg_given, match.opponent2_dmg_given], color: colorDmgGiven },
+    { label: '被ダメ', vals: [match.dmg_taken, match.partner_dmg_taken, match.opponent1_dmg_taken, match.opponent2_dmg_taken], color: colorDmgTaken },
+    { label: 'EXダメ', vals: [match.ex_dmg, match.partner_ex_dmg, match.opponent1_ex_dmg, match.opponent2_ex_dmg], color: colorExDmg },
   ];
 
   var head = html`<${BackButton} to="試合一覧" ui="match-detail-back" onClick=${onClose} />

@@ -22,10 +22,10 @@ function overview(basic) {
   return {
     hero: { label: '勝率', value: num(basic.win_rate, 1), unit: '%', aside: basic.wins + '勝 ' + basic.losses + '敗' },
     items: [
-      item('平均与ダメージ', num(basic.avg_dmg_given), '目安 1100 以上', tone(basic.avg_dmg_given, 1100, 700, true)),
-      item('平均被ダメージ', num(basic.avg_dmg_taken), '目安 700 以下', tone(basic.avg_dmg_taken, 700, 900, false)),
+      item('平均与ダメ', num(basic.avg_dmg_given), '目安 1100 以上', tone(basic.avg_dmg_given, 1100, 700, true)),
+      item('平均被ダメ', num(basic.avg_dmg_taken), '目安 700 以下', tone(basic.avg_dmg_taken, 700, 900, false)),
       item('与被ダメ比', num(basic.dmg_efficiency, 2), '目安 1.20 以上', tone(basic.dmg_efficiency, 1.2, 0.8, true)),
-      item('平均EXダメージ', num(basic.avg_ex_dmg), '目安 200 以上', tone(basic.avg_ex_dmg, 200, 100, true)),
+      item('平均EXダメ', num(basic.avg_ex_dmg), '目安 200 以上', tone(basic.avg_ex_dmg, 200, 100, true)),
     ],
   };
 }

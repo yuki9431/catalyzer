@@ -68,7 +68,7 @@ func (a *passkeyAPI) status(w http.ResponseWriter, r *http.Request) {
 	}
 	uk, _, err := a.userKey(r)
 	if err != nil {
-		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "パスキーの状態を取得できませんでした"})
+		sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "パスキーの状態を読み込めませんでした"})
 		return
 	}
 	registered := false
@@ -76,7 +76,7 @@ func (a *passkeyAPI) status(w http.ResponseWriter, r *http.Request) {
 		if registered, err = a.ops.Registered(r.Context(), uk); err != nil {
 			// 未登録と確定させない(フロントは 200 以外で状態を出さない)
 			log.Printf("[WARN] passkey status: %v", err)
-			sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "パスキーの状態を取得できませんでした"})
+			sendJSON(w, http.StatusInternalServerError, map[string]string{"error": "パスキーの状態を読み込めませんでした"})
 			return
 		}
 	}

@@ -264,7 +264,7 @@ describe('computeWinLossPattern', function () {
     ];
     var result = computeWinLossPattern(matches);
     assert.ok(result.metrics.length >= 6);
-    var dmgGiven = result.metrics.find(function (m) { return m.label === '平均与ダメージ'; });
+    var dmgGiven = result.metrics.find(function (m) { return m.label === '平均与ダメ'; });
     assert.ok(dmgGiven);
     assert.ok(dmgGiven.win_avg > dmgGiven.loss_avg);
   });

@@ -35,9 +35,9 @@ describe('buildSummary', function () {
 
   it('overview の指標に目安と tone が付く', function () {
     var s = buildSummary('overview', fd());
-    assert.equal(byLabel(s, '平均与ダメージ').sub, '目安 1100 以上');
-    assert.equal(byLabel(s, '平均与ダメージ').tone, 'good');
-    assert.equal(byLabel(s, '平均被ダメージ').tone, 'bad');
+    assert.equal(byLabel(s, '平均与ダメ').sub, '目安 1100 以上');
+    assert.equal(byLabel(s, '平均与ダメ').tone, 'good');
+    assert.equal(byLabel(s, '平均被ダメ').tone, 'bad');
   });
 
   it('playstyle は先落ち0件で note なし・0落ち0件は - 、K/D の目安を持つ', function () {

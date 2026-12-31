@@ -23,10 +23,10 @@ function mean(key) { return function (ms) { return avg(ms.map(function (m) { ret
 // 総合の要約欄と同じ項目に被撃墜を足す
 var METRICS = [
   { key: 'win_rate', label: '勝率', unit: '%', higher: true, digits: 1, calc: winRate },
-  { key: 'dmg_given', label: '平均与ダメージ', higher: true, digits: 0, calc: mean('dmg_given') },
-  { key: 'dmg_taken', label: '平均被ダメージ', higher: false, digits: 0, calc: mean('dmg_taken') },
+  { key: 'dmg_given', label: '平均与ダメ', higher: true, digits: 0, calc: mean('dmg_given') },
+  { key: 'dmg_taken', label: '平均被ダメ', higher: false, digits: 0, calc: mean('dmg_taken') },
   { key: 'dmg_efficiency', label: '与被ダメ比', higher: true, digits: 2, calc: dmgEfficiency },
-  { key: 'ex_dmg', label: '平均EXダメージ', higher: true, digits: 0, calc: mean('ex_dmg') },
+  { key: 'ex_dmg', label: '平均EXダメ', higher: true, digits: 0, calc: mean('ex_dmg') },
   { key: 'deaths', label: '平均被撃墜', higher: false, digits: 1, calc: mean('deaths') },
 ];
 

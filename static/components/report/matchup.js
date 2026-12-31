@@ -88,13 +88,13 @@ function FixedPartnerPanel({ fp, fpItems, lens }) {
   }
 
   var specs = [
-    ['平均与ダメージ', p.my_stats.avg_dmg_given, p.partner_stats.avg_dmg_given, colorDmgGiven],
-    ['平均被ダメージ', p.my_stats.avg_dmg_taken, p.partner_stats.avg_dmg_taken, colorDmgTaken],
+    ['平均与ダメ', p.my_stats.avg_dmg_given, p.partner_stats.avg_dmg_given, colorDmgGiven],
+    ['平均被ダメ', p.my_stats.avg_dmg_taken, p.partner_stats.avg_dmg_taken, colorDmgTaken],
     ['与被ダメ比', p.my_stats.dmg_efficiency, p.partner_stats.dmg_efficiency, function (n) { return colorDE(n, 3); }],
     ['平均撃墜', p.my_stats.avg_kills, p.partner_stats.avg_kills, colorKills],
     ['平均被撃墜', p.my_stats.avg_deaths, p.partner_stats.avg_deaths, colorDeaths],
     ['K/D比', p.my_stats.kd_ratio, p.partner_stats.kd_ratio, colorKD],
-    ['平均EXダメージ', p.my_stats.avg_ex_dmg, p.partner_stats.avg_ex_dmg, colorExDmg],
+    ['平均EXダメ', p.my_stats.avg_ex_dmg, p.partner_stats.avg_ex_dmg, colorExDmg],
     ['平均覚醒回数', p.my_stats.avg_bursts, p.partner_stats.avg_bursts, colorBursts],
   ];
   var statsRows = specs.map(function (s) {
@@ -104,12 +104,12 @@ function FixedPartnerPanel({ fp, fpItems, lens }) {
   function pVec(stats, wlMetrics) {
     function v(label, allVal) { return valFor(wlMetrics, label, allVal); }
     return [
-      clampMetric(v('平均与ダメージ', stats.avg_dmg_given), 'dmgGiven'),
+      clampMetric(v('平均与ダメ', stats.avg_dmg_given), 'dmgGiven'),
       clampMetric(v('平均撃墜', stats.avg_kills), 'kills'),
       clampMetric(v('平均覚醒回数', stats.avg_bursts), 'bursts'),
-      clampMetric(v('平均被ダメージ', stats.avg_dmg_taken), 'dmgTaken'),
+      clampMetric(v('平均被ダメ', stats.avg_dmg_taken), 'dmgTaken'),
       clampMetric(v('平均被撃墜', stats.avg_deaths), 'deaths'),
-      clampMetric(v('平均EXダメージ', stats.avg_ex_dmg), 'exDmg'),
+      clampMetric(v('平均EXダメ', stats.avg_ex_dmg), 'exDmg'),
     ];
   }
 

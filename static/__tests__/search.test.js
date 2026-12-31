@@ -408,7 +408,7 @@ describe('appliedFilterLabels', function () {
     f.enemyCostPairList = ['3000 + 3000', '3000 + 2500']; f.partnerCostList = [2000]; f.myCostList = [3000];
     f.enemyTagName = ' タグ '; f.myTagList = ['T1'];
     assert.deepEqual(appliedFilterLabels(f), [
-      '味方タッグ: T1', '相手タッグ: タグ', '自機コスト: 3000', '僚機コスト: 2000', '相手コスト編成: 3000 + 3000 ほか1',
+      '相方タッグ: T1', '相手タッグ: タグ', '自機コスト: 3000', '僚機コスト: 2000', '相手コスト編成: 3000 + 3000 ほか1',
     ]);
   });
   it('formats date until', function () {
@@ -422,8 +422,8 @@ describe('appliedFilterLabels', function () {
     f.burstsMin = '1'; f.exDmgMax = '0'; f.scoreMin = 100; f.scoreMax = 200;
     f.deathsMax = 3; f.killsMin = '2'; f.dmgTakenMin = 500; f.dmgTakenMax = 800; f.dmgGivenMin = 0;
     assert.deepEqual(appliedFilterLabels(f), [
-      '与ダメージ: 0以上', '被ダメージ: 500〜800', '撃墜数: 2以上', '被撃墜数: 3以下',
-      'スコア: 100〜200', 'EXダメージ: 0以下', '覚醒回数: 1以上',
+      '与ダメ: 0以上', '被ダメ: 500〜800', '撃墜数: 2以上', '被撃墜数: 3以下',
+      'スコア: 100〜200', 'EXダメ: 0以下', '覚醒回数: 1以上',
     ]);
   });
   it('ignores blank name, non-numeric range and unknown period', function () {
@@ -442,7 +442,7 @@ describe('sortDirLabel / sortLabel', function () {
     assert.equal(sortDirLabel('kills', false), '小さい順');
   });
   it('builds trigger label and falls back to date', function () {
-    assert.equal(sortLabel('dmg_given', true), '与ダメージが大きい順');
+    assert.equal(sortLabel('dmg_given', true), '与ダメが大きい順');
     assert.equal(sortLabel('date', false), '日付が古い順');
     assert.equal(sortLabel('nope', true), '日付が新しい順');
   });
