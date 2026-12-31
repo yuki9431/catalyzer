@@ -6,6 +6,7 @@ import {
   proficiencyLabel, appliedFilterLabels, withNoteAvailability, sortDirLabel, sortLabel, activeConditions, removableFilterLabels, removeFilter, isTimedRange,
 } from '../analysis/search.js';
 import { computeActionPlan, evaluateGoal } from '../analysis/coach.js';
+import { isPeerMatch } from '../analysis/stats.js';
 
 function makeMatch(overrides) {
   return Object.assign({
@@ -591,6 +592,26 @@ describe('loss pattern filters', function () {
         assert.equal(filterMatches(all, f).length, a.unachieved, a.key);
       });
     });
+  });
+
+  it('同階級以上のミッションの件数と、同階級以上で絞った一覧の件数が合う', function () {
+    var all = polar(80).map(function (m, i) { return Object.assign({}, m, i % 5 === 4 ? {} : { grade: 35, opponent1_grade: 35, opponent2_grade: i % 5 < 2 ? 34 : 36 }); });
+    var peers = all.filter(function (m) { return isPeerMatch(m) === true; });
+    var plan = computeActionPlan(peers);
+    assert.ok(peers.length > 0 && peers.length < all.length && plan.actions.length > 0);
+    plan.actions.forEach(function (a) {
+      var f = emptyFilters(); f.goal = a.goal; f.peerOnly = true;
+      assert.equal(filterMatches(all, f).length, a.unachieved, a.key);
+    });
+  });
+
+  it('同階級以上の条件は×で外せて、それだけでも絞り込み中になる', function () {
+    var f = emptyFilters(); f.peerOnly = true;
+    assert.equal(hasActiveFilters(f), true);
+    assert.deepEqual(removableFilterLabels(f), [{ field: 'peerOnly', label: '同階級以上の試合だけ' }]);
+    assert.equal(hasActiveFilters(removeFilter(f, 'peerOnly')), false);
+    f.focusRange = { after: '2026-01-01 00:00', until: '' };
+    assert.equal(removeFilter(f, 'peerOnly').focusRange, null);
   });
 
   it('matches the X marks of a challenge with 10+ and fewer than 10 judged matches', function () {

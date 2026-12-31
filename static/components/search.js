@@ -662,7 +662,7 @@ export function SearchView({ matches, msImages, initial, onChange, scope, onScop
       </div>
       ${shown > 0 && html`<div class="search-applied-list">
         ${removable.map(function (r) {
-          var ui = r.field === 'goal' ? 'search-goal' : 'search-range';
+          var ui = r.field === 'goal' ? 'search-goal' : r.field === 'peerOnly' ? 'search-peer' : 'search-range';
           return html`<${Chip} ui=${ui} onRemove=${function () { onRemove(r.field); }} removeLabel=${r.label + ' を外す'}>${r.label}</${Chip}>`;
         })}
         ${labels.map(function (l) { return html`<${Chip} ui="search-applied">${l}</${Chip}>`; })}

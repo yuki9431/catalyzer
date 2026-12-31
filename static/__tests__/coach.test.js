@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeActionPlan, evaluateGoal, focusSince, isValidGoal } from '../analysis/coach.js';
+import { computeActionPlan, evaluateGoal, focusSince, focusTargets, isValidGoal, computePeerPlan, splitByGoal } from '../analysis/coach.js';
 import { goalPattern, testPattern } from '../analysis/patterns.js';
 
 function makeMatch(overrides) {
@@ -497,5 +497,49 @@ describe('focusSince', function () {
   it('試合が無ければ空文字（全試合が対象）', function () {
     assert.equal(focusSince([]), '');
     assert.equal(focusSince(null), '');
+  });
+});
+
+describe('同階級以上の試合だけの診断', function () {
+  function act(t) { return { action: t[0], action_start_sec: t[1], action_end_sec: t[2] || 0 }; }
+  function make(peer, n, wins, over) {
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(makeMatch(Object.assign({ date: dateAt(i), win: i < wins, grade: 35, opponent1_grade: peer ? 36 : 20, opponent2_grade: 35 }, over)));
+    return out;
+  }
+  var FIRST = { actions: [act(['death', 30])], partner_actions: [act(['death', 60])] };
+  var SECOND = { actions: [act(['exbst-f', 40, 50]), act(['death', 90])], partner_actions: [act(['death', 60])] };
+  var NONE = { deaths: 0, actions: [act(['exbst-f', 40, 50])], partner_actions: [act(['death', 60])] };
+  function plan(lower) { return computePeerPlan(make(true, 20, 4, FIRST).concat(make(true, 20, 16, SECOND), lower)); }
+  function mark(p, key) { return p.actions.find(function (a) { return a.key === key; }).small_gap_lower; }
+
+  it('goal の分け方は、診断の候補と同じ件数になる', function () {
+    var ms = make(true, 20, 4, FIRST).concat(make(true, 20, 16, SECOND), make(true, 10, 10, NONE));
+    var p = computeActionPlan(ms);
+    assert.ok(p.actions.length >= 2);
+    p.actions.forEach(function (a) {
+      var s = splitByGoal(a.goal, ms);
+      assert.deepEqual([s.bad.length, s.bad.length + s.good.length], [a.unachieved, a.total], a.key);
+    });
+  });
+  it('階級が下の相手との試合で差が小さければ印を付ける。撃墜されなかった試合は比べる側に混ぜない', function () {
+    var p = plan(make(false, 20, 14, FIRST).concat(make(false, 20, 14, SECOND), make(false, 20, 20, NONE)));
+    assert.equal(p.matches, 40);
+    ['fall_order', 'burst'].forEach(function (k) { assert.deepEqual(mark(p, k), { matches: 40, bad_win_rate: 70, good_win_rate: 70 }, k); });
+  });
+  it('階級が下の相手との試合でも差が大きい・逆転している・試合が少ないなら印を付けない', function () {
+    [[4, 16, 20], [18, 6, 20], [10, 11, 20], [5, 5, 9]].forEach(function (c) {
+      var p = plan(make(false, c[2], c[0], FIRST).concat(make(false, c[2], c[1], SECOND)));
+      assert.equal(mark(p, 'fall_order'), undefined, String(c));
+    });
+  });
+  it('間の階級が下の相手との試合を飛ばして連敗と数えない', function () {
+    assert.equal(plan([]).after_streak, null);
+    assert.equal(computePeerPlan([]).insufficient, true);
+  });
+  it('挑戦中の判定は、peer で始めたら同階級以上だけ、古い保存値なら全試合を数える', function () {
+    var ms = make(true, 4, 0).concat(make(false, 4, 0), make(true, 4, 0, { ms: 'ザク' }), [makeMatch({ date: dateAt(3) })]);
+    var count = function (f, sel) { return focusTargets(Object.assign({ since: dateAt(0) }, f), ms, sel).length; };
+    assert.deepEqual([count({ peer: true }), count({ peer: true }, 'ザク'), count({}), count({ peer: false }, 'ザク')], [6, 3, 10, 3]);
   });
 });

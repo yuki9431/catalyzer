@@ -377,6 +377,14 @@ export function opponentGradeBand(m) {
   return gradeBand(OPPONENT_GRADE_BANDS, Math.floor((m.opponent1_grade + m.opponent2_grade) / 2));
 }
 
+// 同階級以上の試合か。相手2人の階級の平均が自分以上なら true、下なら false、階級が1つでも不明なら null
+export function isPeerMatch(m) {
+  if (!m.grade || !m.opponent1_grade || !m.opponent2_grade) return null;
+  return (m.opponent1_grade + m.opponent2_grade) / 2 >= m.grade;
+}
+
+export var PEER_FEW = 30;   // 同階級以上の試合がこれ未満なら少ないと示す
+
 function gradeRows(matches) {
   return OPPONENT_GRADE_BANDS.map(function (b) {
     var ms = matches.filter(function (m) { return opponentGradeBand(m) === b.key; });
