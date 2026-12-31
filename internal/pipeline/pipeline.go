@@ -39,25 +39,24 @@ const prelimFirstBatchSize = 5
 
 // Job はバックグラウンドジョブの情報
 type Job struct {
-	ID            string          `json:"id"`
-	Status        model.JobStatus `json:"status"`
-	Message       string          `json:"message,omitempty"`
-	Progress      int             `json:"progress,omitempty"`
-	ProgressTotal int             `json:"progress_total,omitempty"`
-	Report        string          `json:"report,omitempty"`
-	// 終わったジョブは1時間以上残るので、どの終わり方でも空にする(#874)
-	PreliminaryReport  string         `json:"preliminary_report,omitempty"`
-	PreliminaryVersion int            `json:"preliminary_version,omitempty"`
-	Error              string         `json:"error,omitempty"`
-	PartialData        bool           `json:"partial_data,omitempty"`
-	LoggedIn           bool           `json:"logged_in,omitempty"`
-	UserKey            string         `json:"-"`
-	Remember           bool           `json:"-"`
-	SessionToken       string         `json:"-"`
-	PrevSessionToken   string         `json:"-"` // パスワードでの分析を始めたとき、ブラウザに残っていたセッション
-	SavedJar           http.CookieJar `json:"-"`
-	RegisterPasskey    bool           `json:"-"` // パスキー登録に同意した(パスワードログイン時だけ登録する)
-	PasskeyResult      string         `json:"-"` // passkey.Result。登録を試みなければ空
+	ID                 string          `json:"id"`
+	Status             model.JobStatus `json:"status"`
+	Message            string          `json:"message,omitempty"`
+	Progress           int             `json:"progress,omitempty"`
+	ProgressTotal      int             `json:"progress_total,omitempty"`
+	Report             string          `json:"report,omitempty"`
+	PreliminaryReport  string          `json:"preliminary_report,omitempty"` // 終わったジョブは1時間以上残るので、どの終わり方でも空にする(#874)
+	PreliminaryVersion int             `json:"preliminary_version,omitempty"`
+	Error              string          `json:"error,omitempty"`
+	PartialData        bool            `json:"partial_data,omitempty"`
+	LoggedIn           bool            `json:"logged_in,omitempty"`
+	UserKey            string          `json:"-"`
+	Remember           bool            `json:"-"`
+	SessionToken       string          `json:"-"`
+	PrevSessionToken   string          `json:"-"` // パスワードでの分析を始めたとき、ブラウザに残っていたセッション
+	SavedJar           http.CookieJar  `json:"-"`
+	RegisterPasskey    bool            `json:"-"` // パスキー登録に同意した(パスワードログイン時だけ登録する)
+	PasskeyResult      string          `json:"-"` // passkey.Result。登録を試みなければ空
 	// AfterLogin はログイン成功後にユーザー単位の可否を判定する。拒否なら clientErr を返す(ログイン前に登録の有無を漏らさない)
 	AfterLogin  func(userKey string) (release func(), clientErr string) `json:"-"`
 	completedAt time.Time
