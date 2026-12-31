@@ -17,6 +17,7 @@ func dataAPIs(load loadSessionFunc) map[string]http.HandlerFunc {
 		"/matches":            func(w http.ResponseWriter, r *http.Request) { handleMatches(w, r, load) },
 		"/tag-partners":       func(w http.ResponseWriter, r *http.Request) { handleTagPartners(w, r, load) },
 		"/notes":              notes.handleNotes,
+		"/trophies":           (&trophiesAPI{loadSession: load}).handleTrophies,
 		"/auto-refresh":       ar.handleAutoRefresh,
 		"/auto-refresh/touch": func(w http.ResponseWriter, r *http.Request) { r.Method = http.MethodPost; ar.handleTouch(w, r) },
 	}

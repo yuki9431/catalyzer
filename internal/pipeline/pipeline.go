@@ -45,7 +45,7 @@ type Job struct {
 	Progress           int             `json:"progress,omitempty"`
 	ProgressTotal      int             `json:"progress_total,omitempty"`
 	Report             string          `json:"report,omitempty"`
-	PreliminaryReport  string          `json:"preliminary_report,omitempty"`
+	PreliminaryReport  string          `json:"preliminary_report,omitempty"` // 終わったジョブは1時間以上残るので、どの終わり方でも空にする(#874)
 	PreliminaryVersion int             `json:"preliminary_version,omitempty"`
 	Error              string          `json:"error,omitempty"`
 	PartialData        bool            `json:"partial_data,omitempty"`
@@ -62,6 +62,7 @@ type Job struct {
 	completedAt time.Time
 	ctx         context.Context    // スクレイピングのキャンセル用Context（NewJobで生成）
 	cancel      context.CancelFunc // ctxのキャンセル関数。CancelJobから呼ばれる
+	abortErr    string             // AbortJob が残す文言。空なら中断は利用者のキャンセル
 
 	ClassRecord *model.ClassRecord `json:"-"` // 公式サイトのクラスマッチ通算戦績（取得失敗時nil）
 }
@@ -90,10 +91,21 @@ func NewJob() *Job {
 // CancelJob は実行中のジョブのスクレイピング処理を中断する。
 // 存在しない、または既に完了したジョブに対しては安全な no-op。
 func CancelJob(id string) {
-	jobsMu.RLock()
-	j, ok := jobs[id]
-	jobsMu.RUnlock()
-	if ok && j.cancel != nil {
+	jobsMu.Lock()
+	defer jobsMu.Unlock()
+	if j, ok := jobs[id]; ok && j.cancel != nil {
+		j.abortErr = "" // 中断の後でも、利用者のキャンセルを優先する
+		j.cancel()
+	}
+}
+
+// AbortJob は CancelJob と同じく中断するが、ジョブを clientErr のエラーで終える。
+func AbortJob(id, clientErr string) {
+	jobsMu.Lock()
+	defer jobsMu.Unlock()
+	// 利用者が先にキャンセルしていたら、そちらを優先する
+	if j, ok := jobs[id]; ok && j.ctx.Err() == nil {
+		j.abortErr = clientErr
 		j.cancel()
 	}
 }
@@ -154,7 +166,7 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 	}
 	// 開始前に既にキャンセル済み（ログアウト直後など）なら何もせず中断状態にする
 	if j.ctx != nil && j.ctx.Err() != nil {
-		markCancelled(j)
+		finishCanceled(j)
 		return
 	}
 
@@ -241,11 +253,7 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 			merged := mergeScores(existingScores, batchScores)
 
 			matches := buildMatchesJSON(merged, lists.msCosts, lists.gradeRanks)
-			if matches != "" {
-				jobsMu.Lock()
-				j.PreliminaryReport = matches
-				j.PreliminaryVersion++
-				jobsMu.Unlock()
+			if matches != "" && setPreliminary(j, matches) {
 				log.Printf("[INFO] Job %s: incremental preliminary matches ready (%d scores)", j.ID, len(merged))
 			}
 		}()
@@ -264,11 +272,10 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 			}
 			jobsMu.Lock()
 			j.LoggedIn = true
-			if prelimMatches != "" {
-				j.PreliminaryReport = prelimMatches
-				j.PreliminaryVersion++
-			}
 			jobsMu.Unlock()
+			if prelimMatches != "" {
+				setPreliminary(j, prelimMatches)
+			}
 			log.Printf("[INFO] Job %s: login succeeded", j.ID)
 		},
 		SavedJar: jar,
@@ -329,22 +336,14 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 	}
 
 	// 新規データがない場合はタッグ情報を保存して完了
-	if len(datedScores) == 0 && j.PreliminaryReport != "" {
+	if prelim := j.Snapshot().PreliminaryReport; len(datedScores) == 0 && prelim != "" {
 		tagPartners := scraper.ScrapeTagPartners(jar)
 		if len(tagPartners) > 0 {
 			log.Printf("[INFO] Found %d tag partners (no new data path)", len(tagPartners))
 			fs.SaveTagPartners(j.UserKey, tagPartners)
 		}
-		matchesJSON := buildMatchesJSON(existingScores, lists.msCosts, lists.gradeRanks)
-		if matchesJSON == "" {
-			matchesJSON = j.PreliminaryReport
-		}
-
-		jobsMu.Lock()
-		j.Status = model.StatusDone
-		j.Report = matchesJSON
-		j.completedAt = time.Now()
-		jobsMu.Unlock()
+		// 速報は保存済みの全試合から作ってあり、新しい試合が無ければ完了用と同じ内容になる
+		completeJob(j, prelim, false)
 		log.Printf("[INFO] Job %s completed (no new data)", j.ID)
 		return
 	}
@@ -379,12 +378,7 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 		return
 	}
 
-	jobsMu.Lock()
-	j.Status = model.StatusDone
-	j.Report = matchesJSON
-	j.PartialData = is403WithPartialData
-	j.completedAt = time.Now()
-	jobsMu.Unlock()
+	completeJob(j, matchesJSON, is403WithPartialData)
 	if is403WithPartialData {
 		log.Printf("[INFO] Job %s completed with partial data (403 during scraping)", j.ID)
 	} else {
@@ -411,7 +405,7 @@ func registerPasskey(j *Job, jar http.CookieJar) func() {
 	}
 	return func() {
 		jobsMu.RLock()
-		cancelled := j.Status == model.StatusCancelled || (j.ctx != nil && j.ctx.Err() != nil)
+		cancelled := j.abortErr == "" && (j.Status == model.StatusCancelled || (j.ctx != nil && j.ctx.Err() != nil))
 		jobsMu.RUnlock()
 		// Run 冒頭の defer cancel より先に走るので、ctx が切れていれば利用者のキャンセル
 		if !cancelled {
@@ -442,6 +436,29 @@ func buildMatchesJSON(scores model.DatedScores, costsMap, gradeRanks map[string]
 	return string(data)
 }
 
+// setPreliminary は速報を差し替える。終わったジョブには書かず false を返す(速報の作成は完了と並行して走る)
+func setPreliminary(j *Job, matches string) bool {
+	jobsMu.Lock()
+	defer jobsMu.Unlock()
+	if !j.completedAt.IsZero() {
+		return false
+	}
+	j.PreliminaryReport = matches
+	j.PreliminaryVersion++
+	return true
+}
+
+// completeJob はジョブを完了にする
+func completeJob(j *Job, report string, partial bool) {
+	jobsMu.Lock()
+	defer jobsMu.Unlock()
+	j.Status = model.StatusDone
+	j.Report = report
+	j.PreliminaryReport = ""
+	j.PartialData = partial
+	j.completedAt = time.Now()
+}
+
 func updateStatus(j *Job, s model.JobStatus) {
 	jobsMu.Lock()
 	j.Status = s
@@ -452,9 +469,22 @@ func updateStatus(j *Job, s model.JobStatus) {
 func markCancelled(j *Job) {
 	jobsMu.Lock()
 	j.Status = model.StatusCancelled
+	j.PreliminaryReport = ""
 	j.completedAt = time.Now()
 	jobsMu.Unlock()
 	log.Printf("[INFO] Job %s cancelled by user", j.ID)
+}
+
+// finishCanceled は中断されたジョブを終える。AbortJob によるものはエラー、それ以外はキャンセルにする
+func finishCanceled(j *Job) {
+	jobsMu.RLock()
+	abortErr := j.abortErr
+	jobsMu.RUnlock()
+	if abortErr != "" {
+		setError(j, abortErr, "aborted")
+		return
+	}
+	markCancelled(j)
 }
 
 // failScrape はログイン・スクレイピングの失敗をジョブのエラー(またはキャンセル)にする
@@ -464,7 +494,7 @@ func failScrape(j *Job, err error, usingSession bool, on403 []On403Func) {
 	// ログアウトと競合した場合でも、ctxがキャンセル済みなら error/403 と誤判定せず中断する
 	// （セッション再保存や403ブロックの誤発動を防ぐ）
 	if errors.Is(err, scraper.ErrCanceled) || (j.ctx != nil && j.ctx.Err() != nil) {
-		markCancelled(j)
+		finishCanceled(j)
 		return
 	}
 	// 保存済みセッションの失効が確定したときだけセッションを削除する(一時障害では残す)
@@ -511,6 +541,7 @@ func scrapeErrorMessage(err error, usingSession bool) string {
 func setError(j *Job, clientMsg, detail string) {
 	jobsMu.Lock()
 	j.Status = model.StatusError
+	j.PreliminaryReport = ""
 	j.Error = clientMsg
 	j.completedAt = time.Now()
 	jobsMu.Unlock()

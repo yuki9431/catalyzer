@@ -5,13 +5,16 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/yuki9431/catalyzer/internal/autorefresh"
 	"github.com/yuki9431/catalyzer/internal/model"
+	"github.com/yuki9431/catalyzer/internal/pipeline"
 	"golang.org/x/time/rate"
 )
 
@@ -286,6 +289,188 @@ func TestAcquireManualLease(t *testing.T) {
 	}
 }
 
+// fakeLease は Firestore の代わりに、本番と同じ LeaseFree で判定する lease
+type fakeLease struct {
+	mu       sync.Mutex
+	st       model.AutoRefreshState
+	err      error
+	acquires int
+}
+
+func useFakeLease(t *testing.T, renewEvery time.Duration) *fakeLease {
+	t.Helper()
+	f := &fakeLease{}
+	orig, origEvery := refreshLeases, manualLeaseRenewEvery
+	t.Cleanup(func() { refreshLeases, manualLeaseRenewEvery = orig, origEvery })
+	manualLeaseRenewEvery = renewEvery
+	refreshLeases.acquire = func(_ context.Context, _, owner string, now time.Time, ttl time.Duration) (bool, error) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.acquires++
+		if f.err != nil {
+			return false, f.err
+		}
+		if !f.st.LeaseFree(owner, now) {
+			return false, nil
+		}
+		f.st.LeaseOwner, f.st.LeaseUntil = owner, now.Add(ttl)
+		return true, nil
+	}
+	refreshLeases.release = func(_ context.Context, _, owner string) error {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.st.LeaseOwner == owner {
+			f.st.LeaseOwner, f.st.LeaseUntil = "", time.Time{}
+		}
+		return nil
+	}
+	return f
+}
+
+func (f *fakeLease) set(fn func(*fakeLease)) { f.mu.Lock(); defer f.mu.Unlock(); fn(f) }
+
+func (f *fakeLease) waitAcquires(t *testing.T, n int) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		f.mu.Lock()
+		ok := f.acquires >= n
+		f.mu.Unlock()
+		if ok {
+			return
+		}
+	}
+	t.Fatal("延長されない")
+}
+
+func TestKeepManualLeaseRenews(t *testing.T) {
+	f := useFakeLease(t, time.Millisecond)
+	owner, _ := acquireManualLease("u")
+	release := keepManualLease("u", owner, func() { t.Error("失っていないのに onLost を呼んだ") })
+	// 期限の直前まで進んだ状態から、延長で期限が延びる
+	f.set(func(f *fakeLease) { f.st.LeaseUntil = time.Now().Add(time.Second); f.acquires = 0 })
+	f.waitAcquires(t, 2)
+	f.set(func(f *fakeLease) {
+		if left := time.Until(f.st.LeaseUntil); left < autorefresh.ManualLeaseTTL-time.Minute || left > autorefresh.ManualLeaseTTL {
+			t.Errorf("延長後の期限が違う: 残り %s", left)
+		}
+		if f.st.LeaseFree("job", time.Now()) {
+			t.Error("分析中に他が lease を取れる")
+		}
+		// 一時的な障害では止めず、次の回にまた延長する
+		f.err, f.acquires = errors.New("firestore down"), 0
+	})
+	f.waitAcquires(t, 2)
+	f.set(func(f *fakeLease) { f.err, f.acquires, f.st.LeaseUntil = nil, 0, time.Now().Add(time.Second) })
+	f.waitAcquires(t, 2)
+	f.set(func(f *fakeLease) {
+		if time.Until(f.st.LeaseUntil) < autorefresh.ManualLeaseTTL-time.Minute {
+			t.Error("障害の後に延長が再開しない")
+		}
+	})
+
+	release()
+	f.set(func(f *fakeLease) { f.acquires = 0 })
+	time.Sleep(20 * time.Millisecond)
+	f.set(func(f *fakeLease) {
+		if f.acquires != 0 || !f.st.LeaseFree("job", time.Now()) {
+			t.Errorf("解放の後に取り直した: acquires=%d state=%+v", f.acquires, f.st)
+		}
+	})
+}
+
+func TestKeepManualLeaseLost(t *testing.T) {
+	f := useFakeLease(t, time.Millisecond)
+	owner, _ := acquireManualLease("u")
+	f.set(func(f *fakeLease) { f.st.LeaseOwner = "job:other" })
+	lost := make(chan struct{}, 10)
+	release := keepManualLease("u", owner, func() { lost <- struct{}{} })
+	select {
+	case <-lost:
+	case <-time.After(5 * time.Second):
+		t.Fatal("onLost が呼ばれない")
+	}
+	time.Sleep(20 * time.Millisecond)
+	release()
+	if len(lost) != 0 {
+		t.Error("onLost を2回以上呼んだ")
+	}
+	if f.st.LeaseOwner != "job:other" {
+		t.Errorf("他の取得の lease を解放した: %+v", f.st)
+	}
+}
+
+// 延長の書き込み中に分析が終わっても、解放の後に lease が残らない
+func TestKeepManualLeaseReleaseWaitsForRenewal(t *testing.T) {
+	f := useFakeLease(t, time.Millisecond)
+	owner, _ := acquireManualLease("u")
+	acquire, entered, pass := refreshLeases.acquire, make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	refreshLeases.acquire = func(ctx context.Context, u, o string, now time.Time, ttl time.Duration) (bool, error) {
+		once.Do(func() { close(entered); <-pass })
+		return acquire(ctx, u, o, now, ttl)
+	}
+	release := keepManualLease("u", owner, func() {})
+	<-entered
+	released := make(chan struct{})
+	go func() { release(); close(released) }()
+	select {
+	case <-released:
+		t.Error("延長が終わる前に解放した")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(pass)
+	<-released
+	f.set(func(f *fakeLease) {
+		if !f.st.LeaseFree("job", time.Now()) {
+			t.Errorf("解放の後に lease が残った: %+v", f.st)
+		}
+	})
+}
+
+// /analyze と /reanalyze の分析は、lease を失うと「取得中」で終わる
+func TestLeaseLostAbortsJob(t *testing.T) {
+	for name, hold := range map[string]func(j *pipeline.Job) func(){
+		"analyze": func(j *pipeline.Job) func() {
+			release, msg := analyzeGate(j, "lost-user")
+			if msg != "" {
+				t.Fatalf("通るはず: %q", msg)
+			}
+			return release
+		},
+		"reanalyze": func(j *pipeline.Job) func() {
+			owner, _ := acquireManualLease("lost-user")
+			return keepJobLease(j, "lost-user", owner)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := useFakeLease(t, time.Millisecond)
+			j := pipeline.NewJob()
+			release := hold(j)
+			f.set(func(f *fakeLease) { f.st.LeaseOwner, f.acquires = "job:other", 0 })
+			f.waitAcquires(t, 1)
+			release() // 延長の goroutine が中断し終えるのを待つ
+			// 中断されていなくても公式サイトへ通信しないよう、ログイン後の判定で止める
+			j.SavedJar, _ = cookiejar.New(nil)
+			j.AfterLogin = func(string) (func(), string) { return nil, "中断されていない" }
+			pipeline.Run(j, "", "")
+			if resp := statusResponse(j.Snapshot()); resp["busy"] != true || resp["status"] != string(model.StatusError) {
+				t.Errorf("resp = %v", resp)
+			}
+		})
+	}
+}
+
+// 強制終了で解放されなくても、自動更新の Job と同じ5分以内に空く(#871)
+func TestManualLeaseExpiresAfterCrash(t *testing.T) {
+	f := useFakeLease(t, time.Hour)
+	if _, ok := acquireManualLease("u"); !ok {
+		t.Fatal("取得できるはず")
+	}
+	if f.st.LeaseFree("job", time.Now()) || !f.st.LeaseFree("job", time.Now().Add(5*time.Minute)) {
+		t.Errorf("lease_until = %s", f.st.LeaseUntil)
+	}
+}
+
 func TestLazyLauncherRetriesAfterClientFailure(t *testing.T) {
 	calls := 0
 	newClient := func(context.Context) (*http.Client, error) {
@@ -323,7 +508,7 @@ func TestAnalyzeGate(t *testing.T) {
 	}
 
 	acquire(true)
-	release, msg := analyzeGate("gate-ok")
+	release, msg := analyzeGate(pipeline.NewJob(), "gate-ok")
 	if msg != "" || release == nil {
 		t.Fatalf("通るはず: msg=%q", msg)
 	}
@@ -333,7 +518,7 @@ func TestAnalyzeGate(t *testing.T) {
 	}
 
 	acquire(false)
-	if _, msg := analyzeGate("gate-busy"); msg != manualLeaseBusyMessage {
+	if _, msg := analyzeGate(pipeline.NewJob(), "gate-busy"); msg != manualLeaseBusyMessage {
 		t.Errorf("自動更新が取得中なら案内を返す: %q", msg)
 	}
 	// フロントは busy で失敗と区別し、ログイン画面に戻さない(#510)
@@ -346,7 +531,37 @@ func TestAnalyzeGate(t *testing.T) {
 
 	forbidden403.Block("gate-blocked")
 	t.Cleanup(func() { forbidden403.mu.Lock(); delete(forbidden403.blocked, "gate-blocked"); forbidden403.mu.Unlock() })
-	if _, msg := analyzeGate("gate-blocked"); msg != blocked403Message {
+	if _, msg := analyzeGate(pipeline.NewJob(), "gate-blocked"); msg != blocked403Message {
 		t.Errorf("403 ブロック中なら拒否する: %q", msg)
+	}
+}
+
+func TestAutoRefreshRefreshing(t *testing.T) {
+	phc, _ := autorefresh.HashPassphrase("right-pass")
+	gate := autorefresh.Gate{Hash: phc}
+	a, st := testAPI(t, gate)
+	tests := []struct {
+		name    string
+		enabled bool
+		until   time.Time
+		want    string
+	}{
+		{"lease 保持中は取得中", true, a.now().Add(time.Minute), `"refreshing":true`},
+		{"自動更新が無効でも手動分析の lease は取得中", false, a.now().Add(time.Minute), `"refreshing":true`},
+		{"lease の期限切れは取得中でない", true, a.now(), `"refreshing":false`},
+		{"lease が無ければ取得中でない", true, time.Time{}, `"refreshing":false`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st.state = &model.AutoRefreshState{Enabled: tt.enabled, SessionToken: "good", PassphraseFP: gate.Fingerprint(), LeaseUntil: tt.until, LeaseOwner: "job"}
+			get, touch := httptest.NewRecorder(), httptest.NewRecorder()
+			a.handleAutoRefresh(get, arRequest(http.MethodGet, "/auto-refresh", "", "good"))
+			a.handleTouch(touch, arRequest(http.MethodPost, "/auto-refresh/touch", "", "good"))
+			for _, rec := range []*httptest.ResponseRecorder{get, touch} {
+				if !strings.Contains(rec.Body.String(), tt.want) {
+					t.Errorf("body = %s, want %s", rec.Body.String(), tt.want)
+				}
+			}
+		})
 	}
 }

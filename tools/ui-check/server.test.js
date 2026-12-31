@@ -86,6 +86,12 @@ describe('preview server', function () {
     assert.equal(r.status, 401);
     assert.ok((await r.json()).error.includes('セッション'));
   });
+  it('/trophies は Cookie があれば fixture の一覧、無ければ空(どちらも 200)', async function () {
+    var withCookie = await fetch(base + '/trophies', { headers: { Cookie: 'preview_session=valid' } });
+    assert.deepEqual([withCookie.status, (await withCookie.json()).trophies.length], [200, 11]);
+    var without = await fetch(base + '/trophies');
+    assert.deepEqual([without.status, (await without.json()).trophies], [200, []]);
+  });
   it('/notes は Cookie があれば fixture の件数、無ければ空(どちらも 200)', async function () {
     var q = async function (cookie) { var r = await fetch(base + '/notes', { headers: cookie ? { Cookie: cookie } : {} }); return [r.status, await r.json()]; };
     var withCookie = await q('preview_session=valid');

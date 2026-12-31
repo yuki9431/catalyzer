@@ -37,7 +37,7 @@ var JOB_STATUS = {
   'preview-prelim': { status: 'scraping', progress: 37, progress_total: 120, logged_in: true, has_preliminary_report: true, preliminary_version: 1 },
   'preview-partial': { status: 'done' },
   'preview-error': { status: 'error', error: 'データの取得に失敗しました。時間をおいて再度お試しいただき、解決しない場合は開発者までお問い合わせください。' },
-  'preview-busy': { status: 'error', busy: true, error: '自動更新で最新の試合を取得中です。30秒ほど待ってから再度お試しください。' },
+  'preview-busy': { status: 'error', busy: true, error: '最新の試合を取得中です。数分待ってから再度お試しください。' },
 };
 var RESULT_FLAG = { 'preview-prelim': 'preliminary', 'preview-partial': 'partial', 'preview-prelim-error': 'preliminary' };
 
@@ -89,7 +89,9 @@ export function createServer() {
       }
       return json(res, 200, { user_key: fx.USER_KEY, matches: matches, total: matches.length, schema_version: fx.SCHEMA_VERSION });
     }
-    if (get && p === '/auto-refresh') return json(res, 200, AUTO_REFRESH_OFF);
+    // Cookie で公式サイトから取得中の状態にする(?refreshing=1)
+    var refreshing = /(?:^|;\s*)preview_refreshing=1(?:;|$)/.test(req.headers.cookie || '');
+    if (get && p === '/auto-refresh') return json(res, 200, Object.assign({}, AUTO_REFRESH_OFF, { refreshing: refreshing }));
     if (p === '/auto-refresh' && req.method === 'POST') {
       return readJson(req, function (b) {
         if (!b.enabled) return json(res, 200, AUTO_REFRESH_OFF);
@@ -97,7 +99,12 @@ export function createServer() {
         json(res, 200, { available: true, passphrase_required: true, enabled: true, status: 'active', active_until: '2099-01-01T00:00:00Z' });
       });
     }
-    if (p === '/auto-refresh/touch' && req.method === 'POST') return json(res, 200, { enabled: false, status: 'off' });
+    if (p === '/auto-refresh/touch' && req.method === 'POST') return json(res, 200, { enabled: false, status: 'off', refreshing: refreshing });
+    if (p === '/trophies') {
+      if (!get) return json(res, 200, { ok: true });
+      var signedIn = /(?:^|;\s*)preview_session=valid(?:;|$)/.test(req.headers.cookie || '');
+      return json(res, 200, { user_key: fx.USER_KEY, trophies: signedIn ? fx.trophies() : [] });
+    }
     if (p === '/notes' || p.startsWith('/notes/')) {
       var noteId = p.startsWith('/notes/') ? p.slice('/notes/'.length) : null;
       if (get && !noteId) {

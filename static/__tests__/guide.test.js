@@ -1,8 +1,10 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { html, render } from '../htm-preact-standalone.js';
 import { GuideCard, GuideView } from '../components/guide.js';
 import { GUIDE_SEEN_KEY } from '../lib/guide.js';
+import { GUIDE_ANALYSES, GUIDE_SCREENS } from '../lib/guide-text.js';
 import { fakeDocument, texts } from './helpers/fake-dom.js';
 
 function draw(vnode) {
@@ -37,9 +39,26 @@ describe('使い方ガイド', () => {
     const s = fakeStorage();
     setStorage(s);
     const { out, root } = draw(html`<${GuideView} />`);
-    assert.ok(out.includes('勝率アップミッション'));
+    assert.ok(out.includes('勝率アップミッション') && out.includes('こんなときに'));
     await new Promise((r) => setTimeout(r, 200));
     assert.equal(s.data[GUIDE_SEEN_KEY], '1');
     render(null, root);
+  });
+
+  it('レポートの見出しと、分析の説明が1対1で揃っている', () => {
+    const src = ['overview', 'playstyle', 'burst', 'matchup', 'time']
+      .map((f) => fs.readFileSync(new URL('../components/report/' + f + '.js', import.meta.url), 'utf8')).join('\n');
+    // 全国平均の有無で見出しが変わるパネルは、短い方の名前で説明する
+    const shown = new Set([...src.matchAll(/\$\{Panel\} title="([^"]+)"/g)].map((m) => m[1]).concat('機体別の勝率比較'));
+    assert.ok(src.includes("'機体別の勝率比較'"));
+    assert.equal([...src.matchAll(/\$\{Panel\} title=\$\{/g)].length, 1);
+    const titles = GUIDE_ANALYSES.flatMap((g) => g.items.map((i) => i.title));
+    assert.deepEqual(titles.slice().sort(), [...shown].sort());
+  });
+
+  it('どの説明にも、分かること・使い方・想定する場面がある', () => {
+    GUIDE_SCREENS.concat(GUIDE_ANALYSES.flatMap((g) => g.items)).forEach((i) => {
+      assert.ok(i.what && i.use && i.scene, i.title);
+    });
   });
 });

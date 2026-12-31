@@ -45,6 +45,13 @@
 .note-save { margin-left: auto; }
 .note-danger { border-color: var(--terrible); color: var(--terrible); }
 
+.note-ask { box-sizing: border-box; width: min(360px, calc(100vw - 32px)); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); }
+.note-ask::backdrop { background: var(--scrim, rgba(0,0,0,0.5)); }
+.note-ask-body { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
+.note-ask h2 { margin: 0; color: var(--text); font-size: 1.125rem; }
+.note-ask p { margin: 0; color: var(--muted); font-size: 0.9375rem; line-height: 1.6; }
+.note-ask button { width: 100%; min-height: 44px; margin: 0; }
+
 .note-list { display: flex; flex-direction: column; gap: 16px; }
 .note-search { display: block; margin: 0; }
 .note-search input { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--input-border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 1rem; }

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { diffAfterParam, shouldPull, describeStatus, errorMessage, createPeriodicPull, PULL_MIN_INTERVAL_MS, PERIODIC_PULL_MS } from '../lib/autorefresh.js';
+import { diffAfterParam, shouldPull, describeStatus, errorMessage, createPeriodicPull, createRefreshWatch, PULL_MIN_INTERVAL_MS, PERIODIC_PULL_MS, WATCH_MS, WATCH_SLOW_MS, WATCH_FAST_TRIES } from '../lib/autorefresh.js';
 
 // 注入する時計。tick() で登録中のタイマーを1回ずつ発火する
 function fakeClock() {
@@ -57,6 +57,63 @@ describe('createPeriodicPull', () => {
   });
 });
 
+describe('createRefreshWatch', () => {
+  // fire() で登録中のタイマーを発火し、check の応答を answers から返す
+  function setup(answers) {
+    var c = { timer: null, delays: [], checks: 0, ended: [], visible: true, seen: [] };
+    var w = createRefreshWatch({
+      setTimeout: function (fn, ms) { c.timer = fn; c.delays.push(ms); return 1; },
+      clearTimeout: function () { c.timer = null; },
+      isVisible: function () { return c.visible; },
+      check: function () { c.checks++; return Promise.resolve(answers.length ? answers.shift() : true); },
+      onEnd: function (done) { c.ended.push(done); },
+    });
+    w.subscribe(function (v) { c.seen.push(v); });
+    c.fire = async function () { var fn = c.timer; c.timer = null; fn(); await Promise.resolve(); await Promise.resolve(); };
+    return { c: c, w: w };
+  }
+  it('取得中の間だけ active で、終わったら1回だけ onEnd を呼ぶ', async () => {
+    var t = setup([true, false]);
+    t.w.start();
+    t.w.start();
+    assert.deepStrictEqual([t.w.active(), t.c.delays.length], [true, 1]);
+    await t.c.fire();
+    assert.strictEqual(t.w.active(), true);
+    await t.c.fire();
+    assert.deepStrictEqual([t.w.active(), t.c.ended, t.c.timer, t.c.seen], [false, [true], null, [true, false]]);
+  });
+  it('状態が分からないときは解除し、終わったとは伝えない', async () => {
+    var t = setup([null]);
+    t.w.start();
+    await t.c.fire();
+    assert.deepStrictEqual([t.w.active(), t.c.ended], [false, [false]]);
+  });
+  it('画面が隠れている間は問い合わせない', async () => {
+    var t = setup([false]);
+    t.w.start();
+    t.c.visible = false;
+    await t.c.fire();
+    assert.deepStrictEqual([t.c.checks, t.w.active()], [0, true]);
+    t.c.visible = true;
+    await t.c.fire();
+    assert.deepStrictEqual([t.c.checks, t.w.active()], [1, false]);
+  });
+  it('stop の後に届いた応答は使わない', async () => {
+    var t = setup([false]);
+    t.w.start();
+    var fired = t.c.fire();
+    t.w.stop();
+    await fired;
+    assert.deepStrictEqual([t.w.active(), t.c.ended, t.c.seen], [false, [], [true, false]]);
+  });
+  it('長引いたら間隔を空ける', async () => {
+    var t = setup([]);
+    t.w.start();
+    for (var i = 0; i < WATCH_FAST_TRIES; i++) await t.c.fire();
+    assert.deepStrictEqual([t.c.delays[WATCH_FAST_TRIES - 1], t.c.delays[WATCH_FAST_TRIES]], [WATCH_MS, WATCH_SLOW_MS]);
+  });
+});
+
 describe('diffAfterParam', () => {
   it('最新日時の1分前を返す(順不同でも最大を採る)', () => {
     assert.strictEqual(diffAfterParam([{ date: '2026-06-01 10:05' }, { date: '2026-06-03 21:30' }, { date: '2026-06-02 09:00' }]), '2026-06-03 21:29');
@@ -96,6 +153,9 @@ describe('describeStatus', () => {
   it('有効(active)・休止(idle)', () => {
     assert.strictEqual(describeStatus({ available: true, enabled: true, status: 'active' }, 0).aside, '有効');
     assert.match(describeStatus({ available: true, enabled: true, status: 'idle' }, 0).sub, /休止中/);
+  });
+  it('有効なときは、約10分で休むことと開き直すと再開することを出す', () => {
+    assert.match(describeStatus({ available: true, enabled: true, status: 'active' }, 0).sub, /約10分で休み、開き直すと再開/);
   });
   it('停止は理由ごとに文言が違う', () => {
     var subs = ['session_expired', 'access_denied', 'no_session', 'error'].map(function (r) {

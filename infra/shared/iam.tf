@@ -56,7 +56,7 @@ locals {
   state_prefixes = { github-actions = "tofu/app/prod/", gha-stg = "tofu/app/stg/" }
 
   ar_roles  = { github-actions = "roles/artifactregistry.reader", catalyzer-build = "roles/artifactregistry.writer", gha-stg = "roles/artifactregistry.writer" }
-  kms_roles = { gha-pr = "roles/cloudkms.cryptoKeyEncrypterDecrypter", gha-stg = "roles/cloudkms.cryptoKeyEncrypterDecrypter" }
+  kms_roles = { for sa in ["github-actions", "gha-pr", "gha-stg"] : sa => "roles/cloudkms.cryptoKeyEncrypterDecrypter" }
 
   wif_subjects = { github-actions = "environment:prod", gha-stg = "environment:stg", gha-pr = "pull_request", gha-mslist = "environment:mslist" }
   sa_users = { # actAs される SA => actAs する SA

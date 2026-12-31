@@ -43,12 +43,16 @@ describe('ログアウト後に終わった分析(#503・#512)', function () {
   });
   it('IndexedDB への保存はすべてログアウトの判定を渡す', function () {
     var saves = src.match(/(?:saveMatchesToDB|replaceMatchesForUser)\([^\n]*\);/g);
-    assert.equal(saves.length, 5);
+    assert.equal(saves.length, 4);
     saves.forEach(function (c) { assert.match(c, /, (?:loggedOut|stale)\);$/, c); });
   });
   it('応答を待つ間にログアウトしたら、進捗・ログイン画面・再試行の抑止に触らない', function () {
+    assert.match(body('waitForResult'), /await statusRes\.json\(\);\n\s+if \(loggedOut\(\)\) return null;/);
+    assert.match(body('waitForResult'), /await resultRes\.json\(\);\n[^\n]*\n\s+if \(activeJobId !== jobId\) return null;/);
+    assert.match(body('waitForResult'), /await saveMatchesToDB\([^\n]*\);\n\s+if \(loggedOut\(\)\) return null;/);
+    assert.match(body('waitForResult'), /if \(statusData\.status === 'cancelled'\) return null;/);
     ['analyze', 'reanalyzeWithSession'].forEach(function (name) {
-      assert.match(body(name), /await statusRes\.json\(\);\n\s+if \(loggedOut\(\)\) return;/, name);
+      assert.match(body(name), /await waitForResult\(jobId, st, loggedOut[^]*?\);\n\s+if \(!resultData\) return;\n/, name);
     });
     var rebuild = body('rebuildCacheFromServer');
     assert.match(rebuild, /await fetch\('\/matches'\);\n\s+if \(loggedOut\(\)\) return null;/);
@@ -102,7 +106,8 @@ describe('パスワードでのログイン(#663)', function () {
     var b = body('analyze');
     var clear = b.search(/if \(statusData\.logged_in\) \{\n\s+try \{ localStorage\.removeItem\('catalyzer_has_session'\)/);
     assert.ok(clear >= 0, '印を消す処理が無い');
-    assert.ok(clear < b.indexOf('takePrelim('), '速報の描画より後に消している');
+    assert.match(b, /waitForResult\(jobId, st, loggedOut, function \(statusData\) \{\n[^\n]*\n\s+if \(statusData\.logged_in\) \{\n\s+try \{ localStorage\.removeItem\('catalyzer_has_session'\)/, '状態を受け取るたびに呼ばれない');
+    assert.match(body('waitForResult'), /if \(onStatus\) onStatus\(statusData\);[\s\S]*takePrelim\(/, '速報の描画より先に呼ばれない');
     assert.ok(b.search(/if \(resultData\.session_saved\) \{\n\s+try \{ localStorage\.setItem\('catalyzer_has_session'/) > clear);
   });
 });
@@ -119,6 +124,22 @@ describe('パスキーの登録状態の取り直し', function () {
     var shell = fs.readFileSync(new URL('../components/shell.js', import.meta.url), 'utf8');
     assert.match(shell, /passkey\.epoch \? passkey\.epoch\(\) : 0/);
     assert.match(shell, /\}, \[epoch\]\);/);
+  });
+});
+
+describe('取得中は再分析を止める(#485)', function () {
+  it('手動の再分析は、取得中なら通信を始めず理由を出す', function () {
+    var b = body('reAnalyze');
+    var guard = b.search(/if \(refreshWatch\.active\(\)\) \{ showNotice\('info', [^;]*; return; \}/);
+    assert.ok(guard >= 0 && guard < b.indexOf('analysis.run('));
+  });
+  it('409 か touch の応答で止め始め、自分の分析中の touch は見ない', function () {
+    assert.match(body('reanalyzeWithSession'), /if \(res\.status === 409 && usedCache\) refreshWatch\.start\(\);/);
+    assert.match(body('reanalyzeWithSession'), /var watch = e\.tone === 'info' && !noReport;[\s\S]*if \(watch\) refreshWatch\.start\(\);/, 'ジョブが取得中で終わったときも見張る');
+    assert.match(body('pullAutoRefresh'), /if \(!after\) return;[\s\S]*if \(refreshing && !loggedOut\(\) && !analysisBusy\(\)\) refreshWatch\.start\(\);/, 'レポートが無いときは止めない');
+  });
+  it('ログアウトと失効で止める', function () {
+    assert.match(body('clearUserState'), /^  refreshWatch\.stop\(\);/);
   });
 });
 
@@ -146,5 +167,14 @@ describe('遅れて届いた起動時の /session(#822)', function () {
     var b = body('analyze');
     assert.ok(b.indexOf('passwordRuns++;') > b.indexOf('を入力してください'));
     assert.ok(b.indexOf('passwordRuns++;') < b.indexOf('await '));
+  });
+});
+
+describe('再分析のセッション切れ', function () {
+  it('ジョブがセッション切れで終わったら、ログイン画面へ戻して「ログイン」を出す', function () {
+    assert.match(body('jobError'), /e\.expired = !!s\.error && s\.error\.indexOf\('セッション'\) >= 0;/);
+    var c = body('reanalyzeWithSession').split('} catch (e) {').pop();
+    assert.match(c, /if \(loggedOut\(\)\) return;\n\s+if \(e\.expired\) returnToLogin\(\);/);
+    assert.match(c, /e\.expired \? LOGIN_ACTION/);
   });
 });

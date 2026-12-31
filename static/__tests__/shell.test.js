@@ -1,5 +1,6 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert';
+import fs from 'node:fs';
 import { html, render } from '../htm-preact-standalone.js';
 import { MoreView, TAB_ITEMS, TAB_ICONS, VIEW_KEY, readView, tabOf, tabDot } from '../components/shell.js';
 import { fakeDocument, texts } from './helpers/fake-dom.js';
@@ -61,25 +62,22 @@ describe('shell', () => {
 describe('MoreView', () => {
   afterEach(() => { delete globalThis.document; delete globalThis.window; });
 
-  function draw(shareData) {
+  function draw() {
     globalThis.document = fakeDocument();
     globalThis.window = {};
     const root = document.createElement('div');
     const none = () => {};
-    render(html`<${MoreView} shareData=${shareData} autoRefresh=${{ load: () => new Promise(none), lastImportedAt: () => 0 }}
+    render(html`<${MoreView} autoRefresh=${{ load: () => new Promise(none), lastImportedAt: () => 0 }}
       onLogout=${none} onRebuildCache=${none} onReanalyze=${none} onClassRecord=${none} />`, root);
     const out = texts(root);
     render(null, root);
     return out;
   }
 
-  it('共有する内容が空の配列でも「0」を描画しない', () => {
-    [[], null].forEach((v) => {
-      const out = draw(v);
-      assert.ok(out.includes('ログアウト'), '画面が描けている');
-      assert.ok(!out.includes('0'), JSON.stringify(out));
-      assert.ok(!out.includes('結果を共有'));
-    });
+  it('レポート出力が渡されなくても描ける', () => {
+    const out = draw();
+    assert.ok(out.includes('ログアウト'), JSON.stringify(out));
+    assert.ok(!out.includes('レポート出力'));
   });
 });
 
@@ -91,10 +89,10 @@ describe('shell ソース', () => {
     assert.ok(/scrollLocked\(\)\) return;/.test(apply));
   });
 
-  it('MoreView は総合戦歴の行だけを持ち(更新の点なし)、メモは持たない', async () => {
+  it('MoreView は総合戦歴とトロフィーの行を持ち(更新の点なし)、メモは持たない', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../components/shell.js', import.meta.url), 'utf8');
-    assert.match(src, /autoRefresh, passkey, onClassRecord, onGuide \}\)/);
+    assert.match(src, /autoRefresh, refreshWatch, passkey, onClassRecord, onTrophies, onGuide \}\)/);
     assert.ok(!src.includes('classRecordDot'));
     assert.ok(!src.includes("from './notes.js'"));
     assert.ok(!/notesRow|more-notes/.test(src));
@@ -107,5 +105,13 @@ describe('shell ソース', () => {
     used.forEach((n) => {
       assert.ok(new RegExp('import \\{[^}]*\\b' + n + '\\b[^}]*\\}').test(src) || new RegExp('function ' + n + '\\b').test(src), n);
     });
+  });
+});
+
+describe('その他画面の再分析', () => {
+  it('どちらの画面からも、起動時と同じホームへ移ってから始める', () => {
+    const src = fs.readFileSync(new URL('../components/report/report.js', import.meta.url), 'utf8');
+    const to = [...src.matchAll(/onNavigate\('(\w+)'\); actions\.onReanalyze\(\)/g)].map((m) => m[1]);
+    assert.deepStrictEqual(to, ['home', 'home']);
   });
 });

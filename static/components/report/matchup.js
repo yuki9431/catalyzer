@@ -2,7 +2,7 @@ import { html, useState } from '../../htm-preact-standalone.js';
 import { themeReader } from '../../lib/theme.js';
 import { clampMetric } from '../../analysis/stats.js';
 import { cellDisplay, colorBursts, colorDE, colorDeaths, colorDmgGiven, colorDmgTaken, colorExDmg, colorKD, colorKills, colorPct } from '../../lib/format.js';
-import { Panel, SubSection, Table, Tips } from '../ui.js';
+import { Panel, SortableTable, SubSection, Table, Tips } from '../ui.js';
 import { ToggleGroup } from '../parts.js';
 import { Popover, usePopover } from '../popover.js';
 import { useThemeName } from '../chart-canvas.js';
@@ -28,6 +28,24 @@ function OpponentGradePanel({ data }) {
   return html`<${Panel} title="相手の階級別勝率">
     ${data.partners.length > 0 && html`<h3>相方の階級</h3><${ToggleGroup} options=${options} value=${partner} onChange=${state[1]} label="相方の階級" ui="grade-partner" />`}
     <${WinRateRowList} entries=${entries} />
+    <${Tips} tips=${tips} />
+  <//>`;
+}
+
+function OpponentRegionPanel({ data }) {
+  var entries = data.areas.map(function (r) {
+    return { name: r.name + 'のプレイヤー', winRate: r.win_rate, sub: r.matches + '試合' + (r.matches < FEW_MATCHES ? '（少ない）' : '') };
+  });
+  var tips = ['自分の勝率です。低い地域ほど、強い相手が多いと考えられます'];
+  if (entries.length) tips.push('都市部は東京・神奈川・埼玉・千葉・愛知・京都・大阪・兵庫・福岡、地方はそれ以外の道県です');
+  tips.push('相手2人が別々の地域なら、それぞれに1試合ずつ数えます' + (entries.length ? '。2人とも都市部、または2人とも地方なら、まとめの行では1試合です' : ''), 'プレイヤー数は、自分が当たった相手の人数です（名前で数えています）。プレイヤー数や試合数が少ない地域は、特定の人の強さや偶然に左右されます');
+  if (entries.length && data.other) tips.push('都道府県でない地域は、表にだけ出しています');
+  if (data.unknown > 0) tips.push('地域が分からない' + data.unknown + '試合は含めていません');
+  return html`<${Panel} title="相手の地域別勝率">
+    ${entries.length > 0 && html`<${WinRateRowList} entries=${entries} />`}
+    <${SubSection} title=${'地域ごとの勝率を見る（' + data.regions.length + '地域）'} open=${!entries.length}>
+      <${SortableTable} headers=${['地域', '試合数', 'プレイヤー数', '勝率']} rows=${data.regions.map(function (r) { return [r.name, r.matches, { sortValue: r.players, display: r.players + '人' }, colorPct(r.win_rate)]; })} />
+    <//>
     <${Tips} tips=${tips} />
   <//>`;
 }
@@ -162,6 +180,8 @@ export function MatchupPane({ frontendData, lens, notes, selectedMs, lastMs }) {
     <//>`}
 
     ${frontendData.opponent_grade && html`<${OpponentGradePanel} data=${frontendData.opponent_grade} />`}
+
+    ${frontendData.opponent_region && html`<${OpponentRegionPanel} data=${frontendData.opponent_region} />`}
 
     ${partnerData && partnerData.length > 0 && html`<${Panel} title="僚機との相性">
       <${WinRateRowList} entries=${partnerEntries} />

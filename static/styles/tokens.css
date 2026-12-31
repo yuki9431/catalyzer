@@ -12,6 +12,21 @@
   --good: #a0e3c1;
   --bad: #ff9e7a;
   --terrible: #ff8d80;
+  --trophy-gold: #e8bd45;
+  --trophy-silver: #c3ccd6;
+  --trophy-bronze: #d99560;
+  --cup-gold-d: #c98a1e;
+  --cup-gold-m: #f5c542;
+  --cup-gold-l: #ffe48f;
+  --cup-silver-d: #8a9bab;
+  --cup-silver-m: #c9d6e2;
+  --cup-silver-l: #f3f8fc;
+  --cup-bronze-d: #a35f33;
+  --cup-bronze-m: #d98c55;
+  --cup-bronze-l: #f2b98f;
+  --cup-none-d: #212c38;
+  --cup-none-m: #2a3644;
+  --cup-base: #33424f;
   --font-sans: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
   --gutter: 16px;
   --topbar-shift: 0px; /* 上部バー上端からタブ行上端までの距離。AppShell が実測値で上書きする */
@@ -20,7 +35,7 @@
   --shadow-modal: 0 16px 48px rgba(0,0,0,.5);
   --bg-glow: #14222c;
   --text-dim: var(--muted);
-  --input-border: var(--line);
+  --input-border: #74828f;
   --on-accent: #06222f;
   --danger: #d32f2f;
   --on-danger: #ffffff;
@@ -50,11 +65,6 @@
   --error-bg: #3b3138;
   --error-border: var(--terrible);
   --error-text: var(--terrible);
-  --share-icon: #fff;
-  --brand-x: #000;
-  --brand-bsky: #0085ff;
-  --brand-line: #06c755;
-  --share-copy-bg: #334;
   --accent-a15: rgba(94,198,242,.15);
   --scrim: rgba(0,0,0,0.5);
   --warn-bg: #393930;
@@ -69,6 +79,7 @@
   --gantt-team-enemy: rgba(255,141,128,.07);
   --gantt-deathline: rgba(255,141,128,.45);
   --gantt-ex: #5f6a75;
+  --gantt-ex-border: #74828f;
   --gantt-f: #ff9e7a;
   --gantt-s: #5ec6f2;
   --gantt-e: #6fdc9f;
@@ -119,11 +130,27 @@
   --good: #115230;
   --bad: #ab4a1b;
   --terrible: #a62a1a;
+  --trophy-gold: #8f6a00;
+  --trophy-silver: #5b6875;
+  --trophy-bronze: #9c5521;
+  --cup-gold-d: #b87a12;
+  --cup-gold-m: #e5ad22;
+  --cup-gold-l: #f8d566;
+  --cup-silver-d: #7b8b9a;
+  --cup-silver-m: #a9b8c5;
+  --cup-silver-l: #d3dee7;
+  --cup-bronze-d: #96532a;
+  --cup-bronze-m: #c67840;
+  --cup-bronze-l: #e6a679;
+  --cup-none-d: #d5dbe1;
+  --cup-none-m: #e1e6eb;
+  --cup-base: #4a5a68;
   --shadow-pop: 0 8px 24px rgba(0,0,0,.16);
   --shadow-pop-strong: 0 8px 24px rgba(0,0,0,.18);
   --shadow-modal: 0 16px 48px rgba(0,0,0,.2);
   --bg-glow: #e6eef2;
   --on-accent: #ffffff;
+  --input-border: #6f7b87;
   --danger: #c62828;
   --on-danger: #ffffff;
   --accent-a10: rgba(10,108,153,.1);
@@ -152,6 +179,7 @@
   --gantt-team-enemy: rgba(166,42,26,.07);
   --gantt-deathline: rgba(166,42,26,.4);
   --gantt-ex: #99a2aa;
+  --gantt-ex-border: #6f7b87;
   --gantt-f: #c2541f;
   --gantt-s: #0a6c99;
   --gantt-e: #13803f;
@@ -180,4 +208,31 @@
   --radar-opp2-a22: rgba(138,106,0,.22);
   --win-rgb: 111,220,159;
   --terrible-rgb: 255,141,128;
+}
+/* 獲得の画面は、光と紙吹雪が映えるようライトでもダークの色で出す */
+:root[data-theme="light"] .trophy-popup {
+  color-scheme: dark;
+  --bg: #0e141b;
+  --text: #e9eef3;
+  --muted: #a2b1bf;
+  --accent: #5ec6f2;
+  --accent-2: #8ed7f6;
+  --accent-a10: rgba(94,198,242,.1);
+  --on-accent: #06222f;
+  --line: #2a3644;
+  --panel: #18212b;
+  --great: #6fdc9f;
+  --trophy-gold: #e8bd45;
+  --trophy-silver: #c3ccd6;
+  --trophy-bronze: #d99560;
+  --cup-gold-d: #c98a1e;
+  --cup-gold-m: #f5c542;
+  --cup-gold-l: #ffe48f;
+  --cup-silver-d: #8a9bab;
+  --cup-silver-m: #c9d6e2;
+  --cup-silver-l: #f3f8fc;
+  --cup-bronze-d: #a35f33;
+  --cup-bronze-m: #d98c55;
+  --cup-bronze-l: #f2b98f;
+  --cup-base: #33424f;
 }

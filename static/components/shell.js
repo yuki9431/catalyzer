@@ -6,7 +6,6 @@ import { passkeyRow, passkeyStatus, revokeNotice } from '../lib/passkey.js';
 import { PULL_IDLE, pullStep, pullReady, BAR_SHOWN, nextBar } from '../lib/topbar.js';
 import { TAB_SEEN_KEY, markSeen, tabBadges } from '../lib/tabseen.js';
 import { EXPORT_PERIODS, keepMs, reportFileName } from '../analysis/report-export.js';
-import { buildShareText, SVG_X, SVG_BSKY, SVG_LINE, SVG_COPY, SVG_CHECK } from '../lib/format.js';
 
 // --- 画面切替(下部タブバー) ---
 
@@ -20,7 +19,7 @@ export var TAB_ITEMS = [
 ];
 
 // その他の下の画面(下部タブには出さず、親タブを選択中として扱う)
-var SUB_VIEWS = { classrecord: 'more', guide: 'more' };
+var SUB_VIEWS = { classrecord: 'more', trophies: 'more', guide: 'more' };
 
 export function tabOf(view) {
   return Object.prototype.hasOwnProperty.call(SUB_VIEWS, view) ? SUB_VIEWS[view] : view;
@@ -101,45 +100,9 @@ function TabBar({ view, onNavigate, badges }) {
   </nav>`;
 }
 
-// --- 共有 ---
-
 // 非セキュアな接続では navigator.clipboard 自体が無い
 function copyText(text) {
   return navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('clipboard unavailable'));
-}
-
-function CopyButton({ text }) {
-  var ref = useState('');
-  var result = ref[0], setResult = ref[1];
-  function show(r) {
-    setResult(r);
-    setTimeout(function () { setResult(''); }, 2000);
-  }
-  function handleCopy() {
-    copyText(text).then(function () { show('copied'); }, function () { show('failed'); });
-  }
-  var copied = result === 'copied';
-  var label = copied ? 'コピー済み' : result === 'failed' ? '失敗' : 'コピー';
-  return html`<button type="button" class=${'share-item' + (copied ? ' copied' : '')} data-ui="share-item" onClick=${handleCopy} aria-label="テキストをコピー">
-    <span class="share-icon share-copy" dangerouslySetInnerHTML=${{ __html: copied ? SVG_CHECK : SVG_COPY }} />${label}
-  </button>`;
-}
-
-function ShareArea({ shareData }) {
-  if (!shareData || !shareData.length) return null;
-  var text = buildShareText(shareData);
-  var encoded = encodeURIComponent(text);
-  function link(href, cls, label, svg) {
-    return html`<a href=${href} target="_blank" rel="noopener noreferrer" class="share-item" data-ui="share-item" aria-label=${label + 'で共有'}>
-      <span class=${'share-icon ' + cls} dangerouslySetInnerHTML=${{ __html: svg }} />${label}
-    </a>`;
-  }
-  return html`<div class="share-grid">
-    ${link('https://x.com/intent/tweet?text=' + encoded, 'share-x', 'X', SVG_X)}
-    ${link('https://bsky.app/intent/compose?text=' + encoded, 'share-bsky', 'Bluesky', SVG_BSKY)}
-    ${link('https://line.me/R/share?text=' + encoded, 'share-line', 'LINE', SVG_LINE)}
-    <${CopyButton} text=${text} />
-  </div>`;
 }
 
 // --- 設定: テーマ ---
@@ -208,6 +171,19 @@ function AutoRefreshSettings({ autoRefresh }) {
     ${on && html`<button type="button" class="more-btn-sub" disabled=${busy} onClick=${function () { submit(false); }}>無効にする</button>`}
     ${error && html`<${Notice} tone=${errTone}>${error}</${Notice}>`}
   </div>`;
+}
+
+export var REFRESHING_TEXT = '最新の試合を取得中';
+
+// サーバーが公式サイトから取得している間だけ true(再分析を止める)
+export function useRefreshing(watch) {
+  var ref = useState(!!watch && watch.active()), setOn = ref[1];
+  useEffect(function () {
+    if (!watch) return undefined;
+    setOn(watch.active());
+    return watch.subscribe(setOn);
+  }, [watch]);
+  return ref[0];
 }
 
 // --- 設定: パスキー ---
@@ -303,34 +279,36 @@ function ReportExport({ report }) {
 
 // --- その他画面 ---
 
-export function MoreView({ shareData, report, onLogout, onRebuildCache, onReanalyze, autoRefresh, passkey, onClassRecord, onGuide }) {
+export function MoreView({ report, onLogout, onRebuildCache, onReanalyze, autoRefresh, refreshWatch, passkey, onClassRecord, onTrophies, onGuide }) {
+  var refreshing = useRefreshing(refreshWatch);
   var ref = useState(false);
   var confirming = ref[0], setConfirming = ref[1];
-  var hasShare = !!(shareData && shareData.length);
-  var confirmPanel = confirming && html`<div class="more-confirm" data-ui="refetch-confirm">
+  function cancel() {
+    // 押したボタンごと消えるので、開いた行へフォーカスを戻す
+    var row = document.querySelector('[aria-controls="refetch-confirm"]');
+    if (row) row.focus({ preventScroll: true });
+    setConfirming(false);
+  }
+  var confirmPanel = confirming && html`<div class="more-confirm" id="refetch-confirm" data-ui="refetch-confirm">
     <p>試合データをサーバーから全件取得し直します。</p>
     <div class="more-confirm-actions">
       <button type="button" class="more-confirm-ok" onClick=${function () { setConfirming(false); window.scrollTo(0, 0); onRebuildCache(); }}>取得し直す</button>
-      <button type="button" class="more-confirm-cancel" onClick=${function () { setConfirming(false); }}>やめる</button>
+      <button type="button" class="more-confirm-cancel" onClick=${cancel}>やめる</button>
     </div>
   </div>`;
   var dataRows = [
-    { key: 'reanalyze', main: '再分析', sub: '公式サイトから新しい戦績を取得して分析し直します' },
-    { key: 'refetch', main: '試合データを取得し直す', sub: 'サーバーから全件を再取得します', expand: confirmPanel || null },
+    { key: 'reanalyze', main: '再分析', sub: refreshing ? REFRESHING_TEXT + 'です。終わると使えます' : '公式サイトから新しい戦績を取得して分析し直します', disabled: refreshing },
+    { key: 'refetch', main: '試合データを取得し直す', sub: 'サーバーから全件を再取得します', expand: confirmPanel || null, expandId: 'refetch-confirm' },
     { key: 'vsmobile', main: 'ガンダムモバイルを開く', sub: '外部サイト', href: 'https://web.vsmobile.jp/exvs2ib/' },
   ];
-  var classRows = [{ key: 'classrecord', main: '総合戦歴', sub: 'ガンダムモバイルの通算戦績と通算記録' }];
-  var helpRows = [{ key: 'guide', main: '使い方', sub: '画面の見方と、戦績の取り込み方' }];
+  var classRows = [{ key: 'classrecord', main: '総合戦歴', sub: 'ガンダムモバイルの通算戦績と通算記録' }, { key: 'trophies', main: 'トロフィー', sub: '勝率アップミッションで獲得したもの' }];
+  var helpRows = [{ key: 'guide', main: '使い方', sub: 'おすすめの使い方と、分析の見方' }];
   var accountRows = [{ key: 'logout', main: 'ログアウト', sub: '保存したログイン情報と端末内の試合データを削除します', tone: 'danger' }];
   return html`<div data-ui="more">
     <div class="more-brand" data-ui="more-brand"><img src="logo.svg" alt="catalyzer" /></div>
     <${Panel} title="戦績">
-      <div data-ui="more-classrecord"><${RowList} rows=${classRows} onSelect=${function () { onClassRecord(); }} /></div>
+      <div data-ui="more-classrecord"><${RowList} rows=${classRows} onSelect=${function (k) { if (k === 'trophies') onTrophies(); else onClassRecord(); }} /></div>
     </${Panel}>
-    ${hasShare && html`<${Panel} title="結果を共有">
-      <p class="more-lead">最多使用の機体と敵機との相性を文章にして共有します。</p>
-      <${ShareArea} shareData=${shareData} />
-    </${Panel}>`}
     ${report && html`<${Panel} title="レポート出力">
       <${ReportExport} report=${report} />
     </${Panel}>`}
@@ -390,7 +368,8 @@ function scrollLocked() {
 }
 
 // レポート最上部で下に引っ張ると再分析する。表示は引っ張り中だけ上部バーの上に差し込む
-function PullToRefresh({ onPull, canPull }) {
+function PullToRefresh({ onPull, canPull, refreshWatch }) {
+  var refreshing = useRefreshing(refreshWatch);
   var latest = useRef();
   latest.current = { onPull: onPull, canPull: canPull };
   var pState = useState(PULL_IDLE), pull = pState[0], setPull = pState[1];
@@ -431,17 +410,17 @@ function PullToRefresh({ onPull, canPull }) {
   if (pull.phase !== 'pulling') return null;
   return html`<div class="pull-zone" data-ui="pull-indicator" aria-hidden="true" style=${{ height: pull.distance + 'px' }}>
     <span class="pull-icon"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" /></svg></span>
-    <span>${pullReady(pull) ? '離すと再分析' : '引っ張って再分析'}</span>
+    <span>${refreshing ? REFRESHING_TEXT : pullReady(pull) ? '離すと再分析' : '引っ張って再分析'}</span>
   </div>`;
 }
 
 // 上部バー(絞り込み行+タブ行)・本文・下部タブバーの外枠。絞り込みもタブも無い画面の上部バーは safe-area だけ
-export function AppShell({ filters, tabs, trailing, onPull, canPull, nav, children }) {
+export function AppShell({ filters, tabs, trailing, onPull, canPull, refreshWatch, nav, children }) {
   var bare = !filters && !tabs;
   var collapsible = !!(filters && tabs);
   var bar = useCollapsingBar(collapsible);
   return html`<div class=${'view-root' + (nav.view === 'more' ? ' view-more' : '')}>
-    ${onPull && html`<${PullToRefresh} onPull=${onPull} canPull=${canPull} />`}
+    ${onPull && html`<${PullToRefresh} onPull=${onPull} canPull=${canPull} refreshWatch=${refreshWatch} />`}
     <div class=${'topbar' + (bare ? ' topbar-bare' : '')} data-ui="topbar" data-collapsed=${collapsible && bar.collapsed ? 'true' : 'false'} ref=${bar.barRef}
       style=${collapsible ? { '--topbar-shift': bar.shift + 'px' } : undefined}>
       ${filters}

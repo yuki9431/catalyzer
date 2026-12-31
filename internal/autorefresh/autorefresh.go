@@ -23,8 +23,8 @@ import (
 const (
 	// ActiveWindow は最終アクセスからの自動更新の継続時間
 	ActiveWindow = 10 * time.Minute
-	// ManualLeaseTTL は手動分析が取る lease の期限。完了時に解放するので、初回の全件取得より長くとる
-	ManualLeaseTTL = 60 * time.Minute
+	// ManualLeaseTTL は手動分析が取る lease の期限。強制終了すると解放されずこの間残るので、短くして分析中は延長する(#871)
+	ManualLeaseTTL = 5 * time.Minute
 
 	// MaxFailures は error が連続したときに自動更新を止める回数
 	MaxFailures = 3

@@ -2,6 +2,7 @@ package firestore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"sort"
@@ -10,6 +11,7 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"github.com/yuki9431/catalyzer/internal/model"
+	"google.golang.org/api/iterator"
 )
 
 // matchDoc はFirestoreに保存するmatchesドキュメントの構造体
@@ -127,12 +129,13 @@ func LoadScores(userKey string) (model.DatedScores, error) {
 	defer cancel()
 
 	userRef := c.Collection("users").Doc(userKey)
-	docs, err := userRef.Collection("matches").OrderBy("datetime", firestore.Asc).Documents(ctx).GetAll()
+	it := userRef.Collection("matches").OrderBy("datetime", firestore.Asc).Documents(ctx)
+	defer it.Stop()
+	scores, err := readScores(it)
 	if err != nil {
 		return nil, fmt.Errorf("query matches: %w", err)
 	}
-
-	return docsToScores(docs), nil
+	return scores, nil
 }
 
 // LoadScoresAfter はFirestoreからユーザーのafterより後（>）のmatchesのみ読み取り、
@@ -148,22 +151,32 @@ func LoadScoresAfter(userKey string, after time.Time) (model.DatedScores, error)
 	defer cancel()
 
 	userRef := c.Collection("users").Doc(userKey)
-	docs, err := userRef.Collection("matches").
+	it := userRef.Collection("matches").
 		Where("datetime", ">", after).
 		OrderBy("datetime", firestore.Asc).
-		Documents(ctx).GetAll()
+		Documents(ctx)
+	defer it.Stop()
+	scores, err := readScores(it)
 	if err != nil {
 		return nil, fmt.Errorf("query matches after %s: %w", after.Format(time.RFC3339), err)
 	}
-
-	return docsToScores(docs), nil
+	return scores, nil
 }
 
-// docsToScores はmatchesドキュメント群をDatedScoresに変換する。
+// readScores はmatchesドキュメントを1件ずつDatedScoresに変換する。途中で失敗したら、読めた分も返さない。
 // 各試合のMatchTimelineはPlayerNo==1のDatedScoreにセットされる。
-func docsToScores(docs []*firestore.DocumentSnapshot) model.DatedScores {
-	scores := make(model.DatedScores, 0, len(docs)*4)
-	for _, doc := range docs {
+// GetAll は全件の生データを変換後のデータと同時に持ち、メモリ上限を超えるので使わない(#874)
+func readScores(it *firestore.DocumentIterator) (model.DatedScores, error) {
+	var scores model.DatedScores
+	for {
+		doc, err := it.Next()
+		if errors.Is(err, iterator.Done) {
+			return scores, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+
 		var md matchDoc
 		if err := doc.DataTo(&md); err != nil {
 			log.Printf("[WARN] Firestore: failed to parse match doc %s: %v", doc.Ref.ID, err)
@@ -208,8 +221,6 @@ func docsToScores(docs []*firestore.DocumentSnapshot) model.DatedScores {
 			scores = append(scores, ds)
 		}
 	}
-
-	return scores
 }
 
 // GetLatestDatetime はFirestoreからユーザーの最新試合日時を取得する。

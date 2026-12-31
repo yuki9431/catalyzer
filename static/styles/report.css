@@ -33,12 +33,12 @@ button.action-link:hover { background: var(--accent-a10); }
 .focus-card { border: 1px solid var(--accent); border-radius: 10px; padding: 12px 14px; background: var(--accent-a06); }
 .focus-card.done { border-color: var(--good); background: var(--good-a08); }
 .focus-label { font-size: 0.875rem; color: var(--muted); }
-.focus-label.complete { font-size: 0.875rem; font-weight: 800; color: var(--good); }
+.focus-head { display: flex; justify-content: space-between; gap: 12px; }
+.focus-lap { font-size: 0.875rem; }
 .focus-title { font-weight: 800; font-size: 1.0625rem; margin: 2px 0 8px; }
 .focus-progress { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.875rem; }
 .focus-streak { color: var(--good); font-weight: 700; }
 .focus-condition { font-size: 0.875rem; color: var(--muted); margin-top: 4px; }
-.focus-caption { font-size: 0.875rem; color: var(--muted); margin-top: 10px; }
 .focus-marks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .focus-mark { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.875rem; font-weight: 800; background: var(--bad); border: 1px solid var(--bad); color: var(--on-accent); }
 .focus-mark.empty { background: transparent; border: 1px dashed var(--mark-empty-border); color: var(--muted); font-weight: 400; }
@@ -92,3 +92,94 @@ button.action-link:hover { background: var(--accent-a10); }
 .today-cmp .up { color: var(--good); font-weight: 700; }
 .today-cmp .down { color: var(--bad); font-weight: 700; }
 .today-cmp .flat { color: var(--muted); }
+.trophy-cup { flex: none; }
+.cup-handle-m, .cup-handle-d { fill: none; stroke-width: 10; stroke-linecap: round; }
+.trophy-cup.gold .cup-d { fill: var(--cup-gold-d); }
+.trophy-cup.gold .cup-m { fill: var(--cup-gold-m); }
+.trophy-cup.gold .cup-l { fill: var(--cup-gold-l); }
+.trophy-cup.gold .cup-handle-m { stroke: var(--cup-gold-m); }
+.trophy-cup.gold .cup-handle-d { stroke: var(--cup-gold-d); }
+.trophy-cup.silver .cup-d { fill: var(--cup-silver-d); }
+.trophy-cup.silver .cup-m { fill: var(--cup-silver-m); }
+.trophy-cup.silver .cup-l { fill: var(--cup-silver-l); }
+.trophy-cup.silver .cup-handle-m { stroke: var(--cup-silver-m); }
+.trophy-cup.silver .cup-handle-d { stroke: var(--cup-silver-d); }
+.trophy-cup.bronze .cup-d { fill: var(--cup-bronze-d); }
+.trophy-cup.bronze .cup-m { fill: var(--cup-bronze-m); }
+.trophy-cup.bronze .cup-l { fill: var(--cup-bronze-l); }
+.trophy-cup.none .cup-d { fill: var(--cup-none-d); }
+.trophy-cup.none .cup-m { fill: var(--cup-none-m); }
+.trophy-cup.none .cup-l { fill: var(--cup-none-m); }
+.trophy-cup.none .cup-handle-m { stroke: var(--cup-none-m); }
+.trophy-cup.none .cup-handle-d { stroke: var(--cup-none-d); }
+.cup-base { fill: var(--cup-base); }
+.trophy-cup.none .cup-base { fill: var(--cup-none-d); }
+.cup-q { fill: var(--muted); font-size: 48px; font-weight: 700; }
+.trophy-stars { font-size: 0.9375rem; line-height: 1; white-space: nowrap; }
+.trophy-stars i { font-style: normal; color: var(--line); }
+.trophy-stars i.on { color: var(--trophy-gold); }
+.trophy-popup .trophy-stars { font-size: 1.75rem; letter-spacing: 4px; }
+.trophy-slot-counts { display: flex; gap: 7px; }
+.trophy-progress strong { font-size: 1.125rem; }
+.trophy-bar { height: 8px; margin: 6px 0 12px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
+.trophy-bar i { display: block; height: 100%; background: var(--accent); }
+.report ul.trophy-counts, .report ul.trophy-shelf, .report ul.trophy-history { margin: 0; padding: 0; list-style: none; }
+.report ul.trophy-counts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 16px; font-size: 0.875rem; }
+.trophy-counts li { display: flex; align-items: baseline; gap: 6px; }
+.trophy-counts strong { font-size: 1.125rem; }
+.trophy-counts .gold, .trophy-slot-counts .gold, .trophy-popup.gold .trophy-popup-rank, .trophy-popup.gold .trophy-popup-lead { color: var(--trophy-gold); }
+.trophy-counts .silver, .trophy-slot-counts .silver, .trophy-popup.silver .trophy-popup-rank, .trophy-popup.silver .trophy-popup-lead { color: var(--trophy-silver); }
+.trophy-counts .bronze, .trophy-slot-counts .bronze, .trophy-popup.bronze .trophy-popup-rank, .trophy-popup.bronze .trophy-popup-lead { color: var(--trophy-bronze); }
+/* 開いた中身が1行を占めても、前の行の空きを後ろの種類で埋める */
+.report ul.trophy-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-auto-flow: dense; gap: 10px; }
+.trophy-slot { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; height: 100%; margin: 0; padding: 12px 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 0.875rem; font-weight: normal; line-height: 1.35; cursor: pointer; }
+.trophy-slot:hover { background: var(--accent-a10); }
+.trophy-slot[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.trophy-slot.none { color: var(--muted); }
+.trophy-slot.gold { border-color: var(--trophy-gold); }
+.trophy-slot.silver { border-color: var(--trophy-silver); }
+.trophy-slot.bronze { border-color: var(--trophy-bronze); }
+.trophy-slot .trophy-cup { width: 66px; }
+.trophy-detail h3 small { margin-left: 8px; color: var(--muted); font-size: 0.875rem; font-weight: normal; }
+.trophy-detail .trophy-bar { background: var(--bg); }
+.trophy-popup-rank small { font-size: 1.75rem; }
+.trophy-detail { grid-column: 1 / -1; scroll-margin: 80px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); font-size: 0.875rem; }
+.report .trophy-detail h3 { margin: 0 0 4px; }
+.report .trophy-detail p { margin: 0 0 8px; }
+.trophy-detail .focus-btn { min-height: 44px; padding: 4px 18px; }
+.trophy-history li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.trophy-history strong { white-space: nowrap; }
+
+.trophy-popup { overflow: hidden; background: var(--bg); text-align: center; }
+.trophy-popup .search-layer-body { display: flex; padding: 0; background: none; }
+.trophy-popup-main { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(100%, 380px); margin: auto; padding: 24px 20px; }
+.trophy-cup-large { width: min(56vw, 230px); }
+.trophy-popup p, .trophy-popup h2 { margin: 0; }
+.trophy-popup .trophy-popup-main h2 { margin: 8px 0 0; color: var(--text); font-size: 1.1875rem; line-height: 1.4; }
+.trophy-popup-lead { font-weight: 700; }
+.trophy-popup-rank { font-size: 2.5rem; font-weight: 800; line-height: 1.1; }
+.trophy-popup-sub { color: var(--muted); font-size: 0.875rem; }
+.trophy-popup-note { padding: 3px 14px; border: 1px solid currentColor; border-radius: 999px; color: var(--text); font-size: 0.875rem; font-weight: 700; }
+.trophy-popup-actions { display: flex; gap: 10px; width: 100%; margin-top: 22px; }
+.trophy-popup-actions button { flex: 1; min-height: 48px; }
+.trophy-rays { position: absolute; top: 34%; left: 50%; width: 170vmax; height: 170vmax; margin: -85vmax 0 0 -85vmax; pointer-events: none; opacity: 0.12; -webkit-mask: radial-gradient(closest-side, #000, transparent 62%); mask: radial-gradient(closest-side, #000, transparent 62%); }
+.trophy-popup.gold .trophy-rays { background: repeating-conic-gradient(var(--cup-gold-m) 0 7deg, transparent 7deg 20deg); }
+.trophy-popup.silver .trophy-rays { background: repeating-conic-gradient(var(--cup-silver-m) 0 7deg, transparent 7deg 20deg); }
+.trophy-popup.bronze .trophy-rays { background: repeating-conic-gradient(var(--cup-bronze-m) 0 7deg, transparent 7deg 20deg); }
+.trophy-popup.gold .trophy-rays { opacity: 0.22; }
+.trophy-confetti { position: absolute; top: 34%; left: 50%; pointer-events: none; }
+.trophy-confetti i { position: absolute; width: 9px; height: 14px; border-radius: 2px; opacity: 0; }
+.trophy-popup.gold .trophy-confetti-m { background: var(--cup-gold-m); }
+.trophy-popup.gold .trophy-confetti-l { background: var(--cup-gold-l); }
+.trophy-popup.silver .trophy-confetti-m { background: var(--cup-silver-m); }
+.trophy-popup.silver .trophy-confetti-l { background: var(--cup-silver-l); }
+.trophy-confetti .trophy-confetti-a { background: var(--accent); }
+.trophy-confetti .trophy-confetti-b { background: var(--great); }
+@media (prefers-reduced-motion: no-preference) {
+  .trophy-rays { animation: trophy-spin 26s linear infinite; }
+  .trophy-cup-large { animation: trophy-in 0.75s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
+  .trophy-cup-large.bronze { animation: trophy-rise 0.5s ease-out both; }
+}
+@keyframes trophy-spin { to { transform: rotate(1turn); } }
+@keyframes trophy-in { 0% { transform: scale(0) rotate(-25deg); } 60% { transform: scale(1.18) rotate(4deg); } }
+@keyframes trophy-rise { 0% { opacity: 0; transform: translateY(16px); } }

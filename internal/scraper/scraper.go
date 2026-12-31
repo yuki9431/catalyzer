@@ -669,8 +669,8 @@ collectLoop:
 			shouldBatch := onBatch != nil && batchSize > 0 && processed >= firstFire && (processed-firstFire)%batchSize == 0
 			var snapshot model.DatedScores
 			if shouldBatch {
-				snapshot = make(model.DatedScores, len(scores))
-				copy(snapshot, scores)
+				// 完了順のままだと途中の試合が抜ける。古い順に途切れない分だけを渡し、同じ分の続きがまだ来うる末尾の分は外す(#408)
+				snapshot = contiguousPrefix(byIndex, len(byIndex)+1)
 			}
 			if err != nil && !errors.Is(err, context.Canceled) {
 				errorCount++
@@ -685,7 +685,7 @@ collectLoop:
 
 			// total=0(Phase2未完=不定表示) → 確定後は処理済み/総数の正確なバー
 			notify(current, total)
-			if shouldBatch {
+			if len(snapshot) > 0 {
 				onBatch(snapshot)
 			}
 			if throttled {
