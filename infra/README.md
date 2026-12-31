@@ -37,6 +37,16 @@ STACK=stg make tofu-app-apply  # app は通常 deploy.yml が当てる。手元�
 
 差分が無いかをスクリプトで判定するときは `-detailed-exitcode` を付ける(付けないと差分があっても exit 0)。
 
+## state を前の版に戻す
+
+上書き・削除した state は、バケットの soft delete で7日間残る。戻す前に、他の apply が動いていないことを確かめる。7日を過ぎたら、既存のリソースを import し直す。
+
+```bash
+gcloud storage ls --soft-deleted "gs://$TF_VAR_state_bucket/tofu/shared/"   # 末尾の #<数字> が版
+gcloud storage restore --allow-overwrite "gs://$TF_VAR_state_bucket/<オブジェクト>#<版>"
+make tofu-shared-plan                                                      # 差分が想定どおりか確かめる
+```
+
 ## 手作業で入れる値
 
 ```bash
@@ -81,4 +91,4 @@ read -rs P && printf '%s' "$P" | gcloud secrets versions add official-site-passw
 
 ## 鍵と権限
 
-ローカルは ADC、CI は WIF で連合した SA(PR の plan は `gha-pr`、ビルドと stg は `gha-stg`、prod は `github-actions`)が KMS 鍵で state を復号・暗号化する。OpenTofu の state 暗号化は plan でも Encrypt を呼ぶので、`gha-pr` にも暗号化の権限がある。KMS 鍵・cloudbuild バケット・`github-actions` の KMS 付与は tofu の管理外(#599)。
+ローカルは ADC、CI は WIF で連合した SA(PR の plan は `gha-pr`、ビルドと stg は `gha-stg`、prod は `github-actions`)が KMS 鍵で state を復号・暗号化する。OpenTofu の state 暗号化は plan でも Encrypt を呼ぶので、`gha-pr` にも暗号化の権限がある。KMS 鍵と cloudbuild バケットは tofu の管理外(#599)。

@@ -1,6 +1,6 @@
 import { describe, it, afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { TROPHY_KEY, countByRank, createTrophyStore, loadTrophies, mergeTrophies, rankOf, saveTrophies, trophyFrom, unsavedTrophies } from '../lib/trophies.js';
+import { TROPHY_KEY, TROPHY_KINDS, createTrophyStore, loadTrophies, mergeTrophies, nextRank, rankOf, saveTrophies, trophyFrom, trophyNews, trophyShelf, unsavedTrophies } from '../lib/trophies.js';
 
 function trophy(over) { return Object.assign({ title: '与ダメ1200以上を取る', goal_key: 'dmg_given', ms: '', since: '2026-10-01 20:00', completed: '2026-10-02 21:00', achieved: 8 }, over); }
 function result(n, achieved) {
@@ -30,8 +30,20 @@ describe('トロフィーの一覧', function () {
     var other = trophy({ ms: 'ザク' });
     assert.deepEqual(unsavedTrophies([trophy(), other], [trophy()]), [other]);
   });
-  it('段階ごとの数を上の段階から返す', function () {
-    assert.deepEqual(countByRank([trophy(), trophy({ achieved: 10 }), trophy({ achieved: 9 })]).map(function (c) { return [c.rank.key, c.count]; }), [['gold', 1], ['silver', 2], ['bronze', 0]]);
+  it('棚は種類ごとに一番上の段階と記録をまとめ、今は出していない種類は持っているときだけ足す', function () {
+    var a = trophy({ achieved: 6 }), b = trophy({ since: '2026-11-01 20:00', achieved: 10 }), old = trophy({ goal_key: 'deaths', title: '2落ちしない' });
+    assert.deepEqual(trophyShelf([]).map(function (k) { return [k.key, k.best]; }), TROPHY_KINDS.map(function (k) { return [k.key, null]; }));
+    var shelf = trophyShelf([b, a, old]);
+    assert.equal(shelf.length, TROPHY_KINDS.length + 1);
+    assert.deepEqual(shelf.filter(function (k) { return k.best; }).map(function (k) { return [k.key, k.best.key, k.items.length]; }), [['dmg_given', 'gold', 2], ['deaths', 'silver', 1]]);
+  });
+  it('次に目指す段階は1つ上。ゴールドなら無い', function () {
+    assert.deepEqual([null, 6, 8, 10].map(function (n) { var r = nextRank(n && rankOf(n)); return r && r.key; }), ['bronze', 'silver', 'gold', null]);
+  });
+  it('獲得の知らせは、初めて・昇格・同じ段階を分ける', function () {
+    var before = trophy({ since: 'a', achieved: 8 }), other = trophy({ goal_key: 'burst', achieved: 10 });
+    function news(list, n) { var r = trophyNews(list, trophy({ achieved: n })); return [r.rank.key, r.before && r.before.key, r.promoted, r.count]; }
+    assert.deepEqual([news([other], 6), news([before], 10), news([before], 8), news([before], 6)], [['bronze', null, false, 1], ['gold', 'silver', true, 2], ['silver', 'silver', false, 2], ['bronze', 'silver', false, 2]]);
   });
 });
 

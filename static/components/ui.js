@@ -14,14 +14,13 @@ export function Tips({ tips }) {
 }
 
 export function SortableTable({ headers, rows, sortableColumns, defaultLimit }) {
-  if (!rows || !rows.length) return null;
   var sortRef = useState({ col: -1, asc: true });
   var sortState = sortRef[0], setSortState = sortRef[1];
   var limitRef = useState(defaultLimit || 0);
   var limit = limitRef[0], setLimit = limitRef[1];
 
   var sortedRows = useMemo(function () {
-    if (sortState.col < 0) return rows;
+    if (sortState.col < 0 || !rows) return rows || [];
     var col = sortState.col;
     var sorted = rows.slice().sort(function (a, b) {
       var na = sortNumber(a[col]), nb = sortNumber(b[col]);
@@ -33,6 +32,8 @@ export function SortableTable({ headers, rows, sortableColumns, defaultLimit }) 
     });
     return sorted;
   }, [rows, sortState]);
+
+  if (!sortedRows.length) return null;
 
   var displayRows = limit > 0 ? sortedRows.slice(0, limit) : sortedRows;
   var hasMore = limit > 0 && sortedRows.length > limit;

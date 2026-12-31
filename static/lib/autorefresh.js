@@ -42,6 +42,44 @@ export function createPeriodicPull(o) {
   };
 }
 
+// 取得中(refreshing)の終わりを確かめる間隔(ms)。長引いたら間を空ける
+export var WATCH_MS = 5000, WATCH_SLOW_MS = 30000, WATCH_FAST_TRIES = 12;
+
+// サーバーが公式サイトから取得している間だけ active になる。check は true(取得中)/ false(終わった)/ null(分からない)を返す。
+// 分からないときは再分析を使える状態に戻す(取得中ならサーバーが 409 で断る)。onEnd(done) の done は終わったと確かめられたか
+export function createRefreshWatch(o) {
+  var active = false, timer = null, tries = 0, gen = 0, subs = new Set();
+  function set(v) { active = v; subs.forEach(function (fn) { fn(v); }); }
+  function schedule() { timer = o.setTimeout(tick, tries < WATCH_FAST_TRIES ? WATCH_MS : WATCH_SLOW_MS); }
+  function stop() {
+    gen++;
+    o.clearTimeout(timer);
+    if (active) set(false);
+  }
+  function tick() {
+    if (!o.isVisible()) { schedule(); return; }
+    tries++;
+    var g = gen;
+    o.check().then(function (refreshing) {
+      if (g !== gen) return;
+      if (refreshing === true) { schedule(); return; }
+      stop();
+      o.onEnd(refreshing === false);
+    });
+  }
+  return {
+    active: function () { return active; },
+    start: function () {
+      if (active) return;
+      tries = 0;
+      set(true);
+      schedule();
+    },
+    stop: stop,
+    subscribe: function (fn) { subs.add(fn); return function () { subs.delete(fn); }; },
+  };
+}
+
 var STOP_REASONS = {
   session_expired: 'ログイン状態の期限が切れたため停止しています。再度ログインしてください',
   access_denied: '公式サイトにアクセスを拒否されたため停止しています',
@@ -61,7 +99,7 @@ export function describeStatus(st, lastImportedAt) {
   if (!st.enabled || st.status === 'off') return { aside: '無効', sub: '公式サイトの新しい試合を自動で取り込みます(' + ACTIVE_HOURS + ')' };
   if (st.status === 'stopped') return { aside: '停止中', sub: STOP_REASONS[st.reason] || '問題が起きたため停止しています' };
   if (st.status === 'idle') return { aside: '有効', sub: ['休止中。' + ACTIVE_HOURS + 'にアプリを開くと再開します', last].filter(Boolean).join(' / ') };
-  return { aside: '有効', sub: [ACTIVE_HOURS + 'に約5分ごとに新しい試合を取り込みます', last].filter(Boolean).join(' / ') };
+  return { aside: '有効', sub: [ACTIVE_HOURS + 'に約5分ごとに新しい試合を取り込みます。アプリを開いてから約10分で休み、開き直すと再開します', last].filter(Boolean).join(' / ') };
 }
 
 var ERROR_MESSAGES = {

@@ -84,6 +84,7 @@ type noteRequest struct {
 	PartnerMS string   `json:"partner_ms"`
 	Date      string   `json:"date"`
 	Pinned    bool     `json:"pinned"`
+	Draft     bool     `json:"draft"`
 }
 
 type noteJSON struct {
@@ -94,6 +95,7 @@ type noteJSON struct {
 	PartnerMS string   `json:"partner_ms"`
 	Date      string   `json:"date"`
 	Pinned    bool     `json:"pinned"`
+	Draft     bool     `json:"draft"`
 	CreatedAt string   `json:"created_at"`
 	UpdatedAt string   `json:"updated_at"`
 }
@@ -104,7 +106,7 @@ func toNoteJSON(n model.Note) noteJSON {
 		enemies = []string{}
 	}
 	return noteJSON{
-		ID: n.ID, Text: n.Text, Enemies: enemies, MyMS: n.MyMS, PartnerMS: n.PartnerMS, Date: n.Date, Pinned: n.Pinned,
+		ID: n.ID, Text: n.Text, Enemies: enemies, MyMS: n.MyMS, PartnerMS: n.PartnerMS, Date: n.Date, Pinned: n.Pinned, Draft: n.Draft,
 		CreatedAt: n.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: n.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 }
@@ -123,7 +125,8 @@ func validateNote(req noteRequest) (model.Note, string) {
 	n := model.Note{
 		Text:    strings.TrimSpace(strings.ReplaceAll(req.Text, "\r\n", "\n")),
 		Enemies: make([]string, 0, len(req.Enemies)),
-		MyMS:    strings.TrimSpace(req.MyMS), PartnerMS: strings.TrimSpace(req.PartnerMS), Date: req.Date, Pinned: req.Pinned,
+		MyMS:    strings.TrimSpace(req.MyMS), PartnerMS: strings.TrimSpace(req.PartnerMS), Date: req.Date,
+		Pinned: req.Pinned && !req.Draft, Draft: req.Draft,
 	}
 	for _, e := range req.Enemies {
 		n.Enemies = append(n.Enemies, strings.TrimSpace(e))

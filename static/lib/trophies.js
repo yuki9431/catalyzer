@@ -14,6 +14,49 @@ export function rankOf(achieved) {
   return RANKS.find(function (r) { return achieved >= r.min; }) || null;
 }
 
+// 集める種類。ミッションの種類(goal_key)ごとに1つ
+export var TROPHY_KINDS = [
+  { key: 'burst', label: '1機目で覚醒する' },
+  { key: 'fall_order', label: '先落ち・後落ちの順を守る' },
+  { key: 'consecutive_fall', label: '順落ちしない' },
+  { key: 'burst_death', label: '覚醒中に撃墜されない' },
+  { key: 'ov_solo', label: 'オーバーリミットを覚醒と重ねる' },
+  { key: 'last_cost_burst', label: '最後のコストで覚醒を使う' },
+  { key: 'burst_count', label: '覚醒の回数を増やす' },
+  { key: 'ex_dmg', label: 'EXダメを取る' },
+  { key: 'dmg_taken', label: '被ダメを抑える' },
+  { key: 'dmg_given', label: '与ダメを取る' },
+];
+
+function bestOf(items) {
+  return items.length ? rankOf(Math.max.apply(null, items.map(function (t) { return t.achieved; }))) : null;
+}
+
+// 棚に並べる種類ごとの { key, label, best(段階。無ければ null), items(新しい順) }。今は出していない種類のものは、持っているときだけ後ろに足す
+export function trophyShelf(list) {
+  var known = {};
+  TROPHY_KINDS.forEach(function (k) { known[k.key] = true; });
+  var extra = [];
+  list.forEach(function (t) { if (!known[t.goal_key]) { known[t.goal_key] = true; extra.push({ key: t.goal_key, label: t.title }); } });
+  return TROPHY_KINDS.concat(extra).map(function (k) {
+    var items = list.filter(function (t) { return t.goal_key === k.key; });
+    return { key: k.key, label: k.label, best: bestOf(items), items: items };
+  });
+}
+
+// 今の一番上の段階から次に目指す段階。ゴールドなら null
+export function nextRank(best) {
+  var i = best ? RANKS.indexOf(best) : RANKS.length;
+  return i > 0 ? RANKS[i - 1] : null;
+}
+
+// 獲得を知らせる内容。before はその種類でこれまで一番上の段階(初めてなら null)、count は今回を含む個数
+export function trophyNews(list, t) {
+  var items = list.filter(function (x) { return x.goal_key === t.goal_key && trophyId(x) !== trophyId(t); });
+  var rank = rankOf(t.achieved), before = bestOf(items);
+  return { trophy: t, rank: rank, before: before, promoted: !!before && rank.min > before.min, count: items.length + 1 };
+}
+
 // 挑戦の結果からトロフィーを作る。まだ10戦に届かないか、ブロンズに届かなければ null
 export function trophyFrom(focus, ms, ev) {
   if (ev.marks.length < TROPHY_MATCHES || !rankOf(ev.achieved)) return null;
@@ -44,10 +87,6 @@ export function unsavedTrophies(list, saved) {
   var ids = {};
   saved.forEach(function (t) { ids[trophyId(t)] = true; });
   return list.filter(function (t) { return !ids[trophyId(t)]; });
-}
-
-export function countByRank(list) {
-  return RANKS.map(function (r) { return { rank: r, count: list.filter(function (t) { return rankOf(t.achieved) === r; }).length }; });
 }
 
 export function loadTrophies(userKey) {
@@ -102,10 +141,11 @@ export function createTrophyStore(userKey, api, onChange) {
     return exchange().then(function () { busy = false; failed = saved === null; if (!closed) changed(); });
   }
   function award(t) {
-    if (list.some(function (x) { return trophyId(x) === trophyId(t); })) return Promise.resolve();
+    if (has(t)) return Promise.resolve();
     put([t]);
     changed();
     return sync();
   }
-  return { state: function () { return { list: list, status: status() }; }, sync: sync, award: award, close: function () { closed = true; } };
+  function has(t) { return list.some(function (x) { return trophyId(x) === trophyId(t); }); }
+  return { has: has, state: function () { return { list: list, status: status() }; }, sync: sync, award: award, close: function () { closed = true; } };
 }

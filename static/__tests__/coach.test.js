@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeActionPlan, evaluateGoal, focusSince, isValidGoal } from '../analysis/coach.js';
+import { computeActionPlan, evaluateGoal, focusSince, focusTargets, isValidGoal, computePeerPlan, splitByGoal, missionFor } from '../analysis/coach.js';
+import { TROPHY_KINDS } from '../lib/trophies.js';
 import { goalPattern, testPattern } from '../analysis/patterns.js';
 
 function makeMatch(overrides) {
@@ -498,5 +499,73 @@ describe('focusSince', function () {
   });
   it('端末の時計が遅れていれば、最新の試合を起点にする', function () {
     assert.equal(focusSince([makeMatch({ date: '2026-11-03 21:30' }), makeMatch({ date: '2026-11-03 20:00' })], NOW), '2026-11-03 21:30');
+  });
+});
+
+describe('同階級以上の試合だけの診断', function () {
+  function act(t) { return { action: t[0], action_start_sec: t[1], action_end_sec: t[2] || 0 }; }
+  function make(peer, n, wins, over) {
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(makeMatch(Object.assign({ date: dateAt(i), win: i < wins, grade: 35, opponent1_grade: peer ? 36 : 20, opponent2_grade: 35 }, over)));
+    return out;
+  }
+  var FIRST = { actions: [act(['death', 30])], partner_actions: [act(['death', 60])] };
+  var SECOND = { actions: [act(['exbst-f', 40, 50]), act(['death', 90])], partner_actions: [act(['death', 60])] };
+  var NONE = { deaths: 0, actions: [act(['exbst-f', 40, 50])], partner_actions: [act(['death', 60])] };
+  function plan(lower) { return computePeerPlan(make(true, 20, 4, FIRST).concat(make(true, 20, 16, SECOND), lower)); }
+  function mark(p, key) { return p.actions.find(function (a) { return a.key === key; }).small_gap_lower; }
+
+  it('goal の分け方は、診断の候補と同じ件数になる', function () {
+    var ms = make(true, 20, 4, FIRST).concat(make(true, 20, 16, SECOND), make(true, 10, 10, NONE));
+    var p = computeActionPlan(ms);
+    assert.ok(p.actions.length >= 2);
+    p.actions.forEach(function (a) {
+      var s = splitByGoal(a.goal, ms);
+      assert.deepEqual([s.bad.length, s.bad.length + s.good.length], [a.unachieved, a.total], a.key);
+    });
+  });
+  it('階級が下の相手との試合で差が小さければ印を付ける。撃墜されなかった試合は比べる側に混ぜない', function () {
+    var p = plan(make(false, 20, 14, FIRST).concat(make(false, 20, 14, SECOND), make(false, 20, 20, NONE)));
+    assert.equal(p.matches, 40);
+    ['fall_order', 'burst'].forEach(function (k) { assert.deepEqual(mark(p, k), { matches: 40, bad_win_rate: 70, good_win_rate: 70 }, k); });
+  });
+  it('階級が下の相手との試合でも差が大きい・逆転している・試合が少ないなら印を付けない', function () {
+    [[4, 16, 20], [18, 6, 20], [10, 11, 20], [5, 5, 9]].forEach(function (c) {
+      var p = plan(make(false, c[2], c[0], FIRST).concat(make(false, c[2], c[1], SECOND)));
+      assert.equal(mark(p, 'fall_order'), undefined, String(c));
+    });
+  });
+  it('間の階級が下の相手との試合を飛ばして連敗と数えない', function () {
+    assert.equal(plan([]).after_streak, null);
+    assert.equal(computePeerPlan([]).insufficient, true);
+  });
+  it('挑戦中の判定は、peer で始めたら同階級以上だけ、古い保存値なら全試合を数える', function () {
+    var ms = make(true, 4, 0).concat(make(false, 4, 0), make(true, 4, 0, { ms: 'ザク' }), [makeMatch({ date: dateAt(3) })]);
+    var count = function (f, sel) { return focusTargets(Object.assign({ since: dateAt(0) }, f), ms, sel).length; };
+    assert.deepEqual([count({ peer: true }), count({ peer: true }, 'ザク'), count({}), count({ peer: false }, 'ザク')], [6, 3, 10, 3]);
+  });
+});
+
+describe('missionFor', function () {
+  var ms = Array.from({ length: 20 }, function (_, i) { return makeMatch({ date: dateAt(i), win: i % 2 === 0, dmg_given: i % 2 ? 900 : 1220, dmg_taken: 1000, ex_dmg: 200, bursts: 2, actions: [{ action: 'exbst-f', action_start_sec: 40, action_end_sec: 50 }] }); });
+  it('棚の全種類で、判定できる goal と名前・達成条件を作る', function () {
+    TROPHY_KINDS.forEach(function (k) {
+      var m = missionFor(k.key, ms);
+      assert.ok(m && isValidGoal(m.goal) && m.title && m.condition, k.key);
+      assert.equal(m.goal.key, k.key);
+    });
+    assert.deepEqual(missionFor('dmg_given', ms).goal, { key: 'dmg_given', line: 1200 });
+  });
+  it('勝ち試合が足りず目標の数値を決められない種類は null', function () {
+    assert.deepEqual(['burst_count', 'ex_dmg', 'dmg_taken', 'dmg_given'].map(function (k) { return missionFor(k, []); }), [null, null, null, null]);
+    assert.equal(missionFor('burst', []).title, '1機目で覚醒する');
+  });
+  it('診断と同じ種類なら、名前と goal も同じになる', function () {
+    var plan = computeActionPlan(ms.map(function (m, i) { return Object.assign({}, m, { dmg_given: m.win ? 1220 + i * 20 : 900 }); }));
+    assert.ok(plan.actions.length > 0);
+    plan.actions.forEach(function (a) {
+      var m = missionFor(a.key, ms.map(function (x, i) { return Object.assign({}, x, { dmg_given: x.win ? 1220 + i * 20 : 900 }); }));
+      assert.deepEqual([m.goal, m.title, m.condition], [a.goal, a.title, a.condition]);
+    });
   });
 });

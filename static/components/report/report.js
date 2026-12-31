@@ -1,14 +1,16 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../../htm-preact-standalone.js';
-import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays } from '../../analysis/stats.js';
-import { computeActionPlan } from '../../analysis/coach.js';
+import { PERIOD_DAYS, computeBasicStats, computeBurstCount, computeBurstCross, computeBurstEndDeath, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallGap, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOpponentRegion, computeOverlimit, computePartner, computeScoreRank, computeSeason, computeShareData, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays } from '../../analysis/stats.js';
+import { computeActionPlan, computePeerPlan, evaluateGoal, focusSince, focusTargets, missionFor } from '../../analysis/coach.js';
 import { buildReportMarkdown, exportMsOptions } from '../../analysis/report-export.js';
 import { emptyFilters } from '../../analysis/search.js';
 import { loadMatchesFromDB } from '../../lib/db.js';
-import { AppShell, MoreView, useTabBadges, useView } from '../shell.js';
+import { AppShell, MoreView, REFRESHING_TEXT, useRefreshing, useTabBadges, useView } from '../shell.js';
 import { SearchView } from '../search.js';
 import { ClassRecordView } from '../classrecord.js';
-import { TrophiesView, useTrophies } from '../trophies.js';
-import { Chip } from '../parts.js';
+import { TrophiesView, TrophyPopup, useTrophies } from '../trophies.js';
+import { TROPHY_MATCHES, trophyFrom } from '../../lib/trophies.js';
+import { loadFocus, saveFocus } from './action-plan.js';
+import { BackButton, Chip } from '../parts.js';
 import { NoteSheet, NotesView, PinnedNotes, useNotes } from '../notes.js';
 import { msChoices, lastPlayedMs } from '../../lib/notes.js';
 import { BurstPane } from './burst.js';
@@ -41,10 +43,13 @@ function scopeText(periodKey, periods, ms, lens, mode) {
 }
 
 // 広い画面の再分析ボタン(スマホ幅は CSS で非表示)。分析中は押せない
-function reanalyzeButton(actions) {
+function ReanalyzeButton({ actions }) {
+  var refreshing = useRefreshing(actions.refreshWatch);
   // 分析中の判定は押したときに行う。描画時に無効にすると、分析の終わりに再描画が無く無効のまま残る
-  return html`<button type="button" class="controls-reanalyze" data-ui="reanalyze-button" onClick=${actions.onReanalyze}>再分析</button>`;
+  return html`<button type="button" class="controls-reanalyze" data-ui="reanalyze-button" disabled=${refreshing} title=${refreshing ? REFRESHING_TEXT : undefined} onClick=${actions.onReanalyze}>${refreshing ? '取得中' : '再分析'}</button>`;
 }
+
+function reanalyzeButton(actions) { return html`<${ReanalyzeButton} actions=${actions} />`; }
 
 function pullAction(actions) { return actions.pullEnabled ? actions.onReanalyze : null; }
 
@@ -188,6 +193,7 @@ export function Report({ data, userKey, actions }) {
       win_loss_pattern: computeWinLossPattern(filtered),
       enemy_matchup: computeEnemyMatchup(filtered),
       opponent_grade: computeOpponentGrade(filtered),
+      opponent_region: computeOpponentRegion(filtered),
       partner: computePartner(filtered),
       cost_pair: computeCostPair(filtered),
       ms_pair: computeMsPair(filtered),
@@ -233,9 +239,14 @@ export function Report({ data, userKey, actions }) {
     return Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).map(function (name) { return { name: name, matches: counts[name] }; });
   }, [homeMatches]);
   // ホーム画面のミッションは期間に依らず全期間で診断する
-  var homePlan = useMemo(function () {
-    return computeActionPlan(selectedMs ? homeMatches.filter(function (m) { return m.ms === selectedMs; }) : homeMatches);
+  var homeTargets = useMemo(function () {
+    return selectedMs ? homeMatches.filter(function (m) { return m.ms === selectedMs; }) : homeMatches;
   }, [homeMatches, selectedMs]);
+  var peerRef = useState(false);
+  var peerOnly = peerRef[0], setPeerOnly = peerRef[1];
+  var homePlan = useMemo(function () {
+    return peerOnly ? computePeerPlan(homeTargets) : computeActionPlan(homeTargets);
+  }, [homeTargets, peerOnly]);
   // ホームで選んだ形式に無い機体は外す(レポートの解除と同じ。チップが「1機選択」のまま空にならないように)
   useEffect(function () {
     if (view !== 'home' || !selectedMs || !homeMatches.length) return;
@@ -246,6 +257,7 @@ export function Report({ data, userKey, actions }) {
     var f = emptyFilters();
     f.myMsList = selectedMs ? [selectedMs] : [];
     f.goal = link.goal;
+    f.peerOnly = link.peer === true;
     if (link.focusRange) f.focusRange = link.focusRange;
     searchState.current = { filters: f };
     // ミッションは全期間・挑戦中の枠は全形式で数えているので、試合一覧の件数と揃うよう外す
@@ -272,6 +284,7 @@ export function Report({ data, userKey, actions }) {
   // メモは Report が持つ。書くシートはどの画面からも同じものを開く
   var notes = useNotes(userKey, actions.notes, data);
   var trophies = useTrophies(userKey, actions.trophies, data);
+  function showTrophies() { nav.onNavigate('trophies'); }
   var noteChoices = useMemo(function () { return msChoices(msImages, allMatches); }, [msImages, allMatches]);
   var lastMs = useMemo(function () { return lastPlayedMs(allMatches); }, [allMatches]);
   nav.badges = useTabBadges(userKey, { home: count, report: count, search: count }, view);
@@ -280,45 +293,60 @@ export function Report({ data, userKey, actions }) {
         <${MsSelector} entries=${homeMsEntries} selected=${selectedMs} onSelect=${setSelectedMs} mode=${mode} onMode=${setMode} />
         ${reanalyzeButton(actions)}
       </div>`;
-    return html`<${AppShell} nav=${nav} filters=${msOnly} onPull=${pullAction(actions)} canPull=${actions.canReanalyze}>
+    return html`<${AppShell} nav=${nav} filters=${msOnly} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} refreshWatch=${actions.refreshWatch}>
       <${PinnedNotes} notes=${notes} myMs=${lastMs} />
       ${modeLabel(mode) && allMatches && allMatches.length && !homeMatches.length
         ? html`<${EmptyMode} scope=${modeLabel(mode)} onReset=${function () { setMode('all'); }} />`
-        : html`<${HomeView} matches=${homeMatches} focusMatches=${allMatches || []} selectedMs=${selectedMs} userKey=${userKey} plan=${homePlan} modeFiltered=${!!modeLabel(mode)} onShowMatches=${showMatches} trophies=${trophies} onShowTrophies=${function () { nav.onNavigate('trophies'); }} />`}
-      <${NoteSheet} notes=${notes} choices=${noteChoices} />
+        : html`<${HomeView} matches=${homeMatches} focusMatches=${allMatches || []} selectedMs=${selectedMs} userKey=${userKey} plan=${homePlan} peerOnly=${peerOnly} onPeerOnly=${setPeerOnly} modeFiltered=${!!modeLabel(mode)} onShowMatches=${showMatches} trophies=${trophies} onShowTrophies=${showTrophies} />`}
+      <${NoteSheet} notes=${notes} choices=${noteChoices} backTo="ホーム" />
+      <${TrophyPopup} trophies=${trophies} onShowTrophies=${showTrophies} />
     </${AppShell}>`;
   }
   if (view === 'search') {
-    return html`<${AppShell} nav=${nav} trailing=${reanalyzeButton(actions)} onPull=${pullAction(actions)} canPull=${actions.canReanalyze}>
+    return html`<${AppShell} nav=${nav} trailing=${reanalyzeButton(actions)} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} refreshWatch=${actions.refreshWatch}>
       <${SearchView} matches=${allMatches || []} msImages=${msImages || {}} initial=${searchState.current} scope=${searchScopeValue} onScope=${onSearchScope} notes=${notes} onChange=${function (st) { searchState.current = st; }} />
-      <${NoteSheet} notes=${notes} choices=${noteChoices} />
+      <${NoteSheet} notes=${notes} choices=${noteChoices} backTo="試合詳細" />
     </${AppShell}>`;
   }
 
   if (view === 'notes') {
     return html`<${AppShell} nav=${nav}>
       <${NotesView} notes=${notes} myMs=${lastMs} />
-      <${NoteSheet} notes=${notes} choices=${noteChoices} />
+      <${NoteSheet} notes=${notes} choices=${noteChoices} backTo="メモ" />
     </${AppShell}>`;
   }
 
   if (view === 'classrecord') {
-    return html`<${AppShell} nav=${nav} trailing=${reanalyzeButton(actions)} onPull=${pullAction(actions)} canPull=${actions.canReanalyze}>
-      <${BackToMore} ui="classrecord-back" nav=${nav} />
+    return html`<${AppShell} nav=${nav} trailing=${reanalyzeButton(actions)} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} refreshWatch=${actions.refreshWatch}>
+      <button type="button" class="search-back" data-ui="classrecord-back" aria-label="その他に戻る" onClick=${function () { nav.onNavigate('more'); }}>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>その他</button>
       <${ClassRecordView} record=${classRecord} analyzedCount=${(allMatches || []).length} />
     </${AppShell}>`;
   }
 
   if (view === 'trophies') {
+    var focus = loadFocus(userKey, selectedMs);
+    var result = focus && evaluateGoal(focus.goal, focusTargets(focus, allMatches, selectedMs), TROPHY_MATCHES);
+    var challenge = {
+      current: result && result.marks.length < TROPHY_MATCHES ? focus.title : null, target: selectedMs || '全機体',
+      missionFor: function (key) { return missionFor(key, homeTargets); },
+      start: function (m) {
+        // ホームを開く前に終わっていた挑戦のトロフィーを、上書きする前に受け取る
+        var earned = result && trophyFrom(focus, selectedMs, result);
+        if (earned) trophies.award(earned);
+        saveFocus(userKey, selectedMs, Object.assign({ peer: false, since: focusSince(allMatches, new Date()) }, m));
+        nav.onNavigate('home');
+      },
+    };
     return html`<${AppShell} nav=${nav}>
-      <${BackToMore} ui="trophies-back" nav=${nav} />
-      <${TrophiesView} trophies=${trophies} />
+      <${BackButton} ui="trophies-back" to="その他" onClick=${function () { nav.onNavigate('more'); }} />
+      <${TrophiesView} trophies=${trophies} challenge=${challenge} />
     </${AppShell}>`;
   }
 
   if (view === 'more') {
     return html`<${AppShell} nav=${nav}>
-      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} onTrophies=${function () { nav.onNavigate('trophies'); }} />
+      <${MoreView} shareData=${shareData} report=${exportReport} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { nav.onNavigate('home'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} refreshWatch=${actions.refreshWatch} passkey=${actions.passkey} onClassRecord=${function () { nav.onNavigate('classrecord'); }} onTrophies=${showTrophies} />
     </${AppShell}>`;
   }
 
@@ -356,18 +384,12 @@ export function Report({ data, userKey, actions }) {
           onClick=${function () { setActiveTab(t[0]); }}>${t[1]}</button>`;
       })}</div>`;
 
-  return html`<${AppShell} filters=${filters} tabs=${tabs} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} nav=${nav}>
+  return html`<${AppShell} filters=${filters} tabs=${tabs} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} refreshWatch=${actions.refreshWatch} nav=${nav}>
     ${!frontendData.empty && html`<${ReportSummary} activeTab=${activeTab} frontendData=${frontendData} scope=${scopeText(selectedPeriod, periods, selectedMs, lens, mode)} />`}
 
     ${pane}
-    <${NoteSheet} notes=${notes} choices=${noteChoices} />
+    <${NoteSheet} notes=${notes} choices=${noteChoices} backTo="レポート" />
   </${AppShell}>`;
-}
-
-// その他の下の画面から戻るボタン
-function BackToMore({ ui, nav }) {
-  return html`<button type="button" class="search-back" data-ui=${ui} aria-label="その他に戻る" onClick=${function () { nav.onNavigate('more'); }}>
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" /></svg>その他</button>`;
 }
 
 // 日付指定で期間内の試合が0件のとき、本文の代わりに出す(絞り込み行は本物のまま残し、期間を変えて戻れる)
@@ -416,7 +438,7 @@ export function Skeleton({ actions, nav }) {
   }
   if (n.view === 'more') {
     return html`<${AppShell} nav=${n}>
-      <${MoreView} shareData=${null} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { n.onNavigate('report'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} passkey=${actions.passkey} onClassRecord=${function () { n.onNavigate('classrecord'); }} onTrophies=${function () { n.onNavigate('trophies'); }} />
+      <${MoreView} shareData=${null} onLogout=${actions.onLogout} onRebuildCache=${actions.onRebuildCache} onReanalyze=${function () { n.onNavigate('home'); actions.onReanalyze(); }} autoRefresh=${actions.autoRefresh} refreshWatch=${actions.refreshWatch} passkey=${actions.passkey} onClassRecord=${function () { n.onNavigate('classrecord'); }} onTrophies=${function () { n.onNavigate('trophies'); }} />
     </${AppShell}>`;
   }
   return html`<${AppShell} filters=${filters} tabs=${tabs} nav=${n}>
