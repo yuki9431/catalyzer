@@ -3,6 +3,7 @@ package nationalstats
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/yuki9431/catalyzer/internal/model"
 )
@@ -41,5 +42,24 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 func TestLoadMissingFile(t *testing.T) {
 	if _, err := Load(filepath.Join(t.TempDir(), "none.json")); err == nil {
 		t.Error("存在しないファイルはエラーを返すはず")
+	}
+}
+
+func TestIsWeekComplete(t *testing.T) {
+	cases := map[string]bool{
+		"2026-12-27T14:59:59Z": false, // 日曜 23:59(日本時間)
+		"2026-12-27T15:00:00Z": true,  // 月曜 0:00
+		"2026-12-28T02:59:59Z": true,  // 月曜 11:59
+		"2026-12-28T03:00:00Z": false, // 月曜 12:00
+		"2026-12-28T18:00:00Z": false, // 火曜 3:00
+	}
+	for in, want := range cases {
+		now, err := time.Parse(time.RFC3339, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := IsWeekComplete(now); got != want {
+			t.Errorf("IsWeekComplete(%s) = %v, want %v", in, got, want)
+		}
 	}
 }

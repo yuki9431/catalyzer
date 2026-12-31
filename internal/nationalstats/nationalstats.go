@@ -6,9 +6,19 @@ import (
 	"encoding/json"
 	"os"
 	"sort"
+	"time"
 
 	"github.com/yuki9431/catalyzer/internal/model"
 )
+
+var jst = time.FixedZone("JST", 9*60*60)
+
+// IsWeekComplete は、公式の値に1週間分がたまっている時刻かを返す。
+// 公式の値は月曜の午後にリセットされる週の累計とみられ、直後は大きく振れるため、月曜の正午までだけ true(#866)。
+func IsWeekComplete(now time.Time) bool {
+	t := now.In(jst)
+	return t.Weekday() == time.Monday && t.Hour() < 12
+}
 
 // Load は全国統計JSONを読み込む。
 func Load(path string) (_ []model.MSNationalStat, err error) {
