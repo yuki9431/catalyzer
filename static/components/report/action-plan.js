@@ -58,7 +58,7 @@ function PrevLap({ achieved, onReview }) {
   var rank = rankOf(achieved), missed = FOCUS_SLOTS - achieved;
   var text = html`<span class="focus-prev">前の10戦: ${achieved}戦達成${rank && html`<${TrophyIcon} rank=${rank} /><span class="visually-hidden">${rank.label}を獲得</span>`}</span>`;
   if (!missed) return html`<div class="focus-condition" data-ui="focus-prev">${text}</div>`;
-  return html`<button type="button" class="action-link" data-ui="focus-prev" onClick=${onReview}>${text}<span class="action-link-count">未達成 ${missed}戦 ›</span></button>`;
+  return html`<button type="button" class="action-link" data-ui="focus-prev" onClick=${onReview}>${text}<span class="action-link-count">失敗 ${missed}戦 ›</span></button>`;
 }
 
 // 10戦を1周として、終わると自動で次の周に進む(useTrophies)。前の周の結果は focus.last に残る
@@ -84,7 +84,7 @@ function FocusCard({ focus, matches, selectedMs, onClear, onShowMatches }) {
       if (!x) return html`<span class="focus-mark empty">${k + 1}</span>`;
       return html`<span class=${'focus-mark' + (x.ok ? ' ok' : '')} title=${x.date}>${x.ok ? '✓' : '✗'}</span>`;
     })}</div>
-    ${missed > 0 && html`<${MatchesLink} ui="focus-review" label="達成できなかった試合を見る" count=${missed} onClick=${function () { review({ after: focus.since, until: '' }); }} />`}
+    ${missed > 0 && html`<${MatchesLink} ui="focus-review" label="失敗した試合一覧" count=${missed} onClick=${function () { review({ after: focus.since, until: '' }); }} />`}
     ${prev && html`<${PrevLap} achieved=${prev.achieved} onReview=${function () { review({ after: prev.since, until: prev.until }); }} />`}
     <div class="focus-actions">
       <button class="focus-btn ghost" onClick=${onClear}>ミッションを選び直す</button>
@@ -154,7 +154,7 @@ export function ActionPlanPanel({ plan, peerOnly, onPeerOnly, selectedMs, modeFi
         <div class="action-detail">${a.detail}</div>
         ${a.small_gap_lower && html`<div class="action-detail" data-ui="mission-same-gap"><strong>階級が下の相手だと、ほとんど差が出ない癖</strong>（階級が下の相手で判定できた${a.small_gap_lower.matches}戦: 達成できなかった時の勝率${a.small_gap_lower.bad_win_rate}%、達成した時${a.small_gap_lower.good_win_rate}%）</div>`}
         <${WinRateGain} from=${a.win_rate_from} to=${a.win_rate_to} />
-        ${a.unachieved > 0 && html`<${MatchesLink} ui="mission-matches" label="達成できなかった試合を見る" count=${a.unachieved} onClick=${function () { onShowMatches({ goal: a.goal, peer: peerOnly }); }} />`}
+        ${a.unachieved > 0 && html`<${MatchesLink} ui="mission-matches" label="失敗した試合一覧" count=${a.unachieved} onClick=${function () { onShowMatches({ goal: a.goal, peer: peerOnly }); }} />`}
         ${userKey && html`<button class="focus-btn" onClick=${function () { choose(a); }}>このミッションに挑戦</button>`}
       </li>`;
     })}</ol>` : html`<p class="action-empty">目立った負け筋は見つかりませんでした。</p>`}
