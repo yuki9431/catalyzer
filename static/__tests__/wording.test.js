@@ -23,9 +23,21 @@ function list(dir, ext) {
   return fs.readdirSync(new URL(dir, ROOT), { recursive: true }).filter((f) => f.endsWith(ext)).map((f) => dir + f);
 }
 
+// HTML のコメントを、行番号が変わらないように改行だけ残して除く
+function withoutHtmlComments(text) {
+  return text.split('<!--').map((part, i) => {
+    if (i === 0) return part;
+    const end = part.indexOf('-->');
+    const comment = end < 0 ? part : part.slice(0, end);
+    return '\n'.repeat(comment.split('\n').length - 1) + (end < 0 ? '' : part.slice(end + 3));
+  }).join('');
+}
+
 // 行のコメントを除く。文字列の中の URL(https://)は残す
 function code(path) {
-  return fs.readFileSync(new URL(path, ROOT), 'utf8').split('\n').map((l) => l.replace(/\/\*.*?\*\/|<!--.*?-->/g, '').replace(/^\s*\*.*$|(^|\s)(\/\/|\/\*|<!--).*$/, ''));
+  const text = fs.readFileSync(new URL(path, ROOT), 'utf8');
+  return (path.endsWith('.html') ? withoutHtmlComments(text) : text).split('\n')
+    .map((l) => l.replace(/\/\*.*?\*\//g, '').replace(/^\s*\*.*$|(^|\s)(\/\/|\/\*).*$/, ''));
 }
 
 function violations(paths, keep) {
@@ -40,6 +52,10 @@ describe('画面の言葉(docs/wording.md)', () => {
       '最後に遊んだ日と、その前に遊んだ日の成績', '最新の試合を取得中', 'サーバーから全件を再取得します', '公式サイトの新しい試合', '平均与ダメージ', '味方タッグ名', '戦歴を検索中', '苦手機体:',
     ].forEach((l) => assert.ok(BANNED.some(([re]) => re.test(l)), l));
     ['試合データを取得し直す', '覚醒できた試合の勝率', '総合戦歴', 'その前に', 'その前半・後半', 'ダメージ貢献率'].forEach((l) => assert.ok(!BANNED.some(([re]) => re.test(l)), l));
+  });
+
+  it('HTML のコメントは除き、行番号と文言は残す', () => {
+    assert.equal(withoutHtmlComments('a<!-- 取得\n中 -->b\nc<!--d'), 'a\nb\nc');
   });
 
   it('画面の文言に、使わないと決めた言い方が無い', () => {
