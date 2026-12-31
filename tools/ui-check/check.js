@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { launchChrome, InfraError } from './cdp.js';
 import { listen } from './server.js';
 import { SCREENS, THEMES } from './screens.js';
+import { shardOf } from './shard.js';
 import { determinismSource, clockSource } from './page-determinism.js';
 import { GUIDE_SEEN_KEY } from '../../static/lib/guide.js';
 import { GUIDE_TOURS } from '../../static/lib/guide-text.js';
@@ -13,7 +14,7 @@ var HERE = path.dirname(fileURLToPath(import.meta.url));
 var ACTUAL = path.resolve(HERE, '../../tmp/ui-check/actual');
 var CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 var TOTAL_TIMEOUT = Number(process.env.UI_CHECK_TIMEOUT_MS) || 300000;
-var WAIT_MS = 10000, NAV_MS = 15000, MAX_PX = 16384;
+var WAIT_MS = 10000, NAV_MS = 15000, MAX_PX = 16384, QUIET_MS = 100;
 var ONLY = process.argv.slice(2);
 var START_URL = { login: '/', 'login-passkey': '/__preview/passkey-login', report: '/__preview/', 'report-passkey': '/__preview/?session=valid&passkey=registered', 'report-session': '/__preview/?session=1', 'report-session-valid': '/__preview/?session=valid', 'report-session-partial': '/__preview/?session=valid&reanalyze=partial', 'report-session-empty-error': '/__preview/?session=valid&reanalyze=error&empty=1', 'report-session-empty-busy': '/__preview/?session=valid&reanalyze=busy&empty=1', 'report-session-scraping': '/__preview/?session=valid&reanalyze=scraping', 'report-session-empty-refreshing': '/__preview/?session=valid&reanalyze=busy&refreshing=1&empty=db', 'report-refreshing': '/__preview/?session=valid&refreshing=1', 'report-session-pins0': '/__preview/?session=valid&pins=0', 'report-session-pins3': '/__preview/?session=valid&pins=3', 'report-today-3': '/__preview/?today=3', 'report-today-12': '/__preview/?today=12', 'report-focus': '/__preview/?focus=8', 'report-focus-peer': '/__preview/?focus=50&peer=1', 'report-seen': '/__preview/?seen=50', 'report-guide': '/__preview/?session=valid&guide=1', 'report-legacy': '/__preview/?legacy=1', 'report-timeup': '/__preview/?timeup=1', parts: '/__preview/parts.html', 'report-focus-failed': '/__preview/?focus=14&line=14500', 'report-focus-done': '/__preview/?focus=14&session=valid', 'report-focus-many': '/__preview/?focus=50', 'report-focus-gold': '/__preview/?focus=14&line=1', 'report-focus-bronze': '/__preview/?focus=14&line=13500', 'report-session-lost': '/__preview/?session=valid&reanalyze=lost' };
 var INJECT = {};
@@ -69,6 +70,12 @@ var SMALL_TEXT_EXPR = '(function(){var all=document.body.querySelectorAll("*");f
   'var px=own?parseFloat(cs.fontSize):99;["::before","::after"].forEach(function(p){var s=getComputedStyle(e,p),c=s.content;' +
   'if(c&&c!=="none"&&c!=="normal"&&c!==\'""\')px=Math.min(px,parseFloat(s.fontSize))});' +
   'if(px<14)return e.tagName.toLowerCase()+(typeof e.className==="string"&&e.className?"."+e.className.trim().split(/\\s+/).join("."):"")+" "+px+"px"}return null})()';
+
+// DOM の変化が QUIET_MS の間止まるまで待つ式。落ち着けば true、WAIT_MS を過ぎたら false
+var QUIET_EXPR = '(function(quiet,max){return new Promise(function(r){var t,end=setTimeout(function(){done(false)},max);' +
+  'function done(v){o.disconnect();clearTimeout(t);clearTimeout(end);requestAnimationFrame(function(){requestAnimationFrame(function(){r(v)})})}' +
+  'function arm(){clearTimeout(t);t=setTimeout(function(){done(true)},quiet)}' +
+  'var o=new MutationObserver(arm);o.observe(document,{childList:true,subtree:true,attributes:true,characterData:true});arm()})})(' + QUIET_MS + ',' + WAIT_MS + ')';
 
 // selector に合致する可視要素の件数と、高さ 44px 未満の要素(文字列先頭20字+高さ)を返す式
 function tapExpr(sel) {
@@ -143,7 +150,7 @@ async function runScreen(conn, origin, screen, theme) {
     }
     await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Tokyo' });
     await send('Emulation.setLocaleOverride', { locale: 'ja-JP' });
-    // 動き続ける演出があると撮影が安定しないので、動きを減らす設定で撮る画面がある
+    // 動き続ける演出があるとどの瞬間が写るか決まらないので、動きを減らす設定で撮る画面がある
     var motion = screen.reducedMotion ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : [];
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }].concat(motion) });
 
@@ -334,6 +341,7 @@ async function runScreen(conn, origin, screen, theme) {
       note = '固定 ' + fx.fixed + 'px 帯 0px';
     }
 
+    if (!(await evalJs(QUIET_EXPR, true))) return fail('画面が落ち着かない');
     await evalJs('Promise.race([new Promise(function(r){setTimeout(r,5000)}),Promise.all([document.fonts.ready].concat(Array.from(document.images).map(function(i){i.loading="eager";return i.complete?1:new Promise(function(r){i.onload=i.onerror=r})})))]).then(function(){' + (screen.keepScroll ? '' : 'window.scrollTo(0,0);') + 'return new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r)})})})', true);
 
     var shot = async function () {
@@ -344,19 +352,15 @@ async function runScreen(conn, origin, screen, theme) {
       // ビューポートを全高に広げて撮る。固定要素(下部タブバー)が画面途中に写り込むのを防ぐ
       await metrics(h);
       try {
+        // 高さを変えるとグラフなどが描き直される
+        await evalJs(QUIET_EXPR, true);
         p.clip = { x: 0, y: 0, width: screen.viewport.width, height: h, scale: 1 };
         return Buffer.from((await send('Page.captureScreenshot', p)).data, 'base64');
       } finally {
         await metrics(screen.viewport.height);
       }
     };
-    var prev = await shot(), png = null;
-    for (var n = 0; n < 12 && !png; n++) {
-      await sleep(250);
-      var cur = await shot();
-      if (cur.equals(prev)) png = cur; else prev = cur;
-    }
-    if (!png) return fail('画面が安定しない');
+    var png = await shot();
 
     fs.mkdirSync(ACTUAL, { recursive: true });
     fs.writeFileSync(path.join(ACTUAL, screen.id + '-' + theme + '.png'), png);
@@ -387,7 +391,7 @@ async function main() {
   var known = SCREENS.map(function (s) { return s.id; });
   var unknown = ONLY.concat(Object.keys(INJECT)).filter(function (id) { return !known.includes(id); });
   if (unknown.length) throw new InfraError('存在しない画面 id: ' + unknown.join(', '));
-  var screens = SCREENS.filter(function (s) { return !ONLY.length || ONLY.includes(s.id); });
+  var screens = shardOf(SCREENS.filter(function (s) { return !ONLY.length || ONLY.includes(s.id); }), process.env.UI_CHECK_SHARD);
   if (!screens.length) throw new InfraError('対象の画面が0件');
   var userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'catalyzer-ui-check-'));
   var chrome = null, srv = null;

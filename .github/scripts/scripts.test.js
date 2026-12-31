@@ -414,7 +414,11 @@ describe('必須チェックのジョブ', () => {
       assert.ok(!/^ {4}paths(-ignore)?:/m.test(src), f);
       for (var name of names) {
         var job = src.split(new RegExp('^ {2}' + name + ':\\n', 'm'))[1].split(/^ {2}\S/m)[0];
-        assert.ok(!/^ {4}(if|needs):/m.test(job), f + ' ' + name);
+        // needs を使うジョブは always() で必ず動かし、前のジョブの成功を自分で確かめる
+        if (/^ {4}needs:/m.test(job)) {
+          assert.match(job, /^ {4}if: \$\{\{ always\(\) \}\}$/m, f + ' ' + name);
+          assert.match(job, /RESULT: \$\{\{ needs\.\w+\.result \}\}\n {8}run: test "\$RESULT" = success/, f + ' ' + name);
+        } else assert.ok(!/^ {4}if:/m.test(job), f + ' ' + name);
       }
     }
   });
