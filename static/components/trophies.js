@@ -112,10 +112,10 @@ function ShelfDetail({ item, challenge }) {
   var rowRef = useRef(null);
   // 棚の下のほうを押すと中身が画面の外に開くので、見える所まで送る
   useEffect(function () { if (rowRef.current) rowRef.current.scrollIntoView({ block: 'nearest' }); }, []);
-  // 押したボタンごと入れ替わるので、フォーカスを移す
-  var okRef = useRef(null), startRef = useRef(null), asked = useRef(false);
+  // 押したボタンごと入れ替わるので、フォーカスを移す。続けて押しても記録が消えないよう「やめる」に置く
+  var cancelRef = useRef(null), startRef = useRef(null), asked = useRef(false);
   useEffect(function () {
-    var to = confirming ? okRef.current : asked.current ? startRef.current : null;
+    var to = confirming ? cancelRef.current : asked.current ? startRef.current : null;
     asked.current = confirming;
     if (to) to.focus({ preventScroll: true });
   }, [confirming]);
@@ -129,9 +129,9 @@ function ShelfDetail({ item, challenge }) {
       return html`<li key=${trophyId(t)}><span>${t.completed.slice(0, 10).replace(/-/g, '/')}・${rankOf(t.achieved).label}・${t.ms || '全機体'}</span><strong>${TROPHY_MATCHES}戦中${t.achieved}戦</strong></li>`;
     })}</ul>`}
     ${!mission ? html`<p data-ui="trophy-locked">${item.retired ? '今は出していないミッションです。' : '目標の数値を決められるだけの勝ち試合がまだありません。試合が増えると挑戦できます。'}</p>`
-      : confirming ? html`<p>挑戦中の「${challenge.current}」は取り消され、ここまでの記録は残りません。</p>
-        <button type="button" class="focus-btn" data-ui="trophy-challenge-replace" ref=${okRef} onClick=${function () { challenge.start(mission); }}>入れ替えて挑戦</button>
-        <button type="button" class="focus-btn ghost" data-ui="trophy-challenge-cancel" onClick=${function () { setConfirming(false); }}>やめる</button>`
+      : confirming ? html`<p id="trophyReplaceNote">挑戦中の「${challenge.current}」は取り消され、ここまでの記録は残りません。</p>
+        <div class="focus-actions"><button type="button" class="focus-btn" data-ui="trophy-challenge-replace" aria-describedby="trophyReplaceNote" onClick=${function () { challenge.start(mission); }}>入れ替えて挑戦</button>
+        <button type="button" class="focus-btn ghost" data-ui="trophy-challenge-cancel" aria-describedby="trophyReplaceNote" ref=${cancelRef} onClick=${function () { setConfirming(false); }}>やめる</button></div>`
       : html`<button type="button" class="focus-btn" data-ui="trophy-challenge" ref=${startRef} onClick=${function () { if (challenge.current) setConfirming(true); else challenge.start(mission); }}>このミッションに挑戦</button>`}
   </li>`;
 }
