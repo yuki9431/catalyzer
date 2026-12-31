@@ -21,7 +21,7 @@ import { PlaystylePane } from './playstyle.js';
 import { ReportSummary } from './summary.js';
 import { TimePane } from './time.js';
 import { HomeView } from '../home.js';
-import { GuideCard, GuideView } from '../guide.js';
+import { GuideView, Tour } from '../guide.js';
 import { modeLabel } from '../../lib/match.js';
 import { applyScope, customRangeLabel, inCustomRange, searchScope } from '../../lib/scope.js';
 
@@ -286,7 +286,8 @@ export function Report({ data, userKey, actions }) {
   var trophies = useTrophies(userKey, actions.trophies, data, allMatches, FOCUS_STORE);
   function showTrophies() { nav.onNavigate('trophies'); }
   // どの画面でも出す。メモを書いている間は、書き終わるまで待つ
-  var popup = !notes.draft && html`<${TrophyPopup} trophies=${trophies} onShowTrophies=${showTrophies} />`;
+  var popup = !notes.draft && (trophies.news.length ? html`<${TrophyPopup} trophies=${trophies} onShowTrophies=${showTrophies} />`
+    : html`<${Tour} key=${'tour-' + view} view=${view} onOpenGuide=${function () { nav.onNavigate('guide'); }} />`);
   var noteChoices = useMemo(function () { return msChoices(msImages, allMatches); }, [msImages, allMatches]);
   var lastMs = useMemo(function () { return lastPlayedMs(allMatches); }, [allMatches]);
   nav.badges = useTabBadges(userKey, { home: count, report: count, search: count }, view);
@@ -296,7 +297,6 @@ export function Report({ data, userKey, actions }) {
         ${reanalyzeButton(actions)}
       </div>`;
     return html`<${AppShell} nav=${nav} filters=${msOnly} onPull=${pullAction(actions)} canPull=${actions.canReanalyze} refreshWatch=${actions.refreshWatch}>
-      <${GuideCard} onOpen=${function () { nav.onNavigate('guide'); }} />
       <${PinnedNotes} notes=${notes} myMs=${lastMs} />
       ${modeLabel(mode) && allMatches && allMatches.length && !homeMatches.length
         ? html`<${EmptyMode} scope=${modeLabel(mode)} onReset=${function () { setMode('all'); }} />`
@@ -418,7 +418,6 @@ function EmptyMode({ scope, onReset }) {
   </div>`;
 }
 
-// ログイン成功後、データ到着までのダッシュボード骨組み表示
 // 試合データが要らないので、読み込み中(Skeleton)でも同じものを出す
 function guideScreen(nav, popup) {
   return html`<${AppShell} nav=${nav}>
@@ -428,6 +427,7 @@ function guideScreen(nav, popup) {
   </${AppShell}>`;
 }
 
+// ログイン成功後、データ到着までのダッシュボード骨組み表示
 export function Skeleton({ actions, nav }) {
   var own = useView();
   var n = nav || own;

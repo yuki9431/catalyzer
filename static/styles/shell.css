@@ -41,7 +41,6 @@ html[data-standalone]:has(.view-root) { overscroll-behavior-y: contain; }
 .tabbar-icon { position: relative; display: inline-flex; }
 .tabbar-dot { position: absolute; top: -1px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 0 2px var(--bg); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.guide-card { margin-bottom: 16px; border: 1px solid var(--line); border-radius: 8px; }
 .report .guide-title { margin: 0 0 16px; color: var(--text); font-size: 1.25rem; }
 .guide-lead { margin: 0 0 12px; line-height: 1.7; }
 .guide-list > div + div { margin-top: 14px; }
@@ -53,3 +52,17 @@ html[data-standalone]:has(.view-root) { overscroll-behavior-y: contain; }
 .guide-steps li + li { margin-top: 14px; }
 .guide-steps strong { display: block; font-size: 0.9375rem; }
 .guide-steps span { color: var(--muted); font-size: 0.875rem; line-height: 1.7; }
+/* 後から読む search.css の .search-layer より強くする */
+.search-layer.tour, .search-layer.tour .search-layer-body { background: none; }
+.search-layer.tour .search-layer-body { overflow: hidden; }
+.tour-dim { position: fixed; inset: 0; background: var(--tour-scrim); }
+.tour-light { position: fixed; border: 2px solid var(--accent); border-radius: 10px; box-shadow: 0 0 0 200vmax var(--tour-scrim); }
+@media (prefers-reduced-motion: no-preference) { .tour-light { transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease; } }
+.tour-card { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.tour-card.above { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+.tour-card h2 { margin: 2px 0 6px; color: var(--text); font-size: 1.0625rem; }
+.tour-card p { margin: 0; }
+.tour-count { color: var(--muted); font-size: 0.875rem; }
+.tour-text { font-size: 0.9375rem; line-height: 1.7; }
+.tour-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.tour-actions button { width: 100%; padding: 0 8px; min-height: 48px; }

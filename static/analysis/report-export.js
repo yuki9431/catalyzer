@@ -1,4 +1,4 @@
-// --- AI エージェントに渡すレポート(Markdown)。選んだ範囲の集計だけを載せ、プレイヤー名・チーム名は出さない ---
+// --- AI エージェントに渡すレポート(Markdown)。選んだ範囲の集計だけを載せ、固定相方の名前とチーム名のほかは、プレイヤー名・チーム名を出さない ---
 import { computeBasicStats, computeBurstCount, computeBurstTiming, computeBurstType, computeConsecutiveFall, computeCostPair, computeDailyTrend, computeDayOfWeek, computeDmgContribution, computeEnemyMatchup, computeFallOrder, computeFixedPartners, computeGameDuration, computeMsPair, computeMsSummary, computeOpponentGrade, computeOverlimit, computePartner, computeTeamDeathsImpact, computeTimeOfDay, computeWinLossPattern, filterByMode, filterByPlayDays, jsWinRate, PERIOD_DAYS } from './stats.js';
 import { computeActionPlan } from './coach.js';
 import { MODE_LABELS } from '../lib/match.js';
@@ -237,7 +237,7 @@ export function buildReportMarkdown(matches, tagPartners, now, scope) {
     '# catalyzer 戦績レポート',
     ['- 出力日時: ' + stamp(now || new Date()),
       '- 対象: ' + scopeLabel(sc) + 'の ' + ms.length + '試合' + (dates.length ? '(' + dates[0] + ' 〜 ' + dates[dates.length - 1] + ')' : ''),
-      '- プレイヤー名・チーム名は含めていない'].join('\n'),
+      '- プレイヤー名・チーム名は、固定相方のものだけを含む'].join('\n'),
     section('このレポートについて', GLOSSARY.join('\n')),
     section('全体', overall(ms)),
     section('対戦形式', modes(ms)),

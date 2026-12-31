@@ -270,7 +270,7 @@ function ReportExport({ report }) {
     { key: 'download', main: 'レポートをダウンロード', sub: status === 'empty' ? EXPORT_SUB.empty : 'Markdown ファイル(.md)で保存します' },
   ];
   return html`<div data-ui="report-export">
-    <p class="more-lead">選んだ期間・機体の集計を AI エージェントが読める形にまとめます。プレイヤー名は含めません。</p>
+    <p class="more-lead">選んだ期間・機体の集計を AI エージェントが読める形にまとめます。自分と対戦相手の名前は含めませんが、固定相方の名前とチーム名は含みます。</p>
     <div class="more-field" data-ui="report-export-period"><span>期間</span><${Dropdown} value=${period} options=${EXPORT_PERIODS} noClear onChange=${choosePeriod} /></div>
     <div class="more-field" data-ui="report-export-ms"><span>機体</span><${Dropdown} value=${ms} options=${msOptions} placeholder="全機体" onChange=${setMs} /></div>
     <${RowList} rows=${rows} onSelect=${run} />

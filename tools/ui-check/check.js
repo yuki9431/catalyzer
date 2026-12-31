@@ -6,6 +6,8 @@ import { launchChrome, InfraError } from './cdp.js';
 import { listen } from './server.js';
 import { SCREENS, THEMES } from './screens.js';
 import { determinismSource, clockSource } from './page-determinism.js';
+import { GUIDE_SEEN_KEY } from '../../static/lib/guide.js';
+import { GUIDE_TOURS } from '../../static/lib/guide-text.js';
 
 var HERE = path.dirname(fileURLToPath(import.meta.url));
 var ACTUAL = path.resolve(HERE, '../../tmp/ui-check/actual');
@@ -132,6 +134,8 @@ async function runScreen(conn, origin, screen, theme) {
     var metrics = function (height) { return send('Emulation.setDeviceMetricsOverride', { width: screen.viewport.width, height: height, deviceScaleFactor: 1, mobile: false }); };
     await metrics(screen.viewport.height);
     if (screen.ops.some(function (o) { return o.pull || o.swipe || o.touchTap; })) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    // 分析から始める画面は /__preview/ を通らないので、画面の案内をここで見たことにする
+    if (screen.start === 'login') await send('Page.addScriptToEvaluateOnNewDocument', { source: 'try{localStorage.setItem(' + JSON.stringify(GUIDE_SEEN_KEY) + ',' + JSON.stringify(JSON.stringify(Object.fromEntries(Object.keys(GUIDE_TOURS).map(function (v) { return [v, 1]; })))) + ')}catch(e){}' });
     if (screen.standalone) await send('Page.addScriptToEvaluateOnNewDocument', { source: "Object.defineProperty(Navigator.prototype,'standalone',{configurable:true,get:function(){return true}})" });
     if (screen.clock) {
       if (Number.isNaN(Date.parse(screen.clock))) throw new InfraError('不正な clock: ' + screen.clock);
