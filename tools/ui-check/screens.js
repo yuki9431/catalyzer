@@ -279,7 +279,7 @@ var SCREEN_DEFS = [
     absent: [['[data-ui="mission-matches"]']], tap: ['[data-ui="search-goal-remove"]', '[data-ui="search-result"]'] },
   { id: 'mobile-home-peer', home: true, viewport: M, full: true, start: 'report', clock: HOME_CLOCK,
     ops: [{ wait: ['[data-ui="mission-scope"]'] }, { click: ['[data-ui="mission-scope"] button', '同階級以上'] }, { wait: ['[data-ui="mission-scope-note"]'] }],
-    required: [['[data-ui="mission-scope"] button[aria-pressed="true"]', '同階級以上'], ['[data-ui="mission-scope-note"]', '10戦と少ない'], ['[data-ui="peer-only"]', '階級が下の相手だと、ほとんど差が出ない癖']], tap: ['[data-ui="mission-scope"] button'] },
+    required: [['[data-ui="mission-scope"] button[aria-pressed="true"]', '同階級以上'], ['[data-ui="mission-scope-note"]', '10戦と少ない'], ['[data-ui="mission-same-gap"]', '階級が下の相手だと、ほとんど差が出ない癖']], tap: ['[data-ui="mission-scope"] button'] },
   { id: 'mobile-mission-peer-search', home: true, viewport: M, full: false, start: 'report', clock: HOME_CLOCK,
     ops: [{ wait: ['[data-ui="mission-scope"]'] }, { click: ['[data-ui="mission-scope"] button', '同階級以上'] }, { wait: ['[data-ui="mission-scope-note"]'] }, { click: ['[data-ui="mission-matches"]'] }, { wait: ['[data-ui="search-peer"]'] }],
     required: [['[data-ui="search-peer"]', '同階級以上の試合だけ'], ['[data-ui="search-goal"]', '負け筋: '], ['[data-ui="search-total"]', '4試合']], tap: ['[data-ui="search-peer-remove"]'] },

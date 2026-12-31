@@ -610,6 +610,8 @@ describe('loss pattern filters', function () {
     assert.equal(hasActiveFilters(f), true);
     assert.deepEqual(removableFilterLabels(f), [{ field: 'peerOnly', label: '同階級以上の試合だけ' }]);
     assert.equal(hasActiveFilters(removeFilter(f, 'peerOnly')), false);
+    f.focusRange = { after: '2026-01-01 00:00', until: '' };
+    assert.equal(removeFilter(f, 'peerOnly').focusRange, null);
   });
 
   it('matches the X marks of a challenge with 10+ and fewer than 10 judged matches', function () {

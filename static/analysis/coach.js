@@ -325,14 +325,15 @@ export function splitByGoal(goal, ms) {
 
 // 同階級以上の試合だけの診断。階級が下の相手との試合では勝率差が小さい癖に small_gap_lower の印を付ける。
 // 間の階級が下の相手との試合を飛ばすと連敗にならないので、連敗直後の勝率は出さない
+var SAME_GAP = 5, SAME_SIDE = 10; // 「差が出ない」と言う基準。差があると言う基準(MIN_GAP・MIN_SIDE)より厳しくする
 export function computePeerPlan(matches) {
   var plan = computeActionPlan(matches.filter(function (m) { return isPeerMatch(m) === true; }));
   if (!plan.actions) return plan;
   var lower = matches.filter(function (m) { return isPeerMatch(m) === false; });
   return Object.assign({}, plan, { after_streak: null, actions: plan.actions.map(function (a) {
     var s = splitByGoal(a.goal, lower);
-    if (s.bad.length < MIN_SIDE || s.good.length < MIN_SIDE) return a;
-    if (Math.abs(round1(winRate(s.good) - winRate(s.bad))) >= MIN_GAP) return a;
+    if (s.bad.length < SAME_SIDE || s.good.length < SAME_SIDE) return a;
+    if (Math.abs(round1(winRate(s.good) - winRate(s.bad))) >= SAME_GAP) return a;
     return Object.assign({}, a, { small_gap_lower: { matches: s.bad.length + s.good.length, bad_win_rate: Math.round(winRate(s.bad)), good_win_rate: Math.round(winRate(s.good)) } });
   }) });
 }

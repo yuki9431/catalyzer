@@ -503,15 +503,15 @@ describe('computeDmgContribution', function () {
   });
 });
 
-// --- computeTeamDeathsImpact ---
-
 describe('同階級以上の試合', function () {
-  function g(me, a, b, over) { return makeMatch(Object.assign({ grade: me, opponent1_grade: a, opponent2_grade: b }, over)); }
+  function g(me, a, b) { return makeMatch({ grade: me, opponent1_grade: a, opponent2_grade: b }); }
   it('相手2人の平均が自分以上なら同階級以上。1人でも不明なら null', function () {
     assert.deepEqual([g(35, 40, 30), g(35, 36, 33), g(41, 41, 40), g(41, 41, 41), g(30, 41, 41)].map(isPeerMatch), [true, false, false, true, true]);
     assert.deepEqual([g(0, 41, 41), g(35, undefined, 41), g(35, 41, 0), makeMatch({})].map(isPeerMatch), [null, null, null, null]);
   });
 });
+
+// --- computeTeamDeathsImpact ---
 
 describe('computeTeamDeathsImpact', function () {
   function findGroup(result, self) {

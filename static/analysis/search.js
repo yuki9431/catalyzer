@@ -94,11 +94,11 @@ export function removableFilterLabels(filters) {
   return out;
 }
 
-// ×で条件を外す。負け筋を外したら挑戦中の範囲も外す（範囲だけ残ると ✗ 以外の試合まで出る）
+// ×で条件を外す。負け筋か同階級以上を外したら挑戦中の範囲も外す（範囲だけ残ると、挑戦に数えない試合まで出る）
 export function removeFilter(filters, field) {
   var next = Object.assign({}, filters);
   next[field] = null;
-  if (field === 'goal') next.focusRange = null;
+  if (field === 'goal' || field === 'peerOnly') next.focusRange = null;
   return next;
 }
 

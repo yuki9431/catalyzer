@@ -528,7 +528,7 @@ describe('同階級以上の試合だけの診断', function () {
     ['fall_order', 'burst'].forEach(function (k) { assert.deepEqual(mark(p, k), { matches: 40, bad_win_rate: 70, good_win_rate: 70 }, k); });
   });
   it('階級が下の相手との試合でも差が大きい・逆転している・試合が少ないなら印を付けない', function () {
-    [[4, 16, 20], [18, 6, 20], [2, 2, 3]].forEach(function (c) {
+    [[4, 16, 20], [18, 6, 20], [10, 11, 20], [5, 5, 9]].forEach(function (c) {
       var p = plan(make(false, c[2], c[0], FIRST).concat(make(false, c[2], c[1], SECOND)));
       assert.equal(mark(p, 'fall_order'), undefined, String(c));
     });

@@ -116,7 +116,7 @@ export function ActionPlanPanel({ plan, peerOnly, onPeerOnly, selectedMs, modeFi
     <//>`;
   }
   var scopeToggle = html`<${ToggleGroup} options=${SCOPES} value=${peerOnly ? 'peer' : 'all'} onChange=${function (v) { onPeerOnly(v === 'peer'); }} label="診断する試合" ui="mission-scope" />
-    ${peerOnly && html`<p class="action-hint" data-ui="mission-scope-note">相手2人の階級の平均が自分以上の試合だけで診断します。${!plan.insufficient && plan.matches < PEER_FEW ? '同階級以上の試合が' + plan.matches + '戦と少ないので、目安として見てください（' + PEER_FEW + '戦以上が目安）。' : ''}</p>`}`;
+    ${peerOnly && html`<p class="action-hint" data-ui="mission-scope-note">相手2人の階級の平均が自分以上の試合だけで診断します。階級が分からない試合は含めません。${!plan.insufficient && plan.matches < PEER_FEW ? '同階級以上の試合が' + plan.matches + '戦と少ないので、目安として見てください（' + PEER_FEW + '戦以上が目安）。' : ''}</p>`}`;
   if (plan.insufficient) {
     return html`<${Panel} title=${title}>
       ${scopeToggle}
@@ -142,7 +142,7 @@ export function ActionPlanPanel({ plan, peerOnly, onPeerOnly, selectedMs, modeFi
       return html`<li>
         <div class="action-title">${a.title}<span class=${'action-impact ' + a.level}>影響度 ${IMPACT_LABEL[a.level]}</span></div>
         <div class="action-detail">${a.detail}</div>
-        ${a.small_gap_lower && html`<div class="action-detail" data-ui="peer-only"><strong>階級が下の相手だと、ほとんど差が出ない癖</strong>（階級が下の相手 ${a.small_gap_lower.matches}戦: 達成できなかった時の勝率${a.small_gap_lower.bad_win_rate}%、達成した時${a.small_gap_lower.good_win_rate}%）</div>`}
+        ${a.small_gap_lower && html`<div class="action-detail" data-ui="mission-same-gap"><strong>階級が下の相手だと、ほとんど差が出ない癖</strong>（階級が下の相手で判定できた${a.small_gap_lower.matches}戦: 達成できなかった時の勝率${a.small_gap_lower.bad_win_rate}%、達成した時${a.small_gap_lower.good_win_rate}%）</div>`}
         <${WinRateGain} from=${a.win_rate_from} to=${a.win_rate_to} />
         ${a.unachieved > 0 && html`<${MatchesLink} ui="mission-matches" label="達成できなかった試合を見る" count=${a.unachieved} onClick=${function () { onShowMatches({ goal: a.goal, peer: peerOnly }); }} />`}
         ${userKey && html`<button class="focus-btn" onClick=${function () { choose(a); }}>このミッションに挑戦</button>`}
@@ -151,7 +151,7 @@ export function ActionPlanPanel({ plan, peerOnly, onPeerOnly, selectedMs, modeFi
     ${plan.actions.length > primaryActions(plan.actions).length && html`<button class="action-more" onClick=${function () { setShowMore(!showMore); }}>
       ${showMore ? '閉じる' : 'もっと見る（影響度 小 あと' + (plan.actions.length - primaryActions(plan.actions).length) + '件）'}
     </button>`}
-    ${userKey && plan.actions.length > 0 && html`<p class="action-hint">ミッションを1つ選ぶと、次の試合から${FOCUS_SLOTS}戦分の達成状況を記録します。</p>`}
+    ${userKey && plan.actions.length > 0 && html`<p class="action-hint">ミッションを1つ選ぶと、次の${peerOnly ? '同階級以上の' : ''}試合から${FOCUS_SLOTS}戦分の達成状況を記録します。</p>`}
     ${!selectedMs && html`<p class="action-hint">上部で機体を選ぶと、その機体に絞って診断します。</p>`}
   <//>`;
 }
