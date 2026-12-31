@@ -580,7 +580,7 @@ describe('advanceFocus', function () {
     var ms = played(lap(8).concat(lap(5), lap(10), [true, false]));
     var f = focus(), r = advanceFocus(f, '', ms);
     assert.deepEqual(r.trophies.map(function (t) { return [t.since, t.completed, t.achieved]; }), [[dateAt(0), dateAt(10), 8], [dateAt(20), dateAt(30), 10]]);
-    assert.deepEqual([r.focus.since, r.focus.laps, r.focus.last], [dateAt(30), 3, { since: dateAt(20), until: dateAt(30), achieved: 10 }]);
+    assert.deepEqual([r.focus.since, r.focus.laps], [dateAt(30), 3]);
     assert.equal(evaluateGoal(r.focus.goal, focusTargets(r.focus, ms, ''), 10).marks.length, 2);
     assert.equal(f.laps, 0, '元の挑戦は書き換えない');
   });
@@ -595,7 +595,7 @@ describe('advanceFocus', function () {
     delete old.laps;
     var r = advanceFocus(old, '', ms);
     assert.deepEqual(r.trophies.map(function (t) { return t.achieved; }), [8]);
-    assert.deepEqual([r.focus.laps, r.focus.since, r.focus.last.until], [1, dateAt(31), dateAt(10)]);
+    assert.deepEqual([r.focus.laps, r.focus.since], [1, dateAt(31)]);
     var running = advanceFocus(old, '', ms.slice(0, 9));
     assert.equal(running.focus, old, '途中なら今までどおり数え続ける');
   });

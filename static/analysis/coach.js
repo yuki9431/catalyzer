@@ -385,7 +385,7 @@ export function advanceFocus(focus, ms, matches) {
     var achieved = lap.filter(function (x) { return x.ok; }).length, until = lap[TROPHY_MATCHES - 1].date;
     var t = trophyFrom(next, ms, { marks: lap, achieved: achieved });
     if (t) trophies.push(t);
-    next = Object.assign({}, next, { since: until, laps: (next.laps || 0) + 1, last: { since: next.since, until: until, achieved: achieved } });
+    next = Object.assign({}, next, { since: until, laps: (next.laps || 0) + 1 });
   }
   if (old && next !== focus) next.since = matches.reduce(function (d, m) { return m.date > d ? m.date : d; }, next.since);
   return { focus: next, trophies: trophies };
