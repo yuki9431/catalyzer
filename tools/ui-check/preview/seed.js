@@ -51,7 +51,7 @@ if (new URLSearchParams(location.search).get('refreshing') === '1') document.coo
 // ?pins=N はメモのピン留め件数を N 件にする(Cookie でモックの GET /notes が返す)
 var pinsP = new URLSearchParams(location.search).get('pins');
 if (pinsP !== null) document.cookie = 'preview_pins=' + Number(pinsP) + '; path=/';
-// ?reanalyze=partial|error|busy|scraping は再分析の結果を選ぶ(Cookie でモックの POST /reanalyze が返す)
+// ?reanalyze=partial|error|busy|scraping|lost は再分析の結果を選ぶ(Cookie でモックの POST /reanalyze が返す)
 var reanalyzeP = new URLSearchParams(location.search).get('reanalyze');
 if (reanalyzeP) document.cookie = 'preview_reanalyze=' + encodeURIComponent(reanalyzeP) + '; path=/';
 // ?passkey=registered はパスキー登録済みの状態にする(Cookie でモックの GET /passkey が返す)
