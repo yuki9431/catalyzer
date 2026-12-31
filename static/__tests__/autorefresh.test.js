@@ -154,6 +154,9 @@ describe('describeStatus', () => {
     assert.strictEqual(describeStatus({ available: true, enabled: true, status: 'active' }, 0).aside, '有効');
     assert.match(describeStatus({ available: true, enabled: true, status: 'idle' }, 0).sub, /休止中/);
   });
+  it('有効なときは、約10分で休むことと開き直すと再開することを出す', () => {
+    assert.match(describeStatus({ available: true, enabled: true, status: 'active' }, 0).sub, /約10分で休み、開き直すと再開/);
+  });
   it('停止は理由ごとに文言が違う', () => {
     var subs = ['session_expired', 'access_denied', 'no_session', 'error'].map(function (r) {
       var d = describeStatus({ available: true, enabled: true, status: 'stopped', reason: r }, 0);
