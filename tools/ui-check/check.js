@@ -15,7 +15,7 @@ var CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Content
 var TOTAL_TIMEOUT = Number(process.env.UI_CHECK_TIMEOUT_MS) || 300000;
 var WAIT_MS = 10000, NAV_MS = 15000, MAX_PX = 16384;
 var ONLY = process.argv.slice(2);
-var START_URL = { login: '/', 'login-passkey': '/__preview/passkey-login', report: '/__preview/', 'report-passkey': '/__preview/?session=valid&passkey=registered', 'report-session': '/__preview/?session=1', 'report-session-valid': '/__preview/?session=valid', 'report-session-partial': '/__preview/?session=valid&reanalyze=partial', 'report-session-empty-error': '/__preview/?session=valid&reanalyze=error&empty=1', 'report-session-empty-busy': '/__preview/?session=valid&reanalyze=busy&empty=1', 'report-session-scraping': '/__preview/?session=valid&reanalyze=scraping', 'report-session-empty-refreshing': '/__preview/?session=valid&reanalyze=busy&refreshing=1&empty=db', 'report-refreshing': '/__preview/?session=valid&refreshing=1', 'report-session-pins0': '/__preview/?session=valid&pins=0', 'report-session-pins3': '/__preview/?session=valid&pins=3', 'report-today-3': '/__preview/?today=3', 'report-today-12': '/__preview/?today=12', 'report-focus': '/__preview/?focus=8', 'report-focus-peer': '/__preview/?focus=50&peer=1', 'report-seen': '/__preview/?seen=50', 'report-guide': '/__preview/?guide=1', 'report-legacy': '/__preview/?legacy=1', 'report-timeup': '/__preview/?timeup=1', parts: '/__preview/parts.html', 'report-focus-failed': '/__preview/?focus=14&line=14500', 'report-focus-done': '/__preview/?focus=14&session=valid', 'report-focus-many': '/__preview/?focus=50', 'report-focus-gold': '/__preview/?focus=14&line=1', 'report-focus-bronze': '/__preview/?focus=14&line=13500' };
+var START_URL = { login: '/', 'login-passkey': '/__preview/passkey-login', report: '/__preview/', 'report-passkey': '/__preview/?session=valid&passkey=registered', 'report-session': '/__preview/?session=1', 'report-session-valid': '/__preview/?session=valid', 'report-session-partial': '/__preview/?session=valid&reanalyze=partial', 'report-session-empty-error': '/__preview/?session=valid&reanalyze=error&empty=1', 'report-session-empty-busy': '/__preview/?session=valid&reanalyze=busy&empty=1', 'report-session-scraping': '/__preview/?session=valid&reanalyze=scraping', 'report-session-empty-refreshing': '/__preview/?session=valid&reanalyze=busy&refreshing=1&empty=db', 'report-refreshing': '/__preview/?session=valid&refreshing=1', 'report-session-pins0': '/__preview/?session=valid&pins=0', 'report-session-pins3': '/__preview/?session=valid&pins=3', 'report-today-3': '/__preview/?today=3', 'report-today-12': '/__preview/?today=12', 'report-focus': '/__preview/?focus=8', 'report-focus-peer': '/__preview/?focus=50&peer=1', 'report-seen': '/__preview/?seen=50', 'report-guide': '/__preview/?session=valid&guide=1', 'report-legacy': '/__preview/?legacy=1', 'report-timeup': '/__preview/?timeup=1', parts: '/__preview/parts.html', 'report-focus-failed': '/__preview/?focus=14&line=14500', 'report-focus-done': '/__preview/?focus=14&session=valid', 'report-focus-many': '/__preview/?focus=50', 'report-focus-gold': '/__preview/?focus=14&line=1', 'report-focus-bronze': '/__preview/?focus=14&line=13500' };
 var INJECT = {};
 (process.env.UI_CHECK_INJECT || '').split('\n').filter(Boolean).forEach(function (s) {
   var i = s.indexOf(':');
@@ -172,7 +172,7 @@ async function runScreen(conn, origin, screen, theme) {
     };
     for (var i = 0; i < screen.ops.length; i++) {
       var op = screen.ops[i], kind = Object.keys(op)[0], a = op[kind];
-      if (!['click', 'type', 'scroll', 'wait', 'reload', 'scrollBy', 'pull', 'swipe', 'touchTap', 'release', 'absentNow', 'waitGone', 'colorScheme', 'key', 'resume', 'back', 'layerDepth'].includes(kind)) throw new InfraError('未知の操作: ' + kind);
+      if (!['click', 'type', 'scroll', 'wait', 'reload', 'scrollBy', 'pull', 'swipe', 'touchTap', 'release', 'absentNow', 'waitGone', 'colorScheme', 'key', 'resume', 'back', 'layerDepth', 'pause'].includes(kind)) throw new InfraError('未知の操作: ' + kind);
       if ((kind === 'scrollBy' || kind === 'pull') && typeof a[0] !== 'number') throw new InfraError(kind + ' の第1引数は数値');
       if (kind === 'waitGone') {
         for (var goneEnd = Date.now() + WAIT_MS; await evalJs(countExpr(a[0], a[1] || null));) {
@@ -205,6 +205,8 @@ async function runScreen(conn, origin, screen, theme) {
         }
         continue;
       }
+      // 遅れて出る部品が「出ない」ことは、その遅れより長く待たないと確かめられない
+      if (kind === 'pause') { await sleep(a[0]); continue; }
       if (kind === 'layerDepth') {
         if (!(await waitDepth('===' + Number(a[0])))) return fail('層の履歴が ' + a[0] + ' 件にならない');
         continue;

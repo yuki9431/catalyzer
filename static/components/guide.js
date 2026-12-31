@@ -37,7 +37,11 @@ function TourLayer({ steps, onClose, onOpenGuide }) {
     var r = el.getBoundingClientRect();
     var fixed = !!el.closest('[data-ui="tabbar"]');
     if (!fixed && (r.top < TOP_ROOM || r.bottom > window.innerHeight * 0.6)) window.scrollBy(0, r.top - TOP_ROOM);
-    function measure() { setLit(litRect(el)); }
+    function measure() {
+      // 再描画で部品が入れ替わることがある
+      if (!el || !el.isConnected) el = findTarget(step.at);
+      setLit(el ? litRect(el) : null);
+    }
     measure();
     window.addEventListener('resize', measure);
     // 読み込みの続きで上の内容が増えると、照らす場所がずれる
@@ -47,7 +51,7 @@ function TourLayer({ steps, onClose, onOpenGuide }) {
   }, [idx]);
   var cardHeight = cardRef.current ? cardRef.current.offsetHeight : 200;
   var above = !!lit && lit.top + lit.height > window.innerHeight - cardHeight - 32;
-  return html`<${Layer} ui="tour" label="この画面の案内" className="tour" onClose=${onClose}>
+  return html`<${Layer} ui="tour" label=${'この画面の案内: ' + steps[0].title} className="tour" onClose=${onClose}>
     ${lit ? html`<div class="tour-light" data-ui="tour-light" aria-hidden="true" style=${{ top: lit.top + 'px', left: lit.left + 'px', width: lit.width + 'px', height: lit.height + 'px' }}></div>` : html`<div class="tour-dim" aria-hidden="true"></div>`}
     <div class=${'tour-card' + (above ? ' above' : '')} data-ui="tour-card" ref=${cardRef}>
       <div aria-live="polite">
@@ -63,7 +67,8 @@ function TourLayer({ steps, onClose, onOpenGuide }) {
   </${Layer}>`;
 }
 
-// その画面の案内をまだ見ていなければ出す。今の画面に無い部品の説明は飛ばし、1つも無ければ次に開いたときに持ち越す
+// その画面の案内をまだ見ていなければ出す。今の画面に無い部品の説明は飛ばし、1つも無ければ次に開いたときに持ち越す。
+// 閉じたら、飛ばした説明も含めてその画面は見たことにする(後から1つだけ出しても唐突なため)
 export function Tour({ view, onOpenGuide }) {
   var ref = useState(null);
   var steps = ref[0], setSteps = ref[1];
