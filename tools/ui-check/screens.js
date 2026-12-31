@@ -550,8 +550,8 @@ export var SCREENS = SCREEN_DEFS.map(function (sc) {
 });
 
 // 検査の項目は配色で結果が変わらないので、全画面はライトだけで撮る。ダークは色を目で見る代表と、配色の切り替えの画面だけ
-export var DARK_SCREENS = ['login', 'analyzing', 'analyze-error', 'mobile-home', 'mobile-home-focus', 'report-overview', 'report-burst', 'report-matchup',
-  'search', 'mobile-search-filter', 'match-detail', 'mobile-match-detail-notes', 'mobile-note-sheet', 'mobile-notes', 'mobile-trophies', 'mobile-trophy-popup',
+export var DARK_SCREENS = ['login', 'analyzing', 'analyze-error', 'mobile-home', 'mobile-home-focus', 'report-overview', 'report-burst', 'report-matchup', 'report-time',
+  'search', 'mobile-search-filter', 'match-detail', 'mobile-match-detail-notes', 'mobile-note-sheet', 'mobile-notes', 'mobile-trophies',
   'mobile-tour-home', 'mobile-guide', 'mobile-more', 'classrecord', 'parts', 'mobile-theme-light', 'mobile-theme-os-switch'];
 
 export function shotsOf(screens) {

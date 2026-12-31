@@ -28,6 +28,8 @@ describe('shotsOf', () => {
   });
 
   it('端末がダークのときの配色の切り替えを確かめる画面は、ダークでも撮る', () => {
-    ['mobile-theme-light', 'mobile-theme-os-switch'].forEach((id) => assert.ok(DARK_SCREENS.includes(id), id));
+    const switching = SCREENS.filter((s) => s.ops.some((o) => o.colorScheme)).map((s) => s.id);
+    assert.ok(switching.length > 0);
+    ['mobile-theme-light', ...switching].forEach((id) => assert.ok(DARK_SCREENS.includes(id), id));
   });
 });

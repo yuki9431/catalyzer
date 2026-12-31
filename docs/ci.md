@@ -19,7 +19,7 @@
 
 ## UI oracle
 
-- **画面確認（UI oracle）**: `make ui-check`（全画面をライトで、代表の画面（`screens.js` の `DARK_SCREENS`）はダークでも、実Chromeで開いて撮影し、console エラーと14px 未満の文字・主要タップ領域の44px 未満・画面内に見えない要素(`inview`)・画面内に見えるべきでない要素(`outview`)・在ってはいけない要素(`absent`)・スクロール中の固定高さ(`fixedMax`)・行が1段に収まるか(`oneRow`)を検出。UI を変えたら必須。画像の比較はしないので、色や余白の崩れは CI が artifact `ui-check-actual` に上げる画像で見る。**ローカルでは実行しない**。画面確認は PR の CI に任せ、失敗したら CI のログと artifact の画像で直す（画面定義を足したら `tools/ui-check/screens.test.js` は test-js で手元でも通す）。Chrome が既定パス(macOS の Google Chrome)に無い場合は `CHROME_PATH` で指定する）
+- **画面確認（UI oracle）**: `make ui-check`（全画面をライトで、代表の画面（`screens.js` の `DARK_SCREENS`。ダークの見た目を変えた画面が無ければ足す）はダークでも、実Chromeで開いて撮影し、console エラーと14px 未満の文字・主要タップ領域の44px 未満・画面内に見えない要素(`inview`)・画面内に見えるべきでない要素(`outview`)・在ってはいけない要素(`absent`)・スクロール中の固定高さ(`fixedMax`)・行が1段に収まるか(`oneRow`)を検出。UI を変えたら必須。画像の比較はしないので、色や余白の崩れは CI が artifact `ui-check-actual` に上げる画像で見る。**ローカルでは実行しない**。画面確認は PR の CI に任せ、失敗したら CI のログと artifact の画像で直す（画面定義を足したら `tools/ui-check/screens.test.js` は test-js で手元でも通す）。Chrome が既定パス(macOS の Google Chrome)に無い場合は `CHROME_PATH` で指定する）
 
 ## コンテナイメージ
 
