@@ -26,6 +26,7 @@ type fakeSite struct {
 	deny403After int    // 詳細ページをこの件数まで返し、以降は 403(0 なら返し続ける)
 	denyPages    string // この param の日別試合一覧で 403 を返す("*" は全日)
 	rankpage     int    // 戦績トップの応答: 0 は通常、403 は拒否、302 はログイン画面へのリダイレクト
+	slowDetail   string // この pi の詳細ページだけ遅らせて返す
 	needCookie   string // 空でなければ、この名前の Cookie が無い戦績トップをログイン画面へ 302 する
 
 	mu       sync.Mutex
@@ -110,6 +111,9 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		f.detailAt = append(f.detailAt, time.Now())
 		denied := f.deny403After > 0 && f.detailed > f.deny403After
 		f.mu.Unlock()
+		if f.slowDetail != "" && r.URL.Query().Get("pi") == f.slowDetail {
+			time.Sleep(150 * time.Millisecond)
+		}
 		if denied {
 			w.WriteHeader(http.StatusForbidden)
 			return
@@ -412,6 +416,50 @@ func TestScraping_BurstZeroThrottlesAll(t *testing.T) {
 	for i := 1; i < len(site.detailAt); i++ {
 		if gap := site.detailAt[i].Sub(site.detailAt[i-1]); gap < delay {
 			t.Errorf("%d件目と%d件目の間隔が %v(待機 %v 未満)", i, i+1, gap, delay)
+		}
+	}
+}
+
+// 詳細ページは並列に取るので、古い試合の応答が遅れることがある。速報に、途中の試合が抜けた並びを渡さない(#408)
+func TestScraping_BatchHasNoGap(t *testing.T) {
+	t.Run("並列", testBatchHasNoGap)
+	t.Run("直列", func(t *testing.T) {
+		t.Setenv("SCRAPER_BURST_COUNT", "0") // 1件ずつ増えるので、同じ分の片方だけの状態を必ず通る
+		testBatchHasNoGap(t)
+	})
+}
+
+func testBatchHasNoGap(t *testing.T) {
+	t.Setenv("SCRAPER_THROTTLE_DELAY_MS", "0")
+	orig := http.DefaultTransport
+	site := &fakeSite{dates: []string{"2026/10/03"}, perPage: 12}
+	for i := 0; i < 12; i++ {
+		site.hours = append(site.hours, fmt.Sprintf("17:%02d", 50-i/2*4)) // 2試合ずつ同じ分
+	}
+	site.slowDetail = "d0-m07" // 古い順で5番目
+	http.DefaultTransport = site
+	t.Cleanup(func() { http.DefaultTransport = orig })
+	jar, _ := cookiejar.New(nil)
+
+	var mu sync.Mutex
+	var batches []model.DatedScores
+	_, _, err := ScrapingWithOption("", "", time.Time{}, ScrapingOption{SavedJar: jar, BatchSize: 1, OnBatchReady: func(s model.DatedScores) {
+		mu.Lock()
+		defer mu.Unlock()
+		batches = append(batches, s)
+	}})
+	if err != nil || len(batches) == 0 {
+		t.Fatalf("速報 %d 回 err=%v", len(batches), err)
+	}
+	want := site.oldestFirstIDs()
+	for _, b := range batches {
+		if len(b)/4%2 != 0 {
+			t.Errorf("速報(%d 試合)が、同じ分の片方だけを含む", len(b)/4)
+		}
+		for i := 0; i < len(b)/4; i++ {
+			if b[i*4].MatchID != want[i] {
+				t.Fatalf("速報(%d 試合)の古い順で %d 番目が抜けている", len(b)/4, i+1)
+			}
 		}
 	}
 }

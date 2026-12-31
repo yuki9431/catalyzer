@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeActionPlan, evaluateGoal, focusSince, focusTargets, isValidGoal, computePeerPlan, splitByGoal } from '../analysis/coach.js';
+import { computeActionPlan, evaluateGoal, focusSince, focusTargets, isValidGoal, computePeerPlan, splitByGoal, missionFor, advanceFocus } from '../analysis/coach.js';
+import { TROPHY_KINDS } from '../lib/trophies.js';
 import { goalPattern, testPattern } from '../analysis/patterns.js';
 
 function makeMatch(overrides) {
@@ -490,13 +491,14 @@ describe('burst-endgame missions', function () {
 });
 
 describe('focusSince', function () {
-  it('最新の試合日時を返す（10戦を超えて貯まった試合も次の10戦に持ち越さない）', function () {
-    var ms = [{ date: '2026/11/01 10:00' }, { date: '2026/11/03 21:30' }, { date: '2026/11/02 12:00' }];
-    assert.equal(focusSince(ms), '2026/11/03 21:30');
+  var NOW = new Date('2026-11-03T21:00:00+09:00');
+  it('挑戦を始めた時刻(JST)を起点にし、まだ取り込んでいない過去の試合を数えない', function () {
+    assert.equal(focusSince([makeMatch({ date: '2026-11-03 19:30' })], NOW), '2026-11-03 21:00');
+    assert.equal(focusSince([], NOW), '2026-11-03 21:00');
+    assert.equal(focusSince(null, NOW), '2026-11-03 21:00');
   });
-  it('試合が無ければ空文字（全試合が対象）', function () {
-    assert.equal(focusSince([]), '');
-    assert.equal(focusSince(null), '');
+  it('端末の時計が遅れていれば、最新の試合を起点にする', function () {
+    assert.equal(focusSince([makeMatch({ date: '2026-11-03 21:30' }), makeMatch({ date: '2026-11-03 20:00' })], NOW), '2026-11-03 21:30');
   });
 });
 
@@ -541,5 +543,66 @@ describe('同階級以上の試合だけの診断', function () {
     var ms = make(true, 4, 0).concat(make(false, 4, 0), make(true, 4, 0, { ms: 'ザク' }), [makeMatch({ date: dateAt(3) })]);
     var count = function (f, sel) { return focusTargets(Object.assign({ since: dateAt(0) }, f), ms, sel).length; };
     assert.deepEqual([count({ peer: true }), count({ peer: true }, 'ザク'), count({}), count({ peer: false }, 'ザク')], [6, 3, 10, 3]);
+  });
+});
+
+describe('missionFor', function () {
+  var ms = Array.from({ length: 20 }, function (_, i) { return makeMatch({ date: dateAt(i), win: i % 2 === 0, dmg_given: i % 2 ? 900 : 1220, dmg_taken: 1000, ex_dmg: 200, bursts: 2, actions: [{ action: 'exbst-f', action_start_sec: 40, action_end_sec: 50 }] }); });
+  it('棚の全種類で、判定できる goal と名前・達成条件を作る', function () {
+    TROPHY_KINDS.forEach(function (k) {
+      var m = missionFor(k.key, ms);
+      assert.ok(m && isValidGoal(m.goal) && m.title && m.condition, k.key);
+      assert.equal(m.goal.key, k.key);
+    });
+    assert.deepEqual(missionFor('dmg_given', ms).goal, { key: 'dmg_given', line: 1200 });
+  });
+  it('勝ち試合が足りず目標の数値を決められない種類は null', function () {
+    assert.deepEqual(['burst_count', 'ex_dmg', 'dmg_taken', 'dmg_given'].map(function (k) { return missionFor(k, []); }), [null, null, null, null]);
+    assert.equal(missionFor('burst', []).title, '1機目で覚醒する');
+    assert.equal(missionFor('deaths', ms), null, '今は出していない種類');
+  });
+  it('診断と同じ種類なら、名前と goal も同じになる', function () {
+    var plan = computeActionPlan(ms.map(function (m, i) { return Object.assign({}, m, { dmg_given: m.win ? 1220 + i * 20 : 900 }); }));
+    assert.ok(plan.actions.length > 0);
+    plan.actions.forEach(function (a) {
+      var m = missionFor(a.key, ms.map(function (x, i) { return Object.assign({}, x, { dmg_given: x.win ? 1220 + i * 20 : 900 }); }));
+      assert.deepEqual([m.goal, m.title, m.condition], [a.goal, a.title, a.condition]);
+    });
+  });
+});
+
+describe('advanceFocus', function () {
+  function focus(over) { return Object.assign({ goal: { key: 'dmg_given', line: 1000 }, title: '与ダメ1000以上を取る', since: dateAt(0), laps: 0 }, over); }
+  // oks は試合ごとの達成。1戦目は dateAt(1)
+  function played(oks, ms) { return oks.map(function (ok, i) { return makeMatch({ date: dateAt(i + 1), ms: ms || 'ザク', dmg_given: ok ? 1200 : 500 }); }); }
+  function lap(n) { return Array.from({ length: 10 }, function (_, i) { return i < n; }); }
+  it('10戦ごとに周を区切り、6戦以上達成した周だけトロフィーにして、残りを次の周に数える', function () {
+    var ms = played(lap(8).concat(lap(5), lap(10), [true, false]));
+    var f = focus(), r = advanceFocus(f, '', ms);
+    assert.deepEqual(r.trophies.map(function (t) { return [t.since, t.completed, t.achieved]; }), [[dateAt(0), dateAt(10), 8], [dateAt(20), dateAt(30), 10]]);
+    assert.deepEqual([r.focus.since, r.focus.laps], [dateAt(30), 3]);
+    assert.equal(evaluateGoal(r.focus.goal, focusTargets(r.focus, ms, ''), 10).marks.length, 2);
+    assert.equal(f.laps, 0, '元の挑戦は書き換えない');
+  });
+  it('進めた後にもう一度見ても、同じ周を数え直さない', function () {
+    var ms = played(lap(8).concat([true])), f = advanceFocus(focus(), '', ms).focus;
+    var again = advanceFocus(f, '', ms);
+    assert.equal(again.focus, f);
+    assert.deepEqual(again.trophies, []);
+  });
+  it('10戦で終わりだった頃の挑戦は、最初の10戦だけを数えて最新の試合から始め直す', function () {
+    var ms = played(lap(8).concat(lap(10), lap(10), [true])), old = focus();
+    delete old.laps;
+    var r = advanceFocus(old, '', ms);
+    assert.deepEqual(r.trophies.map(function (t) { return t.achieved; }), [8]);
+    assert.deepEqual([r.focus.laps, r.focus.since], [1, dateAt(31)]);
+    var running = advanceFocus(old, '', ms.slice(0, 9));
+    assert.equal(running.focus, old, '途中なら今までどおり数え続ける');
+  });
+  it('機体を選んだ挑戦は、その機体の試合だけを数える', function () {
+    var ms = played(lap(10), 'ザク');
+    assert.equal(advanceFocus(focus(), 'ザク', ms).trophies[0].ms, 'ザク');
+    var g = focus();
+    assert.equal(advanceFocus(g, 'ジム', ms).focus, g);
   });
 });

@@ -91,10 +91,10 @@ describe('shell ソース', () => {
     assert.ok(/scrollLocked\(\)\) return;/.test(apply));
   });
 
-  it('MoreView は総合戦歴の行だけを持ち(更新の点なし)、メモは持たない', async () => {
+  it('MoreView は総合戦歴とトロフィーの行を持ち(更新の点なし)、メモは持たない', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../components/shell.js', import.meta.url), 'utf8');
-    assert.match(src, /autoRefresh, refreshWatch, passkey, onClassRecord \}\)/);
+    assert.match(src, /autoRefresh, refreshWatch, passkey, onClassRecord, onTrophies \}\)/);
     assert.ok(!src.includes('classRecordDot'));
     assert.ok(!src.includes("from './notes.js'"));
     assert.ok(!/notesRow|more-notes/.test(src));

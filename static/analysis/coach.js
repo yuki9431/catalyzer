@@ -1,7 +1,8 @@
 // --- 勝率アップミッション: 負け筋の状態とそれ以外の勝率差から、取り組むと勝率が上がりそうな行動を示す ---
 import { groupByEnemy, isPeerMatch, jsWinRate as winRate, jsAvg as avg, jsGetDeathEvents } from './stats.js';
 import { hasTimeline, goalPattern, testPattern } from './patterns.js';
-import { playDay } from '../lib/play-day.js';
+import { nowJst, playDay } from '../lib/play-day.js';
+import { TROPHY_MATCHES, trophyFrom } from '../lib/trophies.js';
 
 var MIN_MATCHES = 10;     // これ未満は診断しない
 var MIN_SIDE = 4;         // 二分した各側の最低試合数
@@ -47,8 +48,62 @@ function candidate(key, bad, good, total, build, weight) {
   c.bad_win_rate = Math.round(badWr);
   c.good_win_rate = Math.round(goodWr);
   if (!c.goal) c.goal = { key: key };
+  Object.assign(c, missionText(c.goal));
   c.gain_wins = bad.length * gap / 100 * (weight || 1);
   return c;
+}
+
+// ミッションの名前と達成条件。goal から決まるので、診断とトロフィーの棚で同じものを使う
+function missionText(goal) {
+  var line = goal.line;
+  switch (goal.key) {
+    case 'fall_order': return goal.avoid === 'first'
+      ? { title: '自分が後落ちする', condition: '相方より先に撃墜されない（撃墜されなかった試合も達成）' }
+      : { title: '自分が先落ちする', condition: '相方より先に撃墜される（自分が撃墜されなかった試合は対象外）' };
+    case 'burst': return { title: '1機目で覚醒する', condition: '1回目の被撃墜より前に覚醒（撃墜されなかった試合も達成）' };
+    case 'consecutive_fall': return { title: '順落ちしない', condition: '自分と相方が15秒以内に続けて撃墜されない（どちらも撃墜されなかった試合は対象外）' };
+    case 'burst_death': return { title: '覚醒中に撃墜されない', condition: '覚醒中に撃墜されない（覚醒しなかった試合は対象外）' };
+    case 'ov_solo': return { title: 'オーバーリミットは覚醒と重ねて使う', condition: 'オーバーリミットを覚醒中に発動する（オーバーリミットを使わなかった試合は対象外）' };
+    case 'last_cost_burst': return { title: '最後のコストで覚醒を使えるようにする', condition: '最後のコスト（次にどちらが落ちても負け）の間に覚醒を使える状態がある（溜まってすぐ落ちたものは除く。入らなかった試合は対象外）' };
+    case 'burst_count': return { title: '覚醒を' + line + '回以上使う', condition: '覚醒' + line + '回以上' };
+    case 'ex_dmg': return { title: 'EXダメ' + line + '以上を取る', condition: 'EXダメ' + line + '以上（覚醒しなかった試合は対象外）' };
+    case 'dmg_taken': return { title: '被ダメを' + line + '以下に抑える', condition: '被ダメ' + line + '以下' };
+    case 'dmg_given': return { title: '与ダメ' + line + '以上を取る', condition: '与ダメ' + line + '以上' };
+    default: return {};
+  }
+}
+
+function hasBurst(m) { return m.bursts > 0; }
+
+// 目標の数値：勝ち試合の中央値。勝ち試合が足りないか、目標にならない値なら null
+var LINE_OF = {
+  burst_count: { of: hasTimeline, value: function (m) { return m.bursts; }, step: 1, min: 1 },
+  ex_dmg: { of: hasBurst, value: function (m) { return m.ex_dmg; }, step: 50, min: 1 },
+  dmg_taken: { value: function (m) { return m.dmg_taken; }, step: 50, min: 0 },
+  dmg_given: { value: function (m) { return m.dmg_given; }, step: 50, min: 0 },
+};
+function goalLine(key, ms) {
+  var d = LINE_OF[key];
+  var wins = ms.filter(function (m) { return m.win && (!d.of || d.of(m)); });
+  if (wins.length < MIN_SIDE) return null;
+  var line = roundTo(median(wins.map(d.value)), d.step);
+  return line < d.min ? null : line;
+}
+
+function worseFall(first, second) { return winRate(first) < winRate(second) ? 'first' : 'second'; }
+
+// トロフィーの棚から挑戦するときのミッション {goal, title, condition}。勝率差が無くても作る。目標の数値を決められないか、今は出していない種類なら null
+export function missionFor(key, matches) {
+  var goal = { key: key };
+  if (key === 'fall_order') {
+    var first = matches.filter(isBad('fall_first')), second = matches.filter(isBad('fall_second'));
+    goal.avoid = first.length && second.length ? worseFall(first, second) : 'first';
+  } else if (LINE_OF[key]) {
+    goal.line = goalLine(key, matches);
+    if (goal.line === null) return null;
+  }
+  var text = missionText(goal);
+  return text.title ? Object.assign({ goal: goal }, text) : null;
 }
 
 // 相方より先に撃墜されたか／後に撃墜されたか：勝率の低い方を避ける
@@ -56,17 +111,13 @@ function fallOrderCandidate(ms) {
   var first = ms.filter(isBad('fall_first')), second = ms.filter(isBad('fall_second'));
   var total = first.length + second.length;
   if (!total) return null;
-  var firstWorse = winRate(first) < winRate(second);
+  var firstWorse = worseFall(first, second) === 'first';
   var bad = firstWorse ? first : second, good = firstWorse ? second : first;
   return candidate('fall_order', bad, good, total, function (s) {
     return firstWorse ? {
-      title: '自分が後落ちする',
-      condition: '相方より先に撃墜されない（撃墜されなかった試合も達成）',
       detail: '相方より先に撃墜された試合は' + s.count + '（勝率' + s.badWr + '%）。相方より後の試合は勝率' + s.goodWr + '%',
       goal: { key: 'fall_order', avoid: 'first' },
     } : {
-      title: '自分が先落ちする',
-      condition: '相方より先に撃墜される（自分が撃墜されなかった試合は対象外）',
       detail: '相方より後に撃墜された試合は' + s.count + '（勝率' + s.badWr + '%）。相方より先の試合は勝率' + s.goodWr + '%',
       goal: { key: 'fall_order', avoid: 'second' },
     };
@@ -78,8 +129,6 @@ function burstCandidate(ms) {
   var valid = ms.filter(function (m) { return jsGetDeathEvents(m.actions).length > 0; });
   return candidate('burst', valid.filter(isBad('burst')), valid.filter(isGood('burst')), valid.length, function (s) {
     return {
-      title: '1機目で覚醒する',
-      condition: '1回目の被撃墜より前に覚醒（撃墜されなかった試合も達成）',
       detail: '覚醒を使う前に撃墜された試合は' + s.count + '（勝率' + s.badWr + '%）。撃墜される前に覚醒を使えた試合は勝率' + s.goodWr + '%',
     };
   });
@@ -90,8 +139,6 @@ function consecutiveFallCandidate(ms) {
   var valid = ms.filter(notNull('consecutive_fall'));
   return candidate('consecutive_fall', valid.filter(isBad('consecutive_fall')), valid.filter(isGood('consecutive_fall')), valid.length, function (s) {
     return {
-      title: '順落ちしない',
-      condition: '自分と相方が15秒以内に続けて撃墜されない（どちらも撃墜されなかった試合は対象外）',
       detail: '順落ちした試合は' + s.count + '（勝率' + s.badWr + '%）。順落ちしなかった試合は勝率' + s.goodWr + '%',
     };
   });
@@ -102,8 +149,6 @@ function burstDeathCandidate(ms) {
   var valid = ms.filter(notNull('burst_death'));
   return candidate('burst_death', valid.filter(isBad('burst_death')), valid.filter(isGood('burst_death')), valid.length, function (s) {
     return {
-      title: '覚醒中に撃墜されない',
-      condition: '覚醒中に撃墜されない（覚醒しなかった試合は対象外）',
       detail: '覚醒中に撃墜された試合は' + s.count + '（勝率' + s.badWr + '%）。覚醒中に撃墜されなかった試合は勝率' + s.goodWr + '%',
     };
   });
@@ -114,8 +159,6 @@ function ovSoloCandidate(ms) {
   var valid = ms.filter(notNull('ov_solo'));
   return candidate('ov_solo', valid.filter(isBad('ov_solo')), valid.filter(isGood('ov_solo')), valid.length, function (s) {
     return {
-      title: 'オーバーリミットは覚醒と重ねて使う',
-      condition: 'オーバーリミットを覚醒中に発動する（オーバーリミットを使わなかった試合は対象外）',
       detail: '覚醒と重ねずにオーバーリミットを使った試合は' + s.count + '（勝率' + s.badWr + '%）。重ねた試合は勝率' + s.goodWr + '%',
     };
   });
@@ -126,8 +169,6 @@ function lastCostBurstCandidate(ms) {
   var valid = ms.filter(notNull('last_cost_burst'));
   return candidate('last_cost_burst', valid.filter(isBad('last_cost_burst')), valid.filter(isGood('last_cost_burst')), valid.length, function (s) {
     return {
-      title: '最後のコストで覚醒を使えるようにする',
-      condition: '最後のコスト（次にどちらが落ちても負け）の間に覚醒を使える状態がある（溜まってすぐ落ちたものは除く。入らなかった試合は対象外）',
       detail: '最後のコストの間に覚醒が無かった試合は' + s.count + '（勝率' + s.badWr + '%）。覚醒があった試合は勝率' + s.goodWr + '%',
     };
   });
@@ -136,15 +177,11 @@ function lastCostBurstCandidate(ms) {
 // 覚醒回数：勝ち試合の中央値を目標回数にする
 function burstCountCandidate(ms) {
   var valid = ms.filter(hasTimeline);
-  var wins = valid.filter(function (m) { return m.win; });
-  if (wins.length < MIN_SIDE) return null;
-  var line = Math.round(median(wins.map(function (m) { return m.bursts; })));
-  if (line < 1) return null;
+  var line = goalLine('burst_count', ms);
+  if (line === null) return null;
   return candidate('burst_count', valid.filter(isBad('burst_count', line)),
     valid.filter(isGood('burst_count', line)), valid.length, function (s) {
       return {
-        title: '覚醒を' + line + '回以上使う',
-        condition: '覚醒' + line + '回以上',
         detail: '覚醒' + line + '回未満の試合は' + s.count + '（勝率' + s.badWr + '%）。' + line + '回以上の試合は勝率' + s.goodWr + '%',
         goal: { key: 'burst_count', line: line },
       };
@@ -153,16 +190,12 @@ function burstCountCandidate(ms) {
 
 // EXダメ（覚醒中の与ダメ）：覚醒した試合のうち勝ち試合の中央値を目標ラインにする
 function exDmgCandidate(ms) {
-  var valid = ms.filter(function (m) { return m.bursts > 0; });
-  var wins = valid.filter(function (m) { return m.win; });
-  if (wins.length < MIN_SIDE) return null;
-  var line = roundTo(median(wins.map(function (m) { return m.ex_dmg; })), 50);
-  if (line <= 0) return null;
+  var valid = ms.filter(hasBurst);
+  var line = goalLine('ex_dmg', ms);
+  if (line === null) return null;
   return candidate('ex_dmg', valid.filter(isBad('ex_dmg', line)),
     valid.filter(isGood('ex_dmg', line)), valid.length, function (s) {
       return {
-        title: 'EXダメ' + line + '以上を取る',
-        condition: 'EXダメ' + line + '以上（覚醒しなかった試合は対象外）',
         detail: '覚醒した試合のうちEXダメ' + line + '未満は' + s.count + '（勝率' + s.badWr + '%）。' + line + '以上の試合は勝率' + s.goodWr + '%',
         goal: { key: 'ex_dmg', line: line },
       };
@@ -171,14 +204,11 @@ function exDmgCandidate(ms) {
 
 // 被ダメ：勝ち試合の中央値を目標ラインにする
 function dmgTakenCandidate(ms) {
-  var wins = ms.filter(function (m) { return m.win; });
-  if (wins.length < MIN_SIDE) return null;
-  var line = roundTo(median(wins.map(function (m) { return m.dmg_taken; })), 50);
+  var line = goalLine('dmg_taken', ms);
+  if (line === null) return null;
   return candidate('dmg_taken', ms.filter(isBad('dmg_taken', line)),
     ms.filter(isGood('dmg_taken', line)), ms.length, function (s) {
       return {
-        title: '被ダメを' + line + '以下に抑える',
-        condition: '被ダメ' + line + '以下',
         detail: '被ダメ' + line + '超の試合は' + s.count + '（勝率' + s.badWr + '%）。' + line + '以下の試合は勝率' + s.goodWr + '%',
         goal: { key: 'dmg_taken', line: line },
       };
@@ -187,14 +217,11 @@ function dmgTakenCandidate(ms) {
 
 // 与ダメ：勝ち試合の中央値を目標ラインにする
 function dmgGivenCandidate(ms) {
-  var wins = ms.filter(function (m) { return m.win; });
-  if (wins.length < MIN_SIDE) return null;
-  var line = roundTo(median(wins.map(function (m) { return m.dmg_given; })), 50);
+  var line = goalLine('dmg_given', ms);
+  if (line === null) return null;
   return candidate('dmg_given', ms.filter(isBad('dmg_given', line)),
     ms.filter(isGood('dmg_given', line)), ms.length, function (s) {
       return {
-        title: '与ダメ' + line + '以上を取る',
-        condition: '与ダメ' + line + '以上',
         detail: '与ダメ' + line + '未満の試合は' + s.count + '（勝率' + s.badWr + '%）。' + line + '以上の試合は勝率' + s.goodWr + '%',
         goal: { key: 'dmg_given', line: line },
       };
@@ -345,14 +372,34 @@ export function focusTargets(focus, matches, selectedMs) {
   });
 }
 
+// 終わった周を数え、挑戦を今の周まで進める。{ focus(進めた挑戦。終わった周が無ければ元のまま), trophies(終わった周の分) }。
+// 進めた since を保存するので、後から試合が増えても終わった周の区切りは変わらない。
+// laps の無い挑戦は10戦で終わりだった頃のもの。たまった試合を全部周に数えないよう、最初の10戦だけを数えて今から始め直す
+export function advanceFocus(focus, ms, matches) {
+  var marks = evaluateGoal(focus.goal, focusTargets(focus, matches, ms)).marks;
+  var next = focus, trophies = [];
+  var old = focus.laps === undefined;
+  if (old) marks = marks.slice(0, TROPHY_MATCHES);
+  for (var i = 0; i + TROPHY_MATCHES <= marks.length; i += TROPHY_MATCHES) {
+    var lap = marks.slice(i, i + TROPHY_MATCHES);
+    var achieved = lap.filter(function (x) { return x.ok; }).length, until = lap[TROPHY_MATCHES - 1].date;
+    var t = trophyFrom(next, ms, { marks: lap, achieved: achieved });
+    if (t) trophies.push(t);
+    next = Object.assign({}, next, { since: until, laps: (next.laps || 0) + 1 });
+  }
+  if (old && next !== focus) next.since = matches.reduce(function (d, m) { return m.date > d ? m.date : d; }, next.since);
+  return { focus: next, trophies: trophies };
+}
+
 // 保存値などから復元した goal が判定に必要な項目を備えているか
 export function isValidGoal(goal) {
   return goalPattern(goal) !== null;
 }
 
-// ミッションの判定の起点。挑戦開始・続行の時点の最新試合より後だけを数え、貯まった試合を持ち越さない
-export function focusSince(matches) {
-  var since = '';
+// ミッションの判定の起点。最新試合より後で、かつ挑戦を始めた時刻より後の試合だけを数える。
+// 最新試合だけを見ると、遊び終えてまだ取り込んでいない試合で達成できてしまう
+export function focusSince(matches, now) {
+  var since = nowJst(now);
   (matches || []).forEach(function (m) { if (m.date > since) since = m.date; });
   return since;
 }

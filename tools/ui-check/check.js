@@ -13,7 +13,7 @@ var CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Content
 var TOTAL_TIMEOUT = Number(process.env.UI_CHECK_TIMEOUT_MS) || 300000;
 var WAIT_MS = 10000, NAV_MS = 15000, MAX_PX = 16384;
 var ONLY = process.argv.slice(2);
-var START_URL = { login: '/', 'login-passkey': '/__preview/passkey-login', report: '/__preview/', 'report-passkey': '/__preview/?session=valid&passkey=registered', 'report-session': '/__preview/?session=1', 'report-session-valid': '/__preview/?session=valid', 'report-session-partial': '/__preview/?session=valid&reanalyze=partial', 'report-session-empty-error': '/__preview/?session=valid&reanalyze=error&empty=1', 'report-session-empty-busy': '/__preview/?session=valid&reanalyze=busy&empty=1', 'report-session-scraping': '/__preview/?session=valid&reanalyze=scraping', 'report-session-empty-refreshing': '/__preview/?session=valid&reanalyze=busy&refreshing=1&empty=db', 'report-refreshing': '/__preview/?session=valid&refreshing=1', 'report-session-pins0': '/__preview/?session=valid&pins=0', 'report-session-pins3': '/__preview/?session=valid&pins=3', 'report-today-3': '/__preview/?today=3', 'report-today-12': '/__preview/?today=12', 'report-focus': '/__preview/?focus=8', 'report-focus-peer': '/__preview/?focus=50&peer=1', 'report-seen': '/__preview/?seen=50', 'report-legacy': '/__preview/?legacy=1', 'report-timeup': '/__preview/?timeup=1', parts: '/__preview/parts.html' };
+var START_URL = { login: '/', 'login-passkey': '/__preview/passkey-login', report: '/__preview/', 'report-passkey': '/__preview/?session=valid&passkey=registered', 'report-session': '/__preview/?session=1', 'report-session-valid': '/__preview/?session=valid', 'report-session-partial': '/__preview/?session=valid&reanalyze=partial', 'report-session-empty-error': '/__preview/?session=valid&reanalyze=error&empty=1', 'report-session-empty-busy': '/__preview/?session=valid&reanalyze=busy&empty=1', 'report-session-scraping': '/__preview/?session=valid&reanalyze=scraping', 'report-session-empty-refreshing': '/__preview/?session=valid&reanalyze=busy&refreshing=1&empty=db', 'report-refreshing': '/__preview/?session=valid&refreshing=1', 'report-session-pins0': '/__preview/?session=valid&pins=0', 'report-session-pins3': '/__preview/?session=valid&pins=3', 'report-today-3': '/__preview/?today=3', 'report-today-12': '/__preview/?today=12', 'report-focus': '/__preview/?focus=8', 'report-focus-peer': '/__preview/?focus=50&peer=1', 'report-seen': '/__preview/?seen=50', 'report-legacy': '/__preview/?legacy=1', 'report-timeup': '/__preview/?timeup=1', parts: '/__preview/parts.html', 'report-focus-failed': '/__preview/?focus=14&line=14500', 'report-focus-done': '/__preview/?focus=14&session=valid', 'report-focus-many': '/__preview/?focus=50', 'report-focus-gold': '/__preview/?focus=14&line=1', 'report-focus-bronze': '/__preview/?focus=14&line=13500' };
 var INJECT = {};
 (process.env.UI_CHECK_INJECT || '').split('\n').filter(Boolean).forEach(function (s) {
   var i = s.indexOf(':');
@@ -139,7 +139,9 @@ async function runScreen(conn, origin, screen, theme) {
     }
     await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Tokyo' });
     await send('Emulation.setLocaleOverride', { locale: 'ja-JP' });
-    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    // 動き続ける演出があると撮影が安定しないので、動きを減らす設定で撮る画面がある
+    var motion = screen.reducedMotion ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : [];
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }].concat(motion) });
 
     if (!START_URL[screen.start]) throw new InfraError('未知の start: ' + screen.start);
     var loaded = new Promise(function (resolve, reject) {

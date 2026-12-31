@@ -100,6 +100,11 @@ export function createServer() {
       });
     }
     if (p === '/auto-refresh/touch' && req.method === 'POST') return json(res, 200, { enabled: false, status: 'off', refreshing: refreshing });
+    if (p === '/trophies') {
+      if (!get) return json(res, 200, { ok: true });
+      var signedIn = /(?:^|;\s*)preview_session=valid(?:;|$)/.test(req.headers.cookie || '');
+      return json(res, 200, { user_key: fx.USER_KEY, trophies: signedIn ? fx.trophies() : [] });
+    }
     if (p === '/notes' || p.startsWith('/notes/')) {
       var noteId = p.startsWith('/notes/') ? p.slice('/notes/'.length) : null;
       if (get && !noteId) {

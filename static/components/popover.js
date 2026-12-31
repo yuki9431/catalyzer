@@ -132,7 +132,7 @@ var openLayerHistory = typeof window === 'undefined' ? null : createLayerHistory
 });
 
 // 全画面の層。onClose が false を返すと、戻る操作でも開いたままにする。一覧はマウントしたまま背面に残し、背面スクロールは body・html の overflow で止める。
-export function Layer({ ui, label, head, foot, footUi, onClose, children }) {
+export function Layer({ ui, label, className, head, foot, footUi, onClose, children }) {
   var ref = useRef(null);
   var tokenRef = useRef(null);
   var closeRef = useRef(onClose);
@@ -165,8 +165,8 @@ export function Layer({ ui, label, head, foot, footUi, onClose, children }) {
       if (back && back.focus) back.focus({ preventScroll: true });
     };
   }, []);
-  return html`<div class="search-layer" data-ui=${ui} role="dialog" aria-modal="true" aria-label=${label} tabindex="-1" ref=${ref}>
-    <div class="search-layer-head">${head}</div>
+  return html`<div class=${'search-layer' + (className ? ' ' + className : '')} data-ui=${ui} role="dialog" aria-modal="true" aria-label=${label} tabindex="-1" ref=${ref}>
+    ${head && html`<div class="search-layer-head">${head}</div>`}
     <div class="search-layer-body">${children}</div>
     ${foot && html`<div class="search-layer-foot" data-ui=${footUi}>${foot}</div>`}
   </div>`;

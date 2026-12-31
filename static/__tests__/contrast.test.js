@@ -6,7 +6,8 @@ const css = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8
 const TOKEN_RE = /^\s*(--[a-z0-9-]+):\s*(.+?);\s*$/gm;
 const parse = (block) => Object.fromEntries([...block.matchAll(TOKEN_RE)].map((m) => [m[1], m[2]]));
 const darkBlock = css.slice(css.indexOf(':root {'), css.indexOf('}'));
-const lightBlock = css.slice(css.indexOf(':root[data-theme="light"] {'));
+const blockOf = (head) => css.slice(css.indexOf(head), css.indexOf('\n}', css.indexOf(head)));
+const lightBlock = blockOf(':root[data-theme="light"] {');
 const dark = parse(darkBlock);
 const light = { ...dark, ...parse(lightBlock) };
 
@@ -120,6 +121,11 @@ describe('contrast', () => {
     assert.deepStrictEqual(failures(light), []);
   });
 
+  it('獲得の画面はライトでもダークと同じ値を使う', () => {
+    const popup = parse(blockOf(':root[data-theme="light"] .trophy-popup {'));
+    assert.ok(Object.keys(popup).length > 15);
+    Object.keys(popup).forEach((n) => assert.strictEqual(popup[n], dark[n], n));
+  });
   it('ライトのブロックは定義済みの名前だけを上書きし color-scheme: light を持つ', () => {
     const names = Object.keys(parse(lightBlock));
     assert.deepStrictEqual(names.filter((n) => !(n in dark)), []);
