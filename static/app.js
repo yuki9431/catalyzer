@@ -23,10 +23,10 @@ if (STANDALONE) document.documentElement.setAttribute('data-standalone', '');
 // --- Constants ---
 var STATUS_MESSAGES = {
   pending: '準備中...',
-  refreshing: '最新データを取得中...',
-  scraping: '戦績を取得中...（数分かかります）',
+  refreshing: '最新の試合を取り込み中...',
+  scraping: '戦績を取り込み中...（数分かかります）',
   analyzing: '分析中...',
-  rebuilding: 'データを再取得中...',
+  rebuilding: '試合データを取得し直しています...',
   done: '完了',
   error: 'エラーが発生しました',
 };
@@ -113,7 +113,7 @@ var REANALYZE_ACTION = { label: '再分析', onClick: reAnalyze };
 
 // 403 で途中保存になったことを伝える
 function showPartialNotice() {
-  showNotice('warn', 'ガンダムモバイルからアクセスが制限されたため、一部のデータのみで分析しています。時間をおいて再度実行すると続きから取得します。', REANALYZE_ACTION);
+  showNotice('warn', 'ガンダムモバイルからアクセスが制限されたため、一部のデータのみで分析しています。時間をおいて再度実行すると続きから取り込みます。', REANALYZE_ACTION);
 }
 
 // ジョブのエラー。busy(自動更新で取得中)は 409 と同じく案内として info で出す
@@ -175,7 +175,7 @@ async function takePrelim(jobId, s, st, loggedOut) {
 function reAnalyze() {
   if (analysisBusy()) return;
   // 通知の中の「再分析」は無効にできないので、押されたら理由を出す
-  if (refreshWatch.active()) { showNotice('info', '最新の試合を取得中です。終わると再分析できます。', null, 'refreshing'); return; }
+  if (refreshWatch.active()) { showNotice('info', '最新の試合を取り込み中です。終わると再分析できます。', null, 'refreshing'); return; }
   // セッション保持中はパスワード不要で再分析
   if (localStorage.getItem('catalyzer_has_session')) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -273,7 +273,7 @@ async function reanalyzeWithSession(auto) {
       // 再読み込みでの自動起動が lease 中の409になったときは、エラーにせず事実だけ短く出す(レポートが無ければ案内と次の操作を出す)
       if (auto && usedCache && res.status === 409) {
         busyNotice = true;
-        var busyText = statusText.textContent = '最新の試合を取得中のため、再分析は後で行えます';
+        var busyText = statusText.textContent = '最新の試合を取り込み中のため、再分析は後で行えます';
         // 4秒の間に始まった分析の表示は消さない(分析は始めに文言を書き換える)
         setTimeout(function () { if (statusText.textContent === busyText) status.style.display = 'none'; }, 4000);
         return;
@@ -581,7 +581,7 @@ async function rebuildCache() {
   if (loggedOut()) return;
   if (rebuilt === null) { if (localStorage.getItem('catalyzer_user_key')) showRebuildError('分析が終わってから実行してください。'); }
   else if (rebuilt === 'unauthorized') showRebuildError('ログイン状態を保持していないため取得し直せません。再分析してください。');
-  else if (!rebuilt) showRebuildError('試合データの再取得に失敗しました。時間をおいて再度お試しください。');
+  else if (!rebuilt) showRebuildError('試合データを取得し直せませんでした。時間をおいて再度お試しください。');
 }
 
 function showRebuildError(message) {

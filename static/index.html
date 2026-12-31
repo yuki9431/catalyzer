@@ -58,7 +58,7 @@
           <summary>保持すると何が保存されますか</summary>
           <ul>
             <li>ログイン情報（セッション）を暗号化してサーバーに保存します。パスワードは保存しません。</li>
-            <li>次回からパスワードを入力せずに最新の戦績を取得できます。</li>
+            <li>次回からパスワードを入力せずに最新の戦績を取り込めます。</li>
             <li>30日間開かないと期限が切れ、再ログインが必要です。「その他」のログアウトでいつでも削除できます。</li>
           </ul>
         </details>
@@ -80,14 +80,14 @@
         </details>
       </div>
       <button type="submit" id="analyzeBtn">分析を始める</button>
-      <p class="note">公式サイトから直近30日分の戦績を取得して分析します。初回は全データを取得するため5〜10分ほどかかりますが、2回目以降は前回からの差分のみ取得するため短時間で完了します。</p>
+      <p class="note">ガンダムモバイルから直近30日分の戦績を取り込んで分析します。初回は全部を取り込むため5〜10分ほどかかりますが、2回目からは前の取り込みからの差分だけなので、短い時間で終わります。</p>
     </form>
 
     <div class="status" id="status" style="display:none;">
       <span class="spinner"></span>
       <span id="statusText">準備中...</span>
       <div class="progress-wrap" id="progressWrap" style="display:none;">
-        <div class="progress-bar" id="progressBar" role="progressbar" aria-label="取得の進み具合" aria-valuemin="0" aria-valuemax="100"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="progress-bar" id="progressBar" role="progressbar" aria-label="取り込みの進み具合" aria-valuemin="0" aria-valuemax="100"><div class="progress-fill" id="progressFill"></div></div>
         <div class="progress-label"><span id="progressPct"></span><span id="progressCount"></span></div>
       </div>
       <div id="statusSteps"></div>

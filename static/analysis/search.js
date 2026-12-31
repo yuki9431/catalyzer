@@ -11,11 +11,11 @@ import { findPattern, goalPattern, testPattern, patternLabel } from './patterns.
 // 並べ替えの選択肢。key はソート対象のフィールド。並び順（昇順/降順）はUI側のトグルで制御する。
 export var SORT_OPTIONS = [
   { key: 'date', label: '日付' },
-  { key: 'dmg_given', label: '与ダメージ' },
-  { key: 'dmg_taken', label: '被ダメージ' },
+  { key: 'dmg_given', label: '与ダメ' },
+  { key: 'dmg_taken', label: '被ダメ' },
   { key: 'kills', label: '撃墜数' },
   { key: 'deaths', label: '被撃墜数' },
-  { key: 'ex_dmg', label: 'EXダメージ' },
+  { key: 'ex_dmg', label: 'EXダメ' },
   { key: 'score', label: 'スコア' },
 ];
 
@@ -31,7 +31,7 @@ export function emptyFilters() {
     enemyMsMode: 'or',       // 'and'=相手編成に全部いる / 'or'=どれかいる
     playerName: '',          // 相方・敵プレイヤー名の部分一致（曖昧検索）
     playerNameScope: 'both',  // 'both' | 'ally'(相方のみ) | 'enemy'(相手のみ)
-    myTagList: [],           // 味方タッグ名（複数選択・OR）
+    myTagList: [],           // 相方タッグ名（複数選択・OR）
     enemyTagName: '',        // 敵陣タッグ名の部分一致（曖昧検索）
     result: 'all',           // 'all' | 'win' | 'loss'
     mode: 'all',             // 'all' | 'shuffle' | 'fixed'（形式不明の試合は 'all' のときだけ出る）
@@ -371,8 +371,8 @@ function listLabel(list) {
 }
 
 var RANGE_LABELS = [
-  ['dmgGiven', '与ダメージ'], ['dmgTaken', '被ダメージ'], ['kills', '撃墜数'], ['deaths', '被撃墜数'],
-  ['score', 'スコア'], ['exDmg', 'EXダメージ'], ['bursts', '覚醒回数'],
+  ['dmgGiven', '与ダメ'], ['dmgTaken', '被ダメ'], ['kills', '撃墜数'], ['deaths', '被撃墜数'],
+  ['score', 'スコア'], ['exDmg', 'EXダメ'], ['bursts', '覚醒回数'],
 ];
 
 // 時刻を指定した日付指定か。日単位で表示すると件数とずれて見えるので、タグとシートは時刻まで出す
@@ -412,7 +412,7 @@ export function appliedFilterLabels(filters) {
   else if (f.dateFrom && f.dateTo) out.push('日付: ' + f.dateFrom + '〜' + f.dateTo);
   else if (f.dateFrom) out.push('日付: ' + f.dateFrom + '以降');
   else if (f.dateTo) out.push('日付: ' + f.dateTo + '以前');
-  if (list('myTagList').length) out.push('味方タッグ: ' + listLabel(list('myTagList')));
+  if (list('myTagList').length) out.push('相方タッグ: ' + listLabel(list('myTagList')));
   var enemyTag = String(f.enemyTagName || '').trim();
   if (enemyTag) out.push('相手タッグ: ' + enemyTag);
   if (list('myCostList').length) out.push('自機コスト: ' + listLabel(list('myCostList')));
@@ -448,7 +448,7 @@ export function sortDirLabel(key, desc) {
   return desc ? '大きい順' : '小さい順';
 }
 
-// 並べ替えトリガー用の文言（例: 与ダメージが大きい順）。未知 key は先頭（日付）。
+// 並べ替えトリガー用の文言（例: 与ダメが大きい順）。未知 key は先頭（日付）。
 export function sortLabel(key, desc) {
   var opt = SORT_OPTIONS.filter(function (o) { return o.key === key; })[0] || SORT_OPTIONS[0];
   return opt.label + 'が' + sortDirLabel(opt.key, desc);

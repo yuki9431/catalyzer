@@ -9,7 +9,7 @@
 ## 分析機能
 
 ### 総合
-- 勝率・与被ダメ比・K/D比・EXダメージなどをタブごとの要約と行リストで見られるレポート
+- 勝率・与被ダメ比・K/D比・EXダメなどをタブごとの要約と行リストで見られるレポート
 - 勝利時/敗北時の傾向比較（レーダーチャート）
 - 機体別の勝率比較（全国平均と比較）
 - 各分析の要点（時間帯・曜日・シーズン・覚醒・先落ち/後落ちなどの数値比較）
@@ -165,6 +165,7 @@
 │   │   ├── userkey.test.js        # userkey.js テスト
 │   │   ├── notes.test.js          # lib/notes.js テスト
 │   │   ├── guide.test.js          # 使い方ガイドのテスト
+│   │   ├── wording.test.js        # 画面の言葉が docs/wording.md の決まりに沿うかの静的検査
 │   │   ├── trophies.test.js       # lib/trophies.js テスト
 │   │   ├── passkey.test.js        # lib/passkey.js テスト
 │   │   ├── text.test.js           # lib/text.js テスト
@@ -195,6 +196,7 @@
 ├── docs/
 │   ├── code-map.md                # ファイルごとの役割と制約・分析の流れ・エンドポイント一覧
 │   ├── ci.md                      # CI/CD・UI oracle・コンテナイメージ
+│   ├── wording.md                 # 画面の言葉の決まり
 │   ├── tech-notes.md              # スクレイピング・自動更新・セッションの詳細
 │   └── design/                    # 設計書
 ├── .claude/skills/verify/         # 変更を起動して確かめる手順（Claude Code の skill）

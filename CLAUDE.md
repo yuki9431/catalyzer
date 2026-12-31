@@ -9,6 +9,7 @@ EXVS2IB の戦績分析 Web アプリ。Go（標準 `net/http`）のサーバー
 - `docs/code-map.md` — ファイルごとの役割と制約、分析の流れ、エンドポイント一覧。**既存ファイルを変更する前に、そのファイルか親ディレクトリの行を必ず読む**
 - `docs/ci.md` — ワークフロー・デプロイ・Renovate・UI oracle・コンテナイメージの固定
 - `docs/tech-notes.md` — スクレイピングの調整値・速報・自動更新・セッション・試合の一意キー
+- `docs/wording.md` — 画面の言葉の決まり。**画面・通知の文言を足す・変える前に必ず読む**
 - `infra/README.md` — OpenTofu とシークレットの手順 / `docs/design/` — 設計書
 
 ## 検証コマンド（oracle）

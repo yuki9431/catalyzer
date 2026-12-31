@@ -141,7 +141,7 @@ export function ActionPlanPanel({ plan, peerOnly, onPeerOnly, selectedMs, modeFi
       return html`<li>
         <div class="action-title">${a.title}<span class=${'action-impact ' + a.level}>影響度 ${IMPACT_LABEL[a.level]}</span></div>
         <div class="action-detail">${a.detail}</div>
-        ${a.small_gap_lower && html`<div class="action-detail" data-ui="mission-same-gap"><strong>階級が下の相手だと、ほとんど差が出ない癖</strong>（階級が下の相手で判定できた${a.small_gap_lower.matches}戦: 達成できなかった時の勝率${a.small_gap_lower.bad_win_rate}%、達成した時${a.small_gap_lower.good_win_rate}%）</div>`}
+        ${a.small_gap_lower && html`<div class="action-detail" data-ui="mission-same-gap"><strong>階級が下の相手だと、ほとんど差が出ない癖</strong>（階級が下の相手で判定できた${a.small_gap_lower.matches}戦: 失敗した試合の勝率${a.small_gap_lower.bad_win_rate}%、達成した試合${a.small_gap_lower.good_win_rate}%）</div>`}
         <${WinRateGain} from=${a.win_rate_from} to=${a.win_rate_to} />
         ${a.unachieved > 0 && html`<${MatchesLink} ui="mission-matches" label="失敗した試合一覧" count=${a.unachieved} onClick=${function () { onShowMatches({ goal: a.goal, peer: peerOnly }); }} />`}
         ${userKey && html`<button class="focus-btn" onClick=${function () { choose(a); }}>このミッションに挑戦</button>`}

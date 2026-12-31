@@ -228,7 +228,7 @@ func Run(j *Job, username, password string, on403 ...On403Func) {
 	log.Printf("[INFO] Scraping for user (hash: %s)", j.UserKey)
 	onProgress := func(current, total int) {
 		jobsMu.Lock()
-		j.Message = "戦歴データを取得中"
+		j.Message = "戦績を取り込み中"
 		j.Progress = current
 		if total > j.ProgressTotal {
 			j.ProgressTotal = total
@@ -534,7 +534,7 @@ func scrapeErrorMessage(err error, usingSession bool) string {
 	case errors.Is(err, scraper.ErrServerError):
 		return "ガンダムモバイルのサーバーでエラーが発生しています。しばらく時間をおいてから再度お試しください。"
 	default:
-		return "データの取得に失敗しました。時間をおいて再度お試しいただき、解決しない場合は開発者までお問い合わせください。"
+		return "戦績を取り込めませんでした。時間をおいて再度お試しいただき、解決しない場合は開発者までお問い合わせください。"
 	}
 }
 
