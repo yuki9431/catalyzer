@@ -90,7 +90,7 @@ func AddTrophy(ctx context.Context, userKey string, t model.Trophy, maxPerKind i
 			return fmt.Errorf("get trophies: %w", err)
 		}
 		if err == nil {
-			if err := snap.DataTo(&d); err != nil {
+			if err = snap.DataTo(&d); err != nil {
 				return fmt.Errorf("parse trophies: %w", err)
 			}
 		}

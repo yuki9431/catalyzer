@@ -1,7 +1,7 @@
 import { describe, it, afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { TROPHY_KEY, STAR_STEPS, TROPHY_KINDS, createTrophyStore, loadTrophies, mergeTrophies, queueNews, rankOf, saveTrophies, starsOf, trophyFrom, trophyNews, trophyShelf, unsavedTrophies } from '../lib/trophies.js';
+import { TROPHY_KEY, STAR_STEPS, TROPHY_KINDS, createTrophyStore, loadTrophies, mergeTrophies, rankOf, saveTrophies, starsOf, trophyFrom, trophyNews, trophyShelf, unsavedTrophies } from '../lib/trophies.js';
 
 function trophy(over) { return Object.assign({ title: '与ダメ1200以上を取る', goal_key: 'dmg_given', ms: '', since: '2026-10-01 20:00', completed: '2026-10-02 21:00', achieved: 8 }, over); }
 function result(n, achieved) {
@@ -45,24 +45,13 @@ describe('トロフィーの一覧', function () {
     assert.deepEqual(starsOf(items(1, 1, 0)), { stars: 1, left: 15, ratio: 0 });
     assert.deepEqual(starsOf(items(66, 1, 0)), { stars: STAR_STEPS.length, left: 0, ratio: 1 });
   });
-  it('獲得の知らせは、★・昇格・初めてを分け、続けて獲得した分を1件にまとめる', function () {
-    var other = trophy({ goal_key: 'burst', achieved: 10 });
-    function got(achieved, i) { return trophy({ since: '2026-12-0' + (i + 1) + ' 20:00', achieved: achieved }); }
-    function news(list, ns) { var r = trophyNews(list, ns.map(got)); return [r.rank.key, r.before && r.before.key, r.promoted, r.count, r.others, r.star.stars, r.starUp]; }
-    assert.deepEqual(news([other], [6]), ['bronze', null, false, 1, 0, 0, false]);
-    assert.deepEqual(news([trophy({ achieved: 8 })], [10]), ['gold', 'silver', true, 1, 0, 1, true]);
-    assert.deepEqual(news([trophy({ achieved: 8 })], [6]), ['bronze', 'silver', false, 1, 0, 0, false]);
-    assert.deepEqual(news([], [6, 10, 8, 10]), ['gold', null, false, 2, 3, 1, true]);
-  });
-});
-
-describe('知らせ待ち', function () {
-  it('まだ表示していない分は同じ挑戦をまとめ、表示中の1件目は変えない', function () {
-    var a = trophy(), b = trophy({ since: 'b' }), c = trophy({ since: 'c' }), other = trophy({ ms: 'ザク' });
-    var q = queueNews([], [[a]]);
-    q = queueNews(q, [[b], [other]]);
-    q = queueNews(q, [[c]]);
-    assert.deepEqual(q, [[a], [b, c], [other]]);
+  it('獲得の知らせは、★・昇格・初めてを分ける', function () {
+    var other = trophy({ goal_key: 'burst', achieved: 10 }), silver = trophy({ since: 'a', achieved: 8 });
+    function news(list, n) { var x = trophyNews(list, trophy({ achieved: n })); return [x.rank.key, x.before && x.before.key, x.promoted, x.count, x.star.stars, x.starUp]; }
+    assert.deepEqual(news([other], 6), ['bronze', null, false, 1, 0, false]);
+    assert.deepEqual(news([silver], 10), ['gold', 'silver', true, 1, 1, true]);
+    assert.deepEqual(news([silver], 8), ['silver', 'silver', false, 2, 0, false]);
+    assert.deepEqual(news([silver], 6), ['bronze', 'silver', false, 1, 0, false]);
   });
 });
 

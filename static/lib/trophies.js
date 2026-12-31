@@ -63,24 +63,13 @@ export function trophyShelf(list) {
   });
 }
 
-// 知らせ待ちに足す。取り込みの途中で何度も届くので、まだ表示していない分(2件目以降)に同じ挑戦があれば合わせる
-export function queueNews(queue, more) {
-  var out = queue.slice();
-  more.forEach(function (got) {
-    var i = out.findIndex(function (q, k) { return k > 0 && q[0].goal_key === got[0].goal_key && q[0].ms === got[0].ms; });
-    if (i < 0) out.push(got); else out[i] = out[i].concat(got);
-  });
-  return out;
-}
-
-// 1つの挑戦で続けて獲得した分(got)の知らせ。一番上の段階のものを代表にする。list は got を含まない、これまでの分
-export function trophyNews(list, got) {
-  var before = list.filter(function (x) { return x.goal_key === got[0].goal_key; }), after = before.concat(got);
-  var top = got.reduce(function (a, b) { return b.achieved >= a.achieved ? b : a; });
-  var rank = rankOf(top.achieved), best = bestOf(before), star = starsOf(after);
+// 獲得を知らせる内容。list は t を含まない、これまでに知らせた分
+export function trophyNews(list, t) {
+  var before = list.filter(function (x) { return x.goal_key === t.goal_key; }), after = before.concat([t]);
+  var rank = rankOf(t.achieved), best = bestOf(before), star = starsOf(after);
   return {
-    trophy: top, rank: rank, before: best, promoted: !!best && rank.min > best.min, count: countRanks(after)[rank.key],
-    others: got.length - 1, star: star, starUp: star.stars > starsOf(before).stars,
+    trophy: t, rank: rank, before: best, promoted: !!best && rank.min > best.min, count: countRanks(after)[rank.key],
+    star: star, starUp: star.stars > starsOf(before).stars,
   };
 }
 

@@ -1,11 +1,11 @@
 import { html, useEffect, useMemo, useRef, useState } from '../htm-preact-standalone.js';
 import { advanceFocus } from '../analysis/coach.js';
-import { RANKS, STAR_STEPS, TROPHY_KINDS, TROPHY_MATCHES, createTrophyStore, queueNews, rankOf, trophyId, trophyNews, trophyShelf } from '../lib/trophies.js';
+import { RANKS, STAR_STEPS, TROPHY_KINDS, TROPHY_MATCHES, createTrophyStore, rankOf, trophyId, trophyNews, trophyShelf } from '../lib/trophies.js';
 import { Layer } from './popover.js';
 import { Notice } from './parts.js';
 import { Panel } from './ui.js';
 
-// 獲得済みのトロフィー {list, status, news, closeNews, laps}。news はまだ知らせていない獲得で、1つの挑戦で続けて獲得した分を1件にまとめる。
+// 獲得済みのトロフィー {list, status, news, nextNews, skipNews, laps}。news はまだ知らせていない獲得。
 // api は app.js の TROPHY_ACTIONS、focuses は挑戦中のミッションの { load(userKey), save(userKey, ms, focus) }。
 // どの画面にいても、試合が増えるたびに機体ごとの挑戦の全部で終わった周を判定し、次の周へ進める。laps は進めるたびに増える
 export function useTrophies(userKey, api, data, matches, focuses) {
@@ -24,15 +24,15 @@ export function useTrophies(userKey, api, data, matches, focuses) {
       if (next.focus === running[ms]) return;
       moved = true;
       var fresh = next.trophies.filter(function (t) { return !store.has(t); });
-      if (fresh.length) news.push(fresh);
+      news = news.concat(fresh);
       // 先に進めると、途中で閉じたときにトロフィーを取りこぼす
       fresh.forEach(function (t) { store.award(t); });
       focuses.save(userKey, ms, next.focus);
     });
-    if (news.length) newsRef[1](function (prev) { return queueNews(prev, news); });
+    if (news.length) newsRef[1](function (prev) { return prev.concat(news); });
     if (moved) lapsRef[1](function (n) { return n + 1; });
   }, [store, matches]);
-  return Object.assign({ news: newsRef[0], closeNews: function () { newsRef[1](function (prev) { return prev.slice(1); }); }, laps: lapsRef[0] }, ref[0] || store.state());
+  return Object.assign({ news: newsRef[0], nextNews: function () { newsRef[1](function (prev) { return prev.slice(1); }); }, skipNews: function () { newsRef[1]([]); }, laps: lapsRef[0] }, ref[0] || store.state());
 }
 
 var LAUREL = [[50, 196, -90], [34, 171, -68], [26, 144, -45], [25, 116, -23], [32, 88, 0], [46, 60, 22]];
@@ -90,15 +90,16 @@ function Confetti({ rank }) {
   return html`<div class="trophy-confetti" data-ui="trophy-confetti" aria-hidden="true" ref=${ref}></div>`;
 }
 
-// 獲得した直後に1回だけ出す全画面の知らせ。複数あれば1つずつ出す
+// 獲得した直後に1回だけ出す全画面の知らせ。複数あれば1つずつ続けて出し、残りはスキップできる
 export function TrophyPopup({ trophies, onShowTrophies }) {
   if (!trophies.news.length) return null;
   // 続けて知らせる分は、まだ持っていないものとして文言を決める
   var waiting = {};
-  trophies.news.forEach(function (got) { got.forEach(function (t) { waiting[trophyId(t)] = true; }); });
+  trophies.news.forEach(function (t) { waiting[trophyId(t)] = true; });
+  var left = trophies.news.length - 1;
   var n = trophyNews(trophies.list.filter(function (t) { return !waiting[trophyId(t)]; }), trophies.news[0]);
   var note = n.starUp ? '★' + n.star.stars + ' に到達' : n.promoted ? n.before.label + ' → ' + n.rank.label + ' に昇格' : !n.before ? 'はじめて獲得' : '';
-  return html`<${Layer} key=${trophyId(n.trophy)} ui="trophy-popup" label=${n.rank.label + 'のトロフィーを獲得'} className=${'trophy-popup ' + n.rank.key} onClose=${trophies.closeNews}>
+  return html`<${Layer} key=${trophyId(n.trophy)} ui="trophy-popup" label=${n.rank.label + 'のトロフィーを獲得'} className=${'trophy-popup ' + n.rank.key} onClose=${trophies.skipNews}>
     <div class="trophy-rays" aria-hidden="true"></div>
     <${Confetti} rank=${n.rank} />
     <div class="trophy-popup-main">
@@ -106,12 +107,14 @@ export function TrophyPopup({ trophies, onShowTrophies }) {
       <p class="trophy-popup-lead">トロフィー獲得！</p>
       <p class="trophy-popup-rank">${n.rank.label}${n.count > 1 && html` <small>×${n.count}</small>`}</p>
       <h2>${n.trophy.title}</h2>
-      <p class="trophy-popup-sub">${TROPHY_MATCHES}戦中${n.trophy.achieved}戦 達成${n.others > 0 ? '・ほかに' + n.others + '個獲得' : ''}</p>
+      <p class="trophy-popup-sub">${TROPHY_MATCHES}戦中${n.trophy.achieved}戦 達成</p>
       <${Stars} star=${n.star} />
       ${note ? html`<p class="trophy-popup-note">${note}</p>` : n.star.left > 0 && html`<p class="trophy-popup-sub">★${n.star.stars + 1}まで あと${n.star.left}</p>`}
       <div class="trophy-popup-actions">
-        <button type="button" class="ui-action" data-ui="trophy-popup-close" onClick=${trophies.closeNews}>閉じる</button>
-        <button type="button" class="search-apply" data-ui="trophy-popup-shelf" onClick=${function () { trophies.closeNews(); onShowTrophies(); }}>一覧を見る</button>
+        ${left > 0 ? html`<button type="button" class="ui-action" data-ui="trophy-popup-skip" onClick=${trophies.skipNews}>スキップ</button>
+        <button type="button" class="search-apply" data-ui="trophy-popup-next" onClick=${trophies.nextNews}>次へ（あと${left}個）</button>`
+        : html`<button type="button" class="ui-action" data-ui="trophy-popup-close" onClick=${trophies.skipNews}>閉じる</button>
+        <button type="button" class="search-apply" data-ui="trophy-popup-shelf" onClick=${function () { trophies.skipNews(); onShowTrophies(); }}>一覧を見る</button>`}
       </div>
     </div>
   </${Layer}>`;
