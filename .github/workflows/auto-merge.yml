@@ -1,0 +1,64 @@
+name: Auto Merge
+
+# 特権で動くので PR のコードは checkout も実行もしない(スクリプトは develop のものを使う)
+on:
+  pull_request_target:
+    # マージ先の変更(edited)でも判定し直す
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft, labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  # 必須チェック。判定や解除に失敗した PR をマージさせない
+  auto-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # App の秘密鍵は environment renovate(develop のみ)に置く
+    environment:
+      name: renovate
+      deployment: false
+    # 古い判定が新しい判定を上書きしないよう1本ずつ動かす。待ちを消すとチェックが cancelled で残る
+    concurrency:
+      group: auto-merge-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: develop
+          persist-credentials: false
+
+      - id: judge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHANGED: ${{ github.event.action == 'synchronize' || github.event.changes.base != null }}
+        run: node .github/scripts/auto-merge-judge.js
+
+      # GITHUB_TOKEN で付けるとマージ後に build.yml が起動しないので App のトークンを使う
+      - id: app-token
+        if: steps.judge.outputs.action != 'none'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Enable auto-merge
+        if: steps.judge.outputs.action == 'enable'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ steps.judge.outputs.sha }}
+        run: gh pr merge "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --auto --merge --match-head-commit "$SHA"
+
+      - name: Disable auto-merge
+        if: steps.judge.outputs.action == 'disable'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr merge "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --disable-auto
