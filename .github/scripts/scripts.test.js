@@ -406,7 +406,9 @@ describe('必須チェックのジョブ', () => {
     var body = fs.readFileSync(path.join(dir, f), 'utf8').split(/^jobs:\n/m)[1];
     return Array.from(body.matchAll(/^ {2}([\w-]+):$/gm), (m) => m[1]);
   }
-  var REQUIRED = { 'ci.yml': ['build', 'lint-go', 'test-js'], 'ui-check.yml': ['check'], 'infra-ci.yml': ['plan'] };
+  var REQUIRED = {
+    'ci.yml': ['build', 'lint-go', 'test-js', 'claude-md-size'], 'ui-check.yml': ['check'], 'infra-ci.yml': ['plan'], 'auto-merge.yml': ['auto-merge'],
+  };
 
   it('全 PR で動き、ジョブ単位で飛ばさない(skipped は成功扱いになる)', () => {
     for (var [f, names] of Object.entries(REQUIRED)) {

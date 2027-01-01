@@ -43,7 +43,8 @@ EXVS2IB の戦績分析 Web アプリ。Go（標準 `net/http`）のサーバー
 
 ## PR とデプロイ
 
-- **PR のマージは勝手に行わない。** 必ずユーザーの明示的な指示を待つ
+- **PR のマージは勝手に行わない。** 必ずユーザーの明示的な指示を待つ。例外は `auto-merge.yml` が付ける auto-merge だけ
+- develop 向けの PR は、作ると必須チェックの成功後に自動でマージされる（認証・インフラ・CI 設定などを触る PR と draft は除く）。色や余白を画像で確かめる PR・CodeRabbit を呼ぶ PR・作成後に修正を push しうる PR は、作成時に `--label hold` を付け、済んだら外す
 - 作業ブランチは `develop` から切り、PR も `develop` 向けに作る。main・develop へ直接 push しない。本番リリースは `develop` → `main` の PR をマージコミットで行う（squash・rebase しない）
 - マージすると自動でデプロイされる（develop → stg、main → prod）。`no-deploy` ラベルは既定では付けず、issue には使わない。`infra/app/**` の変更はラベルに関係なくマージで apply され、`infra/shared` は手動で apply する
 - レビューは PR 前の `review-loop` を主とし、結果を PR コメントに残す。CodeRabbit は、認証・セッション・パスキー・IAM に触る PR か、テストと生成物を除く差分が500行を超える PR でだけ `@coderabbitai review` で呼ぶ

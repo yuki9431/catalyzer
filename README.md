@@ -209,6 +209,7 @@
 │   │   ├── changed.sh             # PRが指定パスを変えたかの判定（必須チェック用）
 │   │   ├── no-deploy-label.sh     # マージされたPRの no-deploy ラベルの判定
 │   │   ├── scripts.test.js        # 上記スクリプトのテスト
+│   │   ├── auto-merge-judge.js    # PRに auto-merge を付けるかの判定（テストは auto-merge-judge.test.js）
 │   │   └── claude-md-size.test.js # CLAUDE.md の文字数の上限を検査
 │   └── workflows/
 │       ├── ci.yml                 # CI（Docker build, golangci-lint, Go test -race, JS test）
@@ -216,6 +217,7 @@
 │       ├── deploy.yml             # デプロイ（tofu apply）
 │       ├── infra-ci.yml           # インフラCI（tofu fmt・tofu plan）
 │       ├── ui-check.yml           # 画面確認（全画面の撮影と検査）
+│       ├── auto-merge.yml         # develop向けPRに auto-merge を自動で付け外し
 │       ├── renovate.yml           # Renovate（毎時。自前の GitHub App で実行）
 │       └── update-mslist.yml      # MSリスト自動更新
 ├── renovate.json5                 # Renovate設定（依存更新。公開7日後にPR、minor/patchは自動マージ）
