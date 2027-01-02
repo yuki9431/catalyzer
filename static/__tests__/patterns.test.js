@@ -191,11 +191,6 @@ describe('last_cost_burst', function () {
 });
 
 describe('goalPattern', function () {
-  it('maps fall_order by avoid', function () {
-    assert.deepEqual(goalPattern({ key: 'fall_order', avoid: 'first' }), { key: 'fall_first' });
-    assert.deepEqual(goalPattern({ key: 'fall_order', avoid: 'second' }), { key: 'fall_second' });
-    assert.equal(goalPattern({ key: 'fall_order' }), null);
-  });
   it('passes goal keys and line values, rejects the rest', function () {
     assert.deepEqual(goalPattern({ key: 'burst' }), { key: 'burst' });
     assert.deepEqual(goalPattern({ key: 'dmg_given', line: 1500 }), { key: 'dmg_given', line: 1500 });

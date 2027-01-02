@@ -57,9 +57,6 @@ function candidate(key, bad, good, total, build, weight) {
 function missionText(goal) {
   var line = goal.line;
   switch (goal.key) {
-    case 'fall_order': return goal.avoid === 'first'
-      ? { title: '自分が後落ちする', condition: '相方より先に撃墜されない（撃墜されなかった試合も達成）' }
-      : { title: '自分が先落ちする', condition: '相方より先に撃墜される（自分が撃墜されなかった試合は対象外）' };
     case 'burst': return { title: '1機目で覚醒する', condition: '1回目の被撃墜より前に覚醒（撃墜されなかった試合も達成）' };
     case 'consecutive_fall': return { title: '順落ちしない', condition: '自分と相方が15秒以内に続けて撃墜されない（どちらも撃墜されなかった試合は対象外）' };
     case 'burst_death': return { title: '覚醒中に撃墜されない', condition: '覚醒中に撃墜されない（覚醒しなかった試合は対象外）' };
@@ -90,38 +87,15 @@ function goalLine(key, ms) {
   return line < d.min ? null : line;
 }
 
-function worseFall(first, second) { return winRate(first) < winRate(second) ? 'first' : 'second'; }
-
 // トロフィーの棚から挑戦するときのミッション {goal, title, condition}。勝率差が無くても作る。目標の数値を決められないか、今は出していない種類なら null
 export function missionFor(key, matches) {
   var goal = { key: key };
-  if (key === 'fall_order') {
-    var first = matches.filter(isBad('fall_first')), second = matches.filter(isBad('fall_second'));
-    goal.avoid = first.length && second.length ? worseFall(first, second) : 'first';
-  } else if (LINE_OF[key]) {
+  if (LINE_OF[key]) {
     goal.line = goalLine(key, matches);
     if (goal.line === null) return null;
   }
   var text = missionText(goal);
   return text.title ? Object.assign({ goal: goal }, text) : null;
-}
-
-// 相方より先に撃墜されたか／後に撃墜されたか：勝率の低い方を避ける
-function fallOrderCandidate(ms) {
-  var first = ms.filter(isBad('fall_first')), second = ms.filter(isBad('fall_second'));
-  var total = first.length + second.length;
-  if (!total) return null;
-  var firstWorse = worseFall(first, second) === 'first';
-  var bad = firstWorse ? first : second, good = firstWorse ? second : first;
-  return candidate('fall_order', bad, good, total, function (s) {
-    return firstWorse ? {
-      detail: '相方より先に撃墜された試合は' + s.count + '（勝率' + s.badWr + '%）。相方より後の試合は勝率' + s.goodWr + '%',
-      goal: { key: 'fall_order', avoid: 'first' },
-    } : {
-      detail: '相方より後に撃墜された試合は' + s.count + '（勝率' + s.badWr + '%）。相方より先の試合は勝率' + s.goodWr + '%',
-      goal: { key: 'fall_order', avoid: 'second' },
-    };
-  });
 }
 
 // 覚醒を1回目の被撃墜より前に使えているか
@@ -310,9 +284,9 @@ export function computeActionPlan(matches) {
   var ms = matches || [];
   if (ms.length < MIN_MATCHES) return { matches: ms.length, insufficient: true, min_matches: MIN_MATCHES };
   var wr = winRate(ms);
-  // 勝敗がルールで決まる条件(コストオーバー)は、必ず負ける試合との比較になるので候補にしない(#525)
+  // 勝敗がルールで決まる条件(コストオーバー)は、必ず負ける試合との比較になるので候補にしない(#525)。
+  // 先落ち・後落ちも候補にしない。すぐ落ちる・前に出ないだけで達成でき、相方の落ち方でも変わるため
   var candidates = [
-    fallOrderCandidate(ms),
     burstCandidate(ms),
     dmgTakenCandidate(ms),
     dmgGivenCandidate(ms),
@@ -343,10 +317,6 @@ export function computeActionPlan(matches) {
 
 // goal の bad/good を、診断の候補と同じ母集団で分ける(testPattern の false には自分が撃墜されなかった試合も入る)
 export function splitByGoal(goal, ms) {
-  if (goal.key === 'fall_order') {
-    var first = ms.filter(isBad('fall_first')), second = ms.filter(isBad('fall_second'));
-    return goal.avoid === 'first' ? { bad: first, good: second } : { bad: second, good: first };
-  }
   var valid = goal.key === 'burst' ? ms.filter(function (m) { return jsGetDeathEvents(m.actions).length > 0; }) : ms;
   return { bad: valid.filter(isBad(goal.key, goal.line)), good: valid.filter(isGood(goal.key, goal.line)) };
 }

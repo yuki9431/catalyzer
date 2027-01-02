@@ -233,9 +233,6 @@ export function findPattern(key) {
 // ミッションの goal を判定条件 {key, line?} にする。判定に必要な項目が欠けていれば null
 export function goalPattern(goal) {
   if (!goal) return null;
-  if (goal.key === 'fall_order') {
-    return goal.avoid === 'first' ? { key: 'fall_first' } : goal.avoid === 'second' ? { key: 'fall_second' } : null;
-  }
   var def = findPattern(goal.key);
   if (!def || def.goal !== true) return null;
   if (def.line) return Number.isFinite(goal.line) ? { key: goal.key, line: goal.line } : null;

@@ -145,12 +145,12 @@ function ShelfDetail({ item, challenge }) {
   var mission = challenge.missionFor(item.key);
   return html`<li class="trophy-detail" data-ui="trophy-detail" ref=${rowRef}>
     <h3>${item.label}${running && html`<small>挑戦中</small>`}</h3>
-    ${!item.retired && html`<p>${item.star.left > 0 ? '★' + (item.star.stars + 1) + 'まで あと' + item.star.left : '★が5つそろいました'}</p><div class="trophy-bar" aria-hidden="true"><i style=${{ width: item.star.ratio * 100 + '%' }}></i></div>`}
+    <p>${item.star.left > 0 ? '★' + (item.star.stars + 1) + 'まで あと' + item.star.left : '★が5つそろいました'}</p><div class="trophy-bar" aria-hidden="true"><i style=${{ width: item.star.ratio * 100 + '%' }}></i></div>
     ${mission && !running && html`<p>挑戦する内容: ${mission.title}（${challenge.target}）<br />達成条件: ${mission.condition}</p>`}
     ${item.items.length > 0 && html`<ul class="trophy-history">${item.items.slice(0, HISTORY_MAX).map(function (t) {
       return html`<li key=${trophyId(t)}><span>${t.completed.slice(0, 10).replace(/-/g, '/')}・${rankOf(t.achieved).label}・${t.ms || '全機体'}</span><strong>${TROPHY_MATCHES}戦中${t.achieved}戦</strong></li>`;
     })}</ul>`}
-    ${running ? null : !mission ? html`<p data-ui="trophy-locked">${item.retired ? '今は出していないミッションです。' : '目標の数値を決められるだけの勝ち試合がまだありません。試合が増えると挑戦できます。'}</p>`
+    ${running ? null : !mission ? html`<p data-ui="trophy-locked">目標の数値を決められるだけの勝ち試合がまだありません。試合が増えると挑戦できます。</p>`
       : confirming && challenge.current ? html`<p id="trophyReplaceNote">挑戦中の「${challenge.current.title}」は、今の周の${challenge.current.done}戦の記録が残りません。獲得したトロフィーは残ります。</p>
         <div class="focus-actions"><button type="button" class="focus-btn" data-ui="trophy-challenge-replace" aria-describedby="trophyReplaceNote" onClick=${function () { challenge.start(mission); }}>入れ替えて挑戦</button>
         <button type="button" class="focus-btn ghost" data-ui="trophy-challenge-cancel" aria-describedby="trophyReplaceNote" ref=${cancelRef} onClick=${function () { setConfirming(false); }}>やめる</button></div>`
@@ -166,7 +166,7 @@ export function TrophiesView({ trophies, challenge }) {
   var open = openRef[0], setOpen = openRef[1];
   var shelf = trophyShelf(trophies.list);
   var max = TROPHY_KINDS.length * STAR_STEPS.length;
-  var stars = shelf.slice(0, TROPHY_KINDS.length).reduce(function (n, k) { return n + k.star.stars; }, 0);
+  var stars = shelf.reduce(function (n, k) { return n + k.star.stars; }, 0);
   return html`<div class="tabpane">
     <${Panel} title="トロフィー">
       <div class="trophy-progress" data-ui="trophy-progress"><strong>★ ${stars} / ${max}</strong><div class="trophy-bar" aria-hidden="true"><i style=${{ width: stars / max * 100 + '%' }}></i></div></div>

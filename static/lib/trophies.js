@@ -17,7 +17,6 @@ export function rankOf(achieved) {
 // 集める種類。ミッションの種類(goal_key)ごとに1つ
 export var TROPHY_KINDS = [
   { key: 'burst', label: '1機目で覚醒する' },
-  { key: 'fall_order', label: '先落ち・後落ちの順を守る' },
   { key: 'consecutive_fall', label: '順落ちしない' },
   { key: 'burst_death', label: '覚醒中に撃墜されない' },
   { key: 'ov_solo', label: 'オーバーリミットを覚醒と重ねる' },
@@ -51,15 +50,11 @@ export function countRanks(items) {
   return out;
 }
 
-// 棚に並べる種類ごとの { key, label, best(段階。無ければ null), items(新しい順), counts, star }。今は出していない種類(retired)は、持っているときだけ後ろに足す
+// 棚に並べる種類ごとの { key, label, best(段階。無ければ null), items(新しい順), counts, star }。種類に無いトロフィー(やめたミッションの分)は出さない
 export function trophyShelf(list) {
-  var known = {};
-  TROPHY_KINDS.forEach(function (k) { known[k.key] = true; });
-  var extra = [];
-  list.forEach(function (t) { if (!known[t.goal_key]) { known[t.goal_key] = true; extra.push({ key: t.goal_key, label: t.title, retired: true }); } });
-  return TROPHY_KINDS.concat(extra).map(function (k) {
+  return TROPHY_KINDS.map(function (k) {
     var items = list.filter(function (t) { return t.goal_key === k.key; });
-    return { key: k.key, label: k.label, best: bestOf(items), items: items, counts: countRanks(items), star: starsOf(items), retired: !!k.retired };
+    return { key: k.key, label: k.label, best: bestOf(items), items: items, counts: countRanks(items), star: starsOf(items) };
   });
 }
 

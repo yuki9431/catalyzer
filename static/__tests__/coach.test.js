@@ -79,25 +79,6 @@ describe('computeActionPlan', function () {
     assert.deepEqual([a.win_rate_from, a.win_rate_to, a.impact, a.level], [60, 85.7, 25.7, 'high']);
   });
 
-  it('flags first-fall when it loses more than second-fall', function () {
-    var ms = [];
-    for (var i = 0; i < 20; i++) {
-      var first = i < 10;
-      ms.push(makeMatch({
-        date: dateAt(i),
-        win: first ? i % 5 === 0 : i % 5 !== 0,
-        actions: [{ action: 'death', action_start_sec: first ? 50 : 100 }],
-        partner_actions: [{ action: 'death', action_start_sec: first ? 100 : 50 }],
-      }));
-    }
-    var plan = computeActionPlan(ms);
-    var fo = plan.actions.find(function (a) { return a.key === 'fall_order'; });
-    assert.ok(fo, 'fall_order action expected');
-    assert.equal(fo.title, '自分が後落ちする');
-    assert.deepEqual(fo.goal, { key: 'fall_order', avoid: 'first' });
-    assert.match(fo.condition, /^相方より先に撃墜されない/);
-  });
-
   it('flags holding burst until after the first death', function () {
     var ms = [];
     for (var i = 0; i < 20; i++) {
@@ -309,11 +290,9 @@ describe('evaluateGoal', function () {
     assert.equal(ev.achieved, 1);
   });
 
-  it('treats a match without deaths as achieving burst/first-fall goals', function () {
+  it('treats a match without deaths as achieving burst goals', function () {
     var m = makeMatch({ deaths: 0, actions: [{ action: 'exbst-f', action_start_sec: 30 }] });
     assert.equal(evaluateGoal({ key: 'burst' }, [m]).achieved, 1);
-    assert.equal(evaluateGoal({ key: 'fall_order', avoid: 'first' }, [m]).achieved, 1);
-    assert.equal(evaluateGoal({ key: 'fall_order', avoid: 'second' }, [m]).total, 0);
   });
 
   it('returns an empty result for a missing goal and caps marks with limit', function () {
@@ -335,18 +314,15 @@ describe('evaluateGoal', function () {
   it('judges a match with no own events but a timeline as 0 deaths / 0 bursts', function () {
     var m = makeMatch({ deaths: 0, bursts: 0, actions: [], partner_actions: [{ action: 'death', action_start_sec: 80 }] });
     assert.deepEqual(evaluateGoal({ key: 'burst' }, [m]).marks.map(function (x) { return x.ok; }), [true]);
-    assert.deepEqual(evaluateGoal({ key: 'fall_order', avoid: 'first' }, [m]).marks.map(function (x) { return x.ok; }), [true]);
     assert.deepEqual(evaluateGoal({ key: 'consecutive_fall' }, [m]).marks.map(function (x) { return x.ok; }), [true]);
     assert.deepEqual(evaluateGoal({ key: 'burst_count', line: 1 }, [m]).marks.map(function (x) { return x.ok; }), [false]);
     // タイムライン自体が無い試合は判定しない
     assert.equal(evaluateGoal({ key: 'burst' }, [makeMatch({ actions: [], partner_actions: [] })]).total, 0);
   });
 
-  it('skips consecutive-fall for team 0 deaths and fall order for simultaneous deaths', function () {
+  it('skips consecutive-fall for team 0 deaths', function () {
     var none = makeMatch({ actions: [{ action: 'exbst-f', action_start_sec: 30, action_end_sec: 40 }], partner_actions: [] });
     assert.equal(evaluateGoal({ key: 'consecutive_fall' }, [none]).total, 0);
-    var same = makeMatch({ actions: [{ action: 'death', action_start_sec: 60 }], partner_actions: [{ action: 'death', action_start_sec: 60 }] });
-    assert.equal(evaluateGoal({ key: 'fall_order', avoid: 'first' }, [same]).total, 0);
   });
 });
 
@@ -393,13 +369,11 @@ describe('isValidGoal', function () {
     assert.equal(isValidGoal({ key: 'deaths' }), true);
     assert.equal(isValidGoal({ key: 'dmg_taken', line: 700 }), true);
     assert.equal(isValidGoal({ key: 'dmg_taken' }), false);
-    assert.equal(isValidGoal({ key: 'fall_order', avoid: 'first' }), true);
-    assert.equal(isValidGoal({ key: 'fall_order' }), false);
+    assert.equal(isValidGoal({ key: 'fall_order', avoid: 'first' }), false, 'やめたミッション。端末に残った挑戦も読まない');
     assert.equal(isValidGoal({ key: 'enemy', enemy: 'X' }), false);
     assert.equal(isValidGoal(null), false);
     assert.equal(isValidGoal({ key: 'dmg_taken', line: '700' }), false);
     assert.equal(isValidGoal({ key: 'ex_dmg', line: Infinity }), false);
-    assert.equal(isValidGoal({ key: 'fall_order', avoid: 'none' }), false);
     assert.equal(isValidGoal({ key: 'valueOf', line: 1 }), false);
     assert.equal(evaluateGoal({ key: 'valueOf', line: 1 }, [makeMatch()]).total, 0);
   });
@@ -518,7 +492,7 @@ describe('同階級以上の試合だけの診断', function () {
   it('goal の分け方は、診断の候補と同じ件数になる', function () {
     var ms = make(true, 20, 4, FIRST).concat(make(true, 20, 16, SECOND), make(true, 10, 10, NONE));
     var p = computeActionPlan(ms);
-    assert.ok(p.actions.length >= 2);
+    assert.deepEqual(keys(p), ['burst']);
     p.actions.forEach(function (a) {
       var s = splitByGoal(a.goal, ms);
       assert.deepEqual([s.bad.length, s.bad.length + s.good.length], [a.unachieved, a.total], a.key);
@@ -527,12 +501,13 @@ describe('同階級以上の試合だけの診断', function () {
   it('階級が下の相手との試合で差が小さければ印を付ける。撃墜されなかった試合は比べる側に混ぜない', function () {
     var p = plan(make(false, 20, 14, FIRST).concat(make(false, 20, 14, SECOND), make(false, 20, 20, NONE)));
     assert.equal(p.matches, 40);
-    ['fall_order', 'burst'].forEach(function (k) { assert.deepEqual(mark(p, k), { matches: 40, bad_win_rate: 70, good_win_rate: 70 }, k); });
+    assert.equal(keys(p).indexOf('fall_order'), -1, '先落ち・後落ちの勝率に差があってもミッションにしない');
+    assert.deepEqual(mark(p, 'burst'), { matches: 40, bad_win_rate: 70, good_win_rate: 70 });
   });
   it('階級が下の相手との試合でも差が大きい・逆転している・試合が少ないなら印を付けない', function () {
     [[4, 16, 20], [18, 6, 20], [10, 11, 20], [5, 5, 9]].forEach(function (c) {
       var p = plan(make(false, c[2], c[0], FIRST).concat(make(false, c[2], c[1], SECOND)));
-      assert.equal(mark(p, 'fall_order'), undefined, String(c));
+      assert.equal(mark(p, 'burst'), undefined, String(c));
     });
   });
   it('間の階級が下の相手との試合を飛ばして連敗と数えない', function () {
@@ -559,7 +534,7 @@ describe('missionFor', function () {
   it('勝ち試合が足りず目標の数値を決められない種類は null', function () {
     assert.deepEqual(['burst_count', 'ex_dmg', 'dmg_taken', 'dmg_given'].map(function (k) { return missionFor(k, []); }), [null, null, null, null]);
     assert.equal(missionFor('burst', []).title, '1機目で覚醒する');
-    assert.equal(missionFor('deaths', ms), null, '今は出していない種類');
+    assert.deepEqual([missionFor('deaths', ms), missionFor('fall_order', ms)], [null, null], '今は出していない種類');
   });
   it('診断と同じ種類なら、名前と goal も同じになる', function () {
     var plan = computeActionPlan(ms.map(function (m, i) { return Object.assign({}, m, { dmg_given: m.win ? 1220 + i * 20 : 900 }); }));

@@ -569,7 +569,7 @@ describe('loss pattern filters', function () {
     f.patternMode = 'or';
     assert.deepEqual(filterMatches(ms, f), [a, b, c]);
     // goal は展開の絞り方にかかわらず必ず当てはまる
-    f.goal = { key: 'fall_order', avoid: 'second' };
+    f.goal = { key: 'consecutive_fall' };
     assert.deepEqual(filterMatches(ms, f), [c]);
   });
 

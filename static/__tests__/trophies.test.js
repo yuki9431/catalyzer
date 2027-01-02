@@ -31,12 +31,12 @@ describe('トロフィーの一覧', function () {
     var other = trophy({ ms: 'ザク' });
     assert.deepEqual(unsavedTrophies([trophy(), other], [trophy()]), [other]);
   });
-  it('棚は種類ごとに一番上の段階と記録をまとめ、今は出していない種類は持っているときだけ足す', function () {
-    var a = trophy({ achieved: 6 }), b = trophy({ since: '2026-11-01 20:00', achieved: 10 }), old = trophy({ goal_key: 'deaths', title: '2落ちしない' });
+  it('棚は種類ごとに一番上の段階と記録をまとめ、やめたミッションの分は出さない', function () {
+    var a = trophy({ achieved: 6 }), b = trophy({ since: '2026-11-01 20:00', achieved: 10 }), old = trophy({ goal_key: 'fall_order', title: '自分が後落ちする' });
     assert.deepEqual(trophyShelf([]).map(function (k) { return [k.key, k.best]; }), TROPHY_KINDS.map(function (k) { return [k.key, null]; }));
     var shelf = trophyShelf([b, a, old]);
-    assert.equal(shelf.length, TROPHY_KINDS.length + 1);
-    assert.deepEqual(shelf.filter(function (k) { return k.best; }).map(function (k) { return [k.key, k.best.key, k.items.length, k.retired, k.counts]; }), [['dmg_given', 'gold', 2, false, { gold: 1, silver: 0, bronze: 1 }], ['deaths', 'silver', 1, true, { gold: 0, silver: 1, bronze: 0 }]]);
+    assert.equal(shelf.length, TROPHY_KINDS.length);
+    assert.deepEqual(shelf.filter(function (k) { return k.best; }).map(function (k) { return [k.key, k.best.key, k.items.length, k.counts]; }), [['dmg_given', 'gold', 2, { gold: 1, silver: 0, bronze: 1 }]]);
   });
   it('★は段階ごとの重みでたまり、次までの残りと進みを返す', function () {
     function items(gold, silver, bronze) { return [[gold, 10], [silver, 8], [bronze, 6]].flatMap(function (x) { return Array(x[0]).fill(trophy({ achieved: x[1] })); }); }

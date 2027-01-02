@@ -24,7 +24,8 @@ const (
 	trophyTimeLayout = "2006-01-02 15:04"
 )
 
-// トロフィーになるミッションの種類(static/analysis/patterns.js の goal の key)。種類ごとに1ドキュメント作るので、決まった値だけを受ける
+// トロフィーになるミッションの種類(static/analysis/patterns.js の goal の key)。種類ごとに1ドキュメント作るので、決まった値だけを受ける。
+// fall_order と deaths はやめたミッション。古い画面や端末に残った未送信分が届くので受け続ける(棚には出さない)
 var trophyGoalKeys = map[string]bool{
 	"burst": true, "fall_order": true, "consecutive_fall": true, "burst_death": true, "ov_solo": true, "last_cost_burst": true,
 	"burst_count": true, "ex_dmg": true, "dmg_taken": true, "dmg_given": true, "deaths": true,
